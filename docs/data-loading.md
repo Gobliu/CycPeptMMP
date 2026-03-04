@@ -55,9 +55,8 @@ Returns a triple `(node_features, adj_matrix, dist_matrix)`:
 - **`dist_matrix`** — `(N_atoms, N_atoms)` float32 Euclidean pairwise distances
   computed from the RDKit conformer's 3-D atom positions.
 
-When `add_dummy_node=True` (default), a virtual node is prepended at index 0
-with a flag feature `= 1` and distances set to `1e6`. This expands all three
-arrays to `(N_atoms+1, …)`.
+The CPMP encoder internally prepends a virtual CLS node at forward time when
+using `aggregation_type='dummy_node'`. This is not part of the cached data.
 
 ---
 

@@ -68,7 +68,6 @@ ConformerEnsembleDataModule(
     pdb_dir    = paths.pdb_dir,
     split      = data.split,              # 0-9 cross-val index
     ff         = data.ff,                 # 'mmff' | 'uff'
-    add_dummy_node        = data.add_dummy_node,
     one_hot_formal_charge = data.one_hot_formal_charge,
     batch_size  = data.batch_size,
     num_workers = data.num_workers,
