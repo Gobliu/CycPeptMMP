@@ -6,7 +6,7 @@ EnsemFormer's preprocessing converts cyclic peptide trajectory data into cached 
 representations for GNN training. The pipeline runs in two phases:
 
 1. **Offline preprocessing** (`scripts/preprocess_trajectories.py`) — run once, produces `.pt` cache files
-2. **Training-time loading** (`src/dataset.py`) — loads cache, subsamples conformers, pads batches
+2. **Training-time loading** (`src/mol_dataset.py`) — loads cache, subsamples conformers, pads batches
 
 ```
 Raw Data (CSV + trajectory PDBs)
@@ -166,8 +166,8 @@ re-running preprocessing.
 
 ### Data Splitting
 
-- If the CSV has `split_0`, `split_1`, ... columns → use predefined splits
-- Otherwise → random 80/10/10 train/val/test split (seeded)
+- The CSV must have `split_0`, `split_1`, ... columns (run `scripts/generate_splits.py` to create them)
+- Raises `ValueError` if the requested split column is missing
 
 ### Batch Collation (`conformer_collate_fn`)
 
@@ -181,7 +181,6 @@ Variable-size graphs are padded to the batch maximum:
 | `coords` | (B, C_max, A_max, 3) | Zero-padded coordinates |
 | `bond_type` | (B, C_max, A_max, A_max) | Zero-padded bond types |
 | `atom_mask` | (B, A_max) | True for real atoms |
-| `conformer_mask` | (B, C_max) | True for real conformers |
 | `target` | (B, 1) | Regression label |
 
 Where B = batch size, C_max = max conformers in batch, A_max = max atoms in batch.
@@ -223,7 +222,7 @@ data:
    entirely inside `CPMPBackbone`, not in preprocessing or the cache.
 
 5. **Mask-based padding** — Variable-size molecules and conformer counts are handled via boolean
-   masks (`atom_mask`, `conformer_mask`), keeping batching simple and GPU-friendly.
+   masks (`atom_mask`), keeping batching simple and GPU-friendly.
 
 ---
 

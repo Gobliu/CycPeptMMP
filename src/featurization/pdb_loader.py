@@ -77,15 +77,17 @@ def load_frames_from_traj_pdb(
 
     for idx in target_indices:
         if idx not in frame_blocks:
-            logging.warning(f"[TrajPDB] Frame {idx} not found in {traj_path} (available: {min(frame_blocks)}-{max(frame_blocks)})")
-            continue
+            raise IndexError(
+                f"Frame {idx} not found in {traj_path} "
+                f"(available: {min(frame_blocks)}-{max(frame_blocks)})."
+            )
         mol = Chem.MolFromPDBBlock(frame_blocks[idx], removeHs=False, sanitize=True)
         if mol is None:
             raise ValueError(f"RDKit failed to parse frame {idx} of {traj_path}")
         if len(rdmolops.GetMolFrags(mol)) != 1:
-            msg = f"Frame {idx} of {traj_path} has disconnected fragments."
-            logging.warning(msg)
-            raise RuntimeError(msg)
+            raise RuntimeError(
+                f"Frame {idx} of {traj_path} has disconnected fragments."
+            )
         if remove_h:
             # Record PDB H counts on heavy atoms before stripping
             for atom in mol.GetAtoms():

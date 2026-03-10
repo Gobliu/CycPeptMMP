@@ -39,23 +39,20 @@ def time_to_frame(t_ns: float) -> int:
 
 def renumber_traj_pdb(pdb_path: Path) -> str:
     """Rewrite MODEL lines in a trajectory PDB to use sequential 1-based numbering.
-    Returns 'ok' or an error string."""
-    try:
-        lines = pdb_path.read_text()
-        frame_idx = 0
-        out_lines = []
-        for line in lines.splitlines(keepends=True):
-            if line.startswith("MODEL"):
-                frame_idx += 1
-                out_lines.append(f"MODEL{frame_idx:>9}\n")
-            else:
-                out_lines.append(line)
-        if frame_idx != N_FRAMES:
-            return f"WARN {pdb_path.name}: found {frame_idx} MODEL blocks (expected {N_FRAMES})"
-        pdb_path.write_text("".join(out_lines))
-        return "ok"
-    except Exception as e:
-        return f"ERROR {pdb_path}: {e}"
+    Returns 'ok' or a warning string for non-standard frame counts."""
+    lines = pdb_path.read_text()
+    frame_idx = 0
+    out_lines = []
+    for line in lines.splitlines(keepends=True):
+        if line.startswith("MODEL"):
+            frame_idx += 1
+            out_lines.append(f"MODEL{frame_idx:>9}\n")
+        else:
+            out_lines.append(line)
+    if frame_idx != N_FRAMES:
+        return f"WARN {pdb_path.name}: found {frame_idx} MODEL blocks (expected {N_FRAMES})"
+    pdb_path.write_text("".join(out_lines))
+    return "ok"
 
 
 def renumber_all_trajs(data_root: Path, n_workers: int = 8):

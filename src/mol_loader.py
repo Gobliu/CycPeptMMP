@@ -38,6 +38,9 @@ class MolLoader:
     The cache file must be produced by ``scripts/preprocess_trajectories.py`` before
     training. This DataModule does **not** perform featurization.
 
+    Labels are clipped to [LABEL_MIN, LABEL_MAX] and linearly scaled to [-1, 1].
+    Use :meth:`inverse_transform_label` to map predictions back to original scale.
+
     Parameters
     ----------
     csv_path : str or pathlib.Path
@@ -57,6 +60,9 @@ class MolLoader:
     seed : int
     """
 
+    LABEL_MIN = -8.0
+    LABEL_MAX = -4.0
+
     def __init__(
         self,
         csv_path,
@@ -64,7 +70,7 @@ class MolLoader:
         env: list[str] | str | None = None,
         n_conformers: int | None = None,
         rep_frame_only: bool = False,
-        split: int | None = 0,
+        split: int | str | None = 0,
         batch_size: int = 32,
         num_workers: int = 4,
     ):
@@ -124,13 +130,14 @@ class MolLoader:
                     f"env/conformer selection (envs={selected_envs}). "
                     "Check your cache or env configuration."
                 )
+            label = self._transform_label(m["label"])
             molecules.append(
                 MolItem(
                     node_feat=m["node_feat"],
                     adj=m["adj"],
                     bond_types=m["bond_types"],
                     conformers=confs,
-                    label=m["label"],
+                    label=label,
                     CycPeptMPDB_ID=m["CycPeptMPDB_ID"],
                     SMILES=m.get("SMILES"),
                     Structurally_Unique_ID=m.get("Structurally_Unique_ID"),
@@ -179,6 +186,19 @@ class MolLoader:
             f"Split sizes — train: {len(self.ds_train)}, "
             f"val: {len(self.ds_val)}, test: {len(self.ds_test)}"
         )
+
+    def _transform_label(self, raw: float) -> float:
+        """Clip to [LABEL_MIN, LABEL_MAX] and linearly scale to [-1, 1]."""
+        clipped = max(self.LABEL_MIN, min(self.LABEL_MAX, raw))
+        mid = (self.LABEL_MAX + self.LABEL_MIN) / 2.0
+        half_range = (self.LABEL_MAX - self.LABEL_MIN) / 2.0
+        return (clipped - mid) / half_range
+
+    def inverse_transform_label(self, scaled: float) -> float:
+        """Map a scaled label back to the original PAMPA scale."""
+        mid = (self.LABEL_MAX + self.LABEL_MIN) / 2.0
+        half_range = (self.LABEL_MAX - self.LABEL_MIN) / 2.0
+        return scaled * half_range + mid
 
     def _select_env_conformers(
         self,

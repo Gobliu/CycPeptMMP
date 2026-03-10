@@ -53,7 +53,6 @@ def test_conformer_collate_fn_shapes():
     assert batch["adj"].shape == (B, N_conf, N_atoms, N_atoms)
     assert batch["dist"].shape == (B, N_conf, N_atoms, N_atoms)
     assert batch["bond_type"].shape == (B, N_conf, N_atoms, N_atoms)
-    assert batch["conformer_mask"].shape == (B, N_conf)
     assert batch["atom_mask"].shape == (B, N_atoms)
     assert batch["target"].shape == (B, 1)
 
@@ -68,18 +67,6 @@ def test_conformer_collate_fn_variable_atoms():
     assert batch["atom_mask"][0, 4:].all() == False  # small mol padded out
 
 
-def test_conformer_collate_fn_variable_conformers():
-    """Molecules with different conformer counts should be padded."""
-    mol_few = _make_molecule(n_conformers=2, n_atoms=5, d_atom=25)
-    mol_many = _make_molecule(n_conformers=5, n_atoms=5, d_atom=25)
-    batch = conformer_collate_fn([mol_few, mol_many])
-
-    assert batch["node_feat"].shape[1] == 5  # padded to max conformers
-    # mol_few should have False in conformer_mask positions 2, 3, 4
-    assert not batch["conformer_mask"][0, 2]
-    assert not batch["conformer_mask"][0, 3]
-    assert batch["conformer_mask"][1, 4]
-
 
 def test_conformer_collate_fn_target():
     mols = [_make_molecule(label=float(i)) for i in range(3)]
@@ -87,11 +74,6 @@ def test_conformer_collate_fn_target():
     assert batch["target"].shape == (3, 1)
     assert float(batch["target"][1]) == pytest.approx(1.0)
 
-
-def test_conformer_collate_fn_all_real_conformer_mask():
-    mols = [_make_molecule(n_conformers=3) for _ in range(2)]
-    batch = conformer_collate_fn(mols)
-    assert batch["conformer_mask"].all(), "All conformers should be real"
 
 
 def test_topology_broadcast():

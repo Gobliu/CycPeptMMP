@@ -19,7 +19,7 @@ to the appropriate encoder:
 batch dict (B, C_max, A_max, …)
         │
         ▼
-CycloFormerModule.forward()
+CycloFormerCore.forward()
         │
         ├─ gnn_type=egnn  ──▶ _encode_conformers_egnn()  ──▶ (B, C_max, d_gnn)
         ├─ gnn_type=cpmp  ──▶ _encode_conformers_cpmp()  ──▶ (B, C_max, d_gnn)
@@ -76,7 +76,7 @@ Key details:
 
 ### 2.2 CPMP (`_encode_conformers_cpmp`)
 
-**Required keys:** `node_feat`, `adj`, `dist`, `atom_mask`, `conformer_mask`
+**Required keys:** `node_feat`, `adj`, `dist`, `atom_mask`
 
 ```
 node_feat  (B, C_max, A_max, F)                 ──┐
@@ -115,7 +115,7 @@ Key details:
 
 ### 2.3 SE3-Transformer (`_encode_conformers_se3t`)
 
-**Required keys:** `node_feat`, `coords`, `conformer_mask`; `atom_mask` optional
+**Required keys:** `node_feat`, `coords`; `atom_mask` optional
 
 ```
 node_feat  (B, C_max, A_max, F)  ──┐

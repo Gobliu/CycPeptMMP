@@ -70,14 +70,15 @@ head:
 
 # Training
 training:
-  epochs: 200
+  loss: l1                           # 'l1' (MAE) | 'mse' (MSE)
+  epochs: 1000
   learning_rate: 0.001
   weight_decay: 0.01
   amp: false                       # mixed precision training
   accumulate_grad_batches: 1
   gradient_clip: null              # max gradient norm (null to disable)
   eval_interval: 1                 # validate every N epochs
-  patience: 20                     # early stopping patience
+  patience: 100                    # early stopping patience
   delta: 0.0001                    # early stopping min improvement
   silent: false                    # suppress tqdm progress bars
   version: null                    # run version; auto-incremented if null

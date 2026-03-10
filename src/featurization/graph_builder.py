@@ -5,6 +5,8 @@ Based on:
   Coley et al "Convolutional Embedding of Attributed Molecular Graphs for Physical Property Prediction"
 """
 
+import logging
+
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import rdmolops
@@ -33,7 +35,16 @@ def get_atom_features(atom) -> np.ndarray:
     np.ndarray  shape (25,)
     """
     attributes = []
-    attributes += one_hot_vector(atom.GetAtomicNum(), [5, 6, 7, 8, 9, 15, 16, 17, 35, 53, 999])
+    atomic_num = atom.GetAtomicNum()
+    known_elements = [5, 6, 7, 8, 9, 15, 16, 17, 35, 53]
+    if atomic_num not in known_elements:
+        mol = atom.GetOwningMol()
+        mol_name = mol.GetProp("_Name") if mol.HasProp("_Name") else "unknown"
+        logging.warning(
+            f"Atom {atom.GetIdx()} in molecule '{mol_name}' has unsupported "
+            f"element Z={atomic_num} ({atom.GetSymbol()}); mapped to 'other' bucket."
+        )
+    attributes += one_hot_vector(atomic_num, known_elements + [999])
     attributes += one_hot_vector(len(atom.GetNeighbors()), [0, 1, 2, 3, 4, 5])
     attributes += one_hot_vector(atom.GetTotalNumHs(), [0, 1, 2, 3, 4])
     attributes.append(atom.GetFormalCharge())

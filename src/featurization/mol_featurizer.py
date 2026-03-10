@@ -66,16 +66,14 @@ def featurize_single_molecule(
         traj_base = traj_dir / subdir / "Trajectories"
         pdb_path = str(traj_base / f"{row.Source}_{cpmp_id}_{suffix}.pdb")
 
-        try:
-            node_feat, adj, bond_types, frames = load_frames_from_traj_pdb(
-                pdb_path, remove_h=remove_h,
-            )
-        except ValueError as e:
-            logging.warning(f"Skipping env '{env}' for {cpmp_id}: {e}")
-            continue
+        node_feat, adj, bond_types, frames = load_frames_from_traj_pdb(
+            pdb_path, remove_h=remove_h,
+        )
         if not frames:
-            logging.warning(f"Skipping env '{env}' for {cpmp_id}: no valid frames.")
-            continue
+            raise ValueError(
+                f"No valid frames for env '{env}', molecule {cpmp_id} "
+                f"in {pdb_path}."
+            )
 
         # Cross-env topology check
         if ref_node_feat is None:
@@ -91,7 +89,6 @@ def featurize_single_molecule(
                         f"Cross-env {name} matrix mismatch for {cpmp_id} "
                         f"between {ref_env} and {env}."
                     )
-                    logging.warning(msg)
                     raise ValueError(msg)
 
         env_frames[env] = frames
@@ -105,7 +102,9 @@ def featurize_single_molecule(
         rep_frame_idxs[env] = int(rep_idx)
 
     if not env_frames:
-        return None
+        raise ValueError(
+            f"Molecule {cpmp_id} has no valid frames in any env ({envs})."
+        )
 
     mol_dict: dict = {
         "node_feat":      ref_node_feat,
@@ -168,21 +167,35 @@ def featurize_all_molecules(
     )
 
     molecules: list[dict] = []
+    failures: list[dict] = []
 
     for row in df.itertuples():
-        mol_dict = featurize_single_molecule(
-            row, target_col, envs, traj_dir, remove_h,
-        )
-        if mol_dict is None:
-            logging.warning(
-                f"Skipping molecule {row.CycPeptMPDB_ID}: no valid frames in any env."
+        cpmp_id = str(row.CycPeptMPDB_ID)
+        try:
+            mol_dict = featurize_single_molecule(
+                row, target_col, envs, traj_dir, remove_h,
             )
+        except Exception as exc:
+            logging.warning(f"Skipping molecule {cpmp_id}: {exc}")
+            failures.append({"CycPeptMPDB_ID": cpmp_id, "error": str(exc)})
             continue
         molecules.append(mol_dict)
+
+    # Write failure log if any molecules were skipped
+    if failures:
+        log_path = pathlib.Path(csv_path).parent / "preprocess_failures.log"
+        with open(log_path, "a") as fh:
+            fh.write(f"\n--- {h_tag}, envs={envs} ---\n")
+            for entry in failures:
+                fh.write(f"  {entry['CycPeptMPDB_ID']}: {entry['error']}\n")
+        logging.warning(
+            f"{len(failures)} molecule(s) failed and were skipped. "
+            f"Details appended to {log_path}"
+        )
 
     if not molecules:
         raise RuntimeError("No molecules were successfully featurized.")
 
     d_atom = molecules[0]["node_feat"].shape[1]
-    logging.info(f"Featurized {len(molecules)} molecules. d_atom={d_atom}")
+    logging.info(f"Featurized {len(molecules)} molecules ({len(failures)} skipped). d_atom={d_atom}")
     return molecules, d_atom

@@ -50,6 +50,11 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/dataset.md`
 - `docs/env-setup.md`
 
+## Error Handling Policy
+- **Default pattern is fail-fast**: raise an error and stop. Never swallow errors or silently skip.
+- If a non-fail-fast approach (warning, graceful degradation) seems warranted, check with the user first.
+- All approved exceptions are recorded in `docs/error-handling-exceptions.md`.
+
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.
 - Keep naming aligned with current code (`backbone`, not `*_encoder`).

@@ -15,6 +15,14 @@ jobsub.sh
 *.p
 *.pt
 
+# Experiment outputs (logs, checkpoints, optuna DBs)
+experiments/**
+!experiments/optuna_sweep_summary.txt
+archive/
+
+# Lock files
+data/.~lock.*
+
 # Virtual environments
 .venv
 

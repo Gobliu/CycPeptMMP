@@ -18,6 +18,29 @@ torchrun --nproc_per_node=2 scripts/main_train.py
 
 ---
 
+## Design Rationale — Three-Layer Separation
+
+The training stack is split into three objects with distinct responsibilities:
+
+| Layer | Type | Owns |
+|-------|------|------|
+| **`CycloFormerCore`** | `nn.Module` | All learnable parameters + `forward()` |
+| **`CycloFormerModule`** | plain class (`CycloFormerTrainingMixin`) | Core, optimizer, LR scheduler, loss fn, single-epoch train/eval |
+| **`Trainer`** | plain class | Epoch loop, validation scheduling, checkpoints, callbacks, early stopping |
+
+**Why not one class?**  DDP requires wrapping a single `nn.Module` to synchronise
+gradients.  Keeping the Core as a clean `nn.Module` means
+`modelmodule.model = DDP(modelmodule.model)` works transparently — the Module's
+training methods (`train_one_epoch`, `configure_optimizers`, …) stay outside the
+DDP boundary and are unaffected.  The Trainer sits above both, orchestrating
+*when* things happen (which epoch, when to validate, when to checkpoint) without
+knowing *how* the model computes or updates its weights.
+
+This mirrors the pattern used by PyTorch Lightning (`LightningModule` +
+`Trainer`), but kept minimal and explicit.
+
+---
+
 ## Startup (`scripts/main_train.py::load_config`)
 
 ```
@@ -96,7 +119,6 @@ CycloFormerModule(
     d_model    = conformer_transformer.d_model,
     n_tf_heads = conformer_transformer.n_heads,
     n_tf_layers= conformer_transformer.n_layers,
-    d_ff       = conformer_transformer.d_ff,
     dropout    = conformer_transformer.dropout,
     pooling    = conformer_transformer.pooling,    # 'cls' | 'mean'
     max_conformers = conformer_transformer.max_conformers,

@@ -167,6 +167,7 @@ def main():
     # Logging
     # ------------------------------------------------------------------
     tc = config["training"]
+    gnn_cfg = config["gnn"]
     log_base = _REPO_ROOT / paths_cfg["log_dir"] / gnn_cfg["type"]
     version = tc.get("version") or get_next_version(log_base)
     log_dir = log_base / f"run_{version}"

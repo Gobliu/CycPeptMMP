@@ -12,13 +12,12 @@ conda activate ensemformer
 # 2. PyTorch with CUDA 12.8 (supports RTX 5090 / Blackwell sm_120)
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
-# 3. DGL (stable 2.1.0 for cu124; backward-compatible with cu128 driver)
-pip install dgl -f https://data.dgl.ai/wheels/cu124/repo.html
+# 3. DGL with CUDA support (via conda — pip wheels lack CUDA)
+#    The pip wheel from data.dgl.ai silently installs CPU-only builds for
+#    newer PyTorch versions.  Use the conda channel instead:
+conda install -n ensemformer -c dglteam/label/th24_cu124 dgl -y
 
-# 4. Fix DGL's missing transitive deps (not declared in wheel metadata)
-pip install pydantic torchdata==0.7.1
-
-# 5. Patch DGL graphbolt (see Pitfalls below)
+# 4. Patch DGL graphbolt (see Pitfalls below)
 #    Edit dgl/graphbolt/__init__.py: wrap load_graphbolt() call in try/except
 
 # 6. e3nn (for SE3-Transformer)
@@ -54,7 +53,7 @@ Expected output on a GPU machine:
 PyTorch: 2.10.0+cu128
 CUDA available: True
 GPU: NVIDIA GeForce RTX 5090
-DGL: 2.1.0
+DGL: 2.4.0
 e3nn: 0.6.0
 RDKit OK
 All OK
@@ -109,20 +108,21 @@ except (FileNotFoundError, ImportError):
 ```
 Symlinking the 2.2.x `.so` does **not** work — the ABI is incompatible.
 
-### 4. DGL wheel pulls `torchdata==0.11` which dropped `datapipes`
-DGL's metadata requests `torchdata>=0.5.0` and pip resolves to the latest (0.11).
-`torchdata` 0.8+ removed `torchdata.datapipes`, which DGL 2.1 imports internally.
-`ModuleNotFoundError: No module named 'torchdata.datapipes'`
-**Fix:** `pip install torchdata==0.7.1`
+### 4. DGL pip wheels install CPU-only builds for newer PyTorch
+The pip wheel server (`data.dgl.ai/wheels/cu124/repo.html`) returns empty pages for
+newer PyTorch versions, causing pip to fall back to the CPU-only wheel from PyPI.
+The SE3-Transformer backbone requires DGL with CUDA support for GPU training.
+**Symptom:** `DGLError: Device API cuda is not enabled. Please install the cuda version of dgl.`
+**Fix:** install via conda instead of pip:
+```bash
+conda install -n ensemformer -c dglteam/label/th24_cu124 dgl -y
+```
+This installs DGL 2.4.0 built against PyTorch 2.4 / CUDA 12.4, which is
+forward-compatible with PyTorch 2.10+ and CUDA 12.8 drivers.
 
 ### 5. DGL wheel also requires `pydantic` (undeclared)
 DGL's `graphbolt/impl/ondisk_metadata.py` imports `pydantic` but it isn't listed as a dependency.
-**Fix:** `pip install pydantic`
-
-### 6. DGL stable wheel server returns empty pages for some URL patterns
-The `torch-2.x/cu12x` subdirectory URLs (e.g. `wheels/torch-2.7/cu128/repo.html`) are empty or 404.
-Only the flat `wheels/cu124/repo.html` path works for stable releases.
-Nightly wheel server (`wheels-test/`) is similarly unreliable.
+**Fix:** `pip install pydantic` (the conda install handles this automatically).
 
 ### 7. No `nvcc` on PATH — not a problem
 The system `nvcc` is absent but unneeded. The pip PyTorch wheels bundle their own CUDA runtime libraries.

@@ -83,5 +83,5 @@ Important behavior:
 
 ## Splits
 
-- If CSV has `split_<k>` columns, those are used.
-- Otherwise, code falls back to seeded random `80/10/10` split.
+- CSV must have `split_<k>` columns (run `scripts/generate_splits.py` to create them).
+- Raises `ValueError` if the requested split column is missing.

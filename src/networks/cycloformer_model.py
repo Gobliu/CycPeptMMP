@@ -61,6 +61,8 @@ class CycloFormerCore(nn.Module):
         max_conformers: int,
         mode: str = "ensemble",
         use_bond_type: bool = False,
+        head_d_hidden: int | None = None,
+        head_dropout: float | None = None,
         **gnn_kwargs,
     ):
         super().__init__()
@@ -121,7 +123,11 @@ class CycloFormerCore(nn.Module):
             dropout=dropout,
             max_conformers=max_conformers,
         )
-        self.head = MLPHead(d_model, d_model // 2, dropout)
+        self.head = MLPHead(
+            d_model,
+            head_d_hidden if head_d_hidden is not None else d_model // 2,
+            head_dropout if head_dropout is not None else dropout,
+        )
 
     # ------------------------------------------------------------------
     # Encoding helpers
@@ -334,6 +340,11 @@ class CycloFormerModule(CycloFormerTrainingMixin):
     gnn_kwargs : dict
     """
 
+    _LOSS_MAP = {
+        "l1": nn.L1Loss,
+        "mse": nn.MSELoss,
+    }
+
     def __init__(
         self,
         gnn_type: str,
@@ -349,6 +360,9 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         local_rank: int,
         mode: str = "ensemble",
         use_bond_type: bool = False,
+        loss: str = "l1",
+        head_d_hidden: int | None = None,
+        head_dropout: float | None = None,
         **gnn_kwargs,
     ):
         self.device = device
@@ -367,9 +381,15 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             max_conformers=max_conformers,
             mode=mode,
             use_bond_type=use_bond_type,
+            head_d_hidden=head_d_hidden,
+            head_dropout=head_dropout,
             **gnn_kwargs,
         )
-        self.loss_fn = nn.MSELoss()
+        if loss not in self._LOSS_MAP:
+            raise ValueError(
+                f"Unknown loss {loss!r}. Choose from {list(self._LOSS_MAP.keys())}."
+            )
+        self.loss_fn = self._LOSS_MAP[loss]()
 
     @classmethod
     def from_config(cls, config: dict, d_atom: int, device, local_rank: int) -> "CycloFormerModule":
@@ -397,6 +417,17 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         else:
             d_gnn = backbone_cfg["d_model"]
 
+        # Filter keys that overlap with explicit CycloFormerModule/Core params.
+        # - d_model: backbone's d_model is already captured in d_gnn
+        # - dropout: backbone dropout passes through gnn_kwargs but conflicts
+        #   with the conformer_transformer dropout param; the backbone __init__
+        #   defaults match the config values (0.1), so filtering is safe.
+        gnn_kwargs = {k: v for k, v in backbone_cfg.items()
+                      if k not in ("d_model", "dropout")}
+
+        head_cfg = config.get("head", {})
+        tc = config.get("training", {})
+
         return cls(
             gnn_type=gnn_type,
             d_atom=d_atom,
@@ -411,7 +442,10 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             local_rank=local_rank,
             mode=gnn_cfg["mode"],
             use_bond_type=gnn_cfg["use_bond_type"],
-            **backbone_cfg,
+            loss=tc.get("loss", "l1"),
+            head_d_hidden=head_cfg.get("d_hidden"),
+            head_dropout=head_cfg.get("dropout"),
+            **gnn_kwargs,
         )
 
     def extract_features(self, batch: dict) -> torch.Tensor:

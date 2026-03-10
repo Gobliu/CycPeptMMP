@@ -142,14 +142,14 @@ class SE3TBackbone(nn.Module):
                         src_ids.append(a)
                         dst_ids.append(b)
             g = dgl.graph((src_ids, dst_ids), num_nodes=n)
-            # Relative positions for edges
-            xi = x[i, :n, :]  # (n, 3)
+            # Compute edge data on CPU (graph is on CPU before .to(device))
+            xi = x[i, :n, :].detach().cpu()  # (n, 3)
             rel_pos = xi[src_ids] - xi[dst_ids]  # (n_edges, 3)
             g.edata['rel_pos'] = rel_pos
 
             # Bond type edge features
             if bond_type is not None:
-                bt_i = bond_type[i, :n, :n]  # (n, n)
+                bt_i = bond_type[i, :n, :n].cpu()  # (n, n)
                 bt_oh = torch.nn.functional.one_hot(bt_i.clamp(0, 4), num_classes=5).float()
                 bt_oh = bt_oh[..., 1:]  # drop class 0 → (n, n, 4)
                 g.edata['edge_feat'] = bt_oh[src_ids, dst_ids]  # (n_edges, 4)

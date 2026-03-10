@@ -16,7 +16,7 @@ import torch
 import torch.distributed as dist
 from enum import Enum
 from abc import ABC, abstractmethod
-from typing import Any, Callable
+from typing import Any
 from torch.utils.tensorboard import SummaryWriter
 from torch.utils.tensorboard.summary import hparams
 
@@ -44,19 +44,18 @@ class Logger(ABC):
         """Convert complex values into serializable forms."""
 
         def _sanitize(val):
-            if isinstance(val, Callable):
-                try:
-                    _val = val()
-                    if isinstance(_val, Callable):
-                        return val.__name__
-                    return _val
-                except Exception:
-                    return getattr(val, "__name__", None)
+            if isinstance(val, (int, float, str, bool)):
+                return val
             elif isinstance(val, pathlib.Path) or isinstance(val, Enum):
                 return str(val)
-            elif isinstance(val, dict):
+            elif isinstance(val, (dict, list, tuple)):
                 return str(val)
-            return val
+            elif val is None:
+                return "null"
+            raise TypeError(
+                f"Unsupported hyperparameter type {type(val).__name__}: {val!r}. "
+                f"Expected int, float, str, bool, Path, list, dict, or None."
+            )
 
         return {key: _sanitize(val) for key, val in params.items()}
 
@@ -194,16 +193,22 @@ class TensorBoardLogger(Logger):
             self.log_dir.mkdir(parents=True, exist_ok=True)
             self.experiment = SummaryWriter(log_dir=self.log_dir)
 
+    @staticmethod
+    def _flatten_dict(d: dict, prefix: str = "") -> dict:
+        """Recursively flatten nested dicts into dot-separated keys."""
+        flat = {}
+        for k, v in d.items():
+            key = f"{prefix}.{k}" if prefix else k
+            if isinstance(v, dict):
+                flat.update(TensorBoardLogger._flatten_dict(v, key))
+            else:
+                flat[key] = v
+        return flat
+
     @rank_zero_only
     def log_hyperparams(self, params: dict[str, Any]) -> None:
         """Log hyperparameters to TensorBoard HPARAMS plugin."""
-        flat = {}
-        for section, values in params.items():
-            if isinstance(values, dict):
-                for k, v in values.items():
-                    flat[f"{section}.{k}"] = v
-            else:
-                flat[section] = values
+        flat = self._flatten_dict(params)
         flat = self._sanitize_params(flat)
         metrics = {"hp_metric": -1}
         exp, ssi, sei = hparams(flat, metrics)

@@ -12,7 +12,7 @@ paths:
   traj_dir: data/
   log_dir: experiments/
   load_checkpoint: null
-  cache_file: null                 # REQUIRED: e.g. data/thumbnail_traj_water_noH.pt (from preprocess_trajectories.py)
+  cache_file: data/thumbnail_traj_hexane+water_noH.pt
 
 # Data
 data:
@@ -63,7 +63,6 @@ conformer_transformer:
   d_model: 128
   n_heads: 4
   n_layers: 2
-  d_ff: 256
   dropout: 0.1
   pooling: cls
   max_conformers: 16
