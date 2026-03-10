@@ -76,8 +76,10 @@ def to_device(x, device):
         return {k: to_device(v, device) for k, v in x.items()}
     elif x is None:
         return x
-    else:
+    elif isinstance(x, torch.Tensor):
         return x.to(device=device, non_blocking=True)
+    else:
+        return x
 
 
 def get_local_rank() -> int:

@@ -108,6 +108,7 @@ def conformer_collate_fn(
         'atom_mask'      : BoolTensor  (B, N_atoms_max) — True for real atoms
         'target'         : FloatTensor (B, 1)
         'bond_type'      : LongTensor  (B, N_conf_max, N_atoms_max, N_atoms_max)  — if available
+        'CycPeptMPDB_ID' : list[str]   (B,) — molecule identifiers
     """
     B = len(batch)
     N_conf_max = max(mol.n_conformers for mol in batch)
@@ -161,5 +162,6 @@ def conformer_collate_fn(
         "atom_mask":      torch.from_numpy(atom_mask),
         "target":         torch.from_numpy(targets),
         "bond_type":      bond_type_t,
+        "CycPeptMPDB_ID": [mol.CycPeptMPDB_ID for mol in batch],
     }
 

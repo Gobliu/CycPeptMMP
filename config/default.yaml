@@ -76,9 +76,14 @@ training:
   weight_decay: 0.01
   amp: false                       # mixed precision training
   accumulate_grad_batches: 1
-  gradient_clip: null              # max gradient norm (null to disable)
+  gradient_clip: 1.0               # max gradient norm (null to disable)
   eval_interval: 1                 # validate every N epochs
   patience: 100                    # early stopping patience
   delta: 0.0001                    # early stopping min improvement
+  scheduler:
+    type: reduce_on_plateau        # 'cosine' | 'reduce_on_plateau' | 'none'
+    factor: 0.5                    # LR *= factor on plateau
+    patience: 20                   # epochs to wait before reducing
+    min_lr: 1.0e-6                 # LR floor
   silent: false                    # suppress tqdm progress bars
   version: null                    # run version; auto-incremented if null

@@ -30,17 +30,37 @@ class CycloFormerTrainingMixin:
         )
 
     def configure_optimizers(self, config: dict):
-        """Instantiate AdamW optimizer and cosine-annealing LR scheduler."""
+        """Instantiate AdamW optimizer and LR scheduler from config."""
         tc = config["training"]
         self.optimizer = torch.optim.AdamW(
             self.model.parameters(),
             lr=tc["learning_rate"],
             weight_decay=tc["weight_decay"],
         )
-        self.lr_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            self.optimizer,
-            T_max=tc["epochs"],
-        )
+
+        sched_cfg = tc.get("scheduler") or {}
+        sched_type = sched_cfg.get("type", "cosine")
+
+        if sched_type == "cosine":
+            self.lr_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                self.optimizer,
+                T_max=tc["epochs"],
+            )
+        elif sched_type == "reduce_on_plateau":
+            self.lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+                self.optimizer,
+                mode="min",
+                factor=sched_cfg.get("factor", 0.5),
+                patience=sched_cfg.get("patience", 20),
+                min_lr=sched_cfg.get("min_lr", 1e-6),
+            )
+        elif sched_type == "none":
+            self.lr_scheduler = None
+        else:
+            raise ValueError(
+                f"Unknown scheduler type {sched_type!r}. "
+                "Choose from: 'cosine', 'reduce_on_plateau', 'none'."
+            )
 
     def train_one_epoch(
         self,

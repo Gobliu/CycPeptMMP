@@ -141,7 +141,10 @@ class Trainer:
                 config,
             )
 
-            if module.lr_scheduler is not None:
+            # Epoch-based schedulers step here; ReduceLROnPlateau steps after validation
+            if module.lr_scheduler is not None and not isinstance(
+                module.lr_scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau
+            ):
                 module.lr_scheduler.step()
 
             if dist.is_initialized():
@@ -149,8 +152,9 @@ class Trainer:
                 loss /= self.world_size
 
             loss_val = loss.item()
-            logging.info(f"Epoch {epoch_idx + 1}: train loss = {loss_val:.6f}")
-            logger.log_metrics({"train loss": loss_val}, epoch_idx)
+            current_lr = module.optimizer.param_groups[0]["lr"]
+            logging.info(f"Epoch {epoch_idx + 1}: train loss = {loss_val:.6f}, lr = {current_lr:.6e}")
+            logger.log_metrics({"train loss": loss_val, "lr": current_lr}, epoch_idx)
 
             for callback in callbacks.values():
                 callback.on_epoch_end(loss_val)
@@ -160,6 +164,12 @@ class Trainer:
                 and (epoch_idx + 1) % tc.get("eval_interval", 1) == 0
             ) or epoch_idx + 1 == max_epochs:
                 self.validate(module, datamodule, callbacks, config, epoch_idx)
+
+                # ReduceLROnPlateau steps on validation metric
+                if module.lr_scheduler is not None and isinstance(
+                    module.lr_scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau
+                ):
+                    module.lr_scheduler.step(callbacks["all_metrics"].last_mae)
 
                 if callbacks["all_metrics"].last_r2 == callbacks["all_metrics"].best_r2:
                     save_state(
