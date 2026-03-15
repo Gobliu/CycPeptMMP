@@ -4,6 +4,8 @@ The original EGNN (Satorras et al. 2021) pools atom features to a single
 scalar via ``embedding_out``. Here we remove that final projection and instead
 mean-pool atom hidden states to produce a fixed-size graph embedding suitable
 as a conformer token for the Transformer in CycloFormer.
+
+Coordinate updates are disabled (see ``egnn_layers.py`` module docstring).
 """
 
 import torch
@@ -39,8 +41,6 @@ class EGNNBackbone(nn.Module):
         Use attention gating in E_GCL edge model.
     normalize : bool
         Normalize coordinate differences.
-    tanh : bool
-        Apply tanh to coordinate update output.
     """
 
     def __init__(
@@ -53,7 +53,6 @@ class EGNNBackbone(nn.Module):
         residual: bool = True,
         attention: bool = False,
         normalize: bool = False,
-        tanh: bool = False,
     ):
         super().__init__()
         if act_fn is None:
@@ -73,7 +72,6 @@ class EGNNBackbone(nn.Module):
                     residual=residual,
                     attention=attention,
                     normalize=normalize,
-                    tanh=tanh,
                 ),
             )
 

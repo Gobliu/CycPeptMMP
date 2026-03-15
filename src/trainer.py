@@ -171,7 +171,7 @@ class Trainer:
                 ):
                     module.lr_scheduler.step(callbacks["all_metrics"].last_mae)
 
-                if callbacks["all_metrics"].last_r2 == callbacks["all_metrics"].best_r2:
+                if callbacks["all_metrics"].last_mae == callbacks["all_metrics"].best_mae:
                     save_state(
                         module,
                         epoch_idx,
@@ -206,7 +206,7 @@ class Trainer:
         module.evaluate_one_epoch(val_dataloader, callbacks, config)
 
         callbacks["all_metrics"].on_validation_end(epoch)
-        callbacks["early_stopping"].on_validation_end(epoch, callbacks["all_metrics"].last_r2)
+        callbacks["early_stopping"].on_validation_end(epoch, callbacks["all_metrics"].last_mae)
 
         return {
             "mae": callbacks["all_metrics"].last_mae,

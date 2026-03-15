@@ -73,7 +73,7 @@ class CycloFormerCore(nn.Module):
 
         if gnn_type == "egnn":
             egnn_kwargs = {k: v for k, v in gnn_kwargs.items()
-                          if k in ("n_layers", "in_edge_nf", "residual", "attention", "normalize", "tanh")}
+                          if k in ("n_layers", "in_edge_nf", "residual", "attention", "normalize")}
             if use_bond_type:
                 egnn_kwargs["in_edge_nf"] = 4
             self.backbone = EGNNBackbone(

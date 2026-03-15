@@ -2,6 +2,10 @@
 
 Contains the E(n) Equivariant Graph Convolutional Layer and its required
 scatter-aggregation helpers.
+
+Coordinate updates are disabled: our task is scalar regression on static
+conformer coordinates (same regime as QM9), where the original authors found
+no benefit from updating positions (Satorras et al. 2021, Section 4.2).
 """
 
 import torch
@@ -18,16 +22,6 @@ def _unsorted_segment_sum(data, segment_ids, num_segments):
     segment_ids = segment_ids.unsqueeze(-1).expand(-1, data.size(1))
     result.scatter_add_(0, segment_ids, data)
     return result
-
-
-def _unsorted_segment_mean(data, segment_ids, num_segments):
-    result_shape = (num_segments, data.size(1))
-    segment_ids = segment_ids.unsqueeze(-1).expand(-1, data.size(1))
-    result = data.new_full(result_shape, 0)
-    count = data.new_full(result_shape, 0)
-    result.scatter_add_(0, segment_ids, data)
-    count.scatter_add_(0, segment_ids, torch.ones_like(data))
-    return result / count.clamp(min=1)
 
 
 # ---------------------------------------------------------------------------
@@ -47,16 +41,12 @@ class E_GCL(nn.Module):
         residual=True,
         attention=False,
         normalize=False,
-        coords_agg="mean",
-        tanh=False,
     ):
         super().__init__()
         input_edge = input_nf * 2
         self.residual = residual
         self.attention = attention
         self.normalize = normalize
-        self.coords_agg = coords_agg
-        self.tanh = tanh
         self.epsilon = 1e-8
         edge_coords_nf = 1
 
@@ -71,13 +61,6 @@ class E_GCL(nn.Module):
             act_fn,
             nn.Linear(hidden_nf, output_nf),
         )
-        layer = nn.Linear(hidden_nf, 1, bias=False)
-        nn.init.xavier_uniform_(layer.weight, gain=0.001)
-
-        coord_mlp = [nn.Linear(hidden_nf, hidden_nf), act_fn, layer]
-        if self.tanh:
-            coord_mlp.append(nn.Tanh())
-        self.coord_mlp = nn.Sequential(*coord_mlp)
 
         if self.attention:
             self.att_mlp = nn.Sequential(nn.Linear(hidden_nf, 1), nn.Sigmoid())
@@ -105,17 +88,6 @@ class E_GCL(nn.Module):
             out = x + out
         return out, agg
 
-    def coord_model(self, coord, edge_index, coord_diff, edge_feat):
-        row, col = edge_index
-        trans = coord_diff * self.coord_mlp(edge_feat)
-        if self.coords_agg == "sum":
-            agg = _unsorted_segment_sum(trans, row, num_segments=coord.size(0))
-        elif self.coords_agg == "mean":
-            agg = _unsorted_segment_mean(trans, row, num_segments=coord.size(0))
-        else:
-            raise ValueError(f"Wrong coords_agg parameter: {self.coords_agg}")
-        return coord + agg
-
     def coord2radial(self, edge_index, coord):
         row, col = edge_index
         coord_diff = coord[row] - coord[col]
@@ -129,6 +101,5 @@ class E_GCL(nn.Module):
         row, col = edge_index
         radial, coord_diff = self.coord2radial(edge_index, coord)
         edge_feat = self.edge_model(h[row], h[col], radial, edge_attr)
-        coord = self.coord_model(coord, edge_index, coord_diff, edge_feat)
         h, agg = self.node_model(h, edge_index, edge_feat, node_attr)
         return h, coord, edge_attr

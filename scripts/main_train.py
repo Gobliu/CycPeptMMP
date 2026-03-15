@@ -186,7 +186,7 @@ def main():
         "early_stopping": EarlyStoppingCallback(
             patience=tc["patience"],
             delta=tc["delta"],
-            direction="max",
+            direction="min",
         ),
         "all_metrics": AllMetricsCallback(logger, rescale_factor=1, prefix="valid"),
     }

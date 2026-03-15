@@ -148,6 +148,12 @@ def main():
         default=None,
         help="Number of molecules to process (for testing). Default: all.",
     )
+    parser.add_argument(
+        "--csv_out",
+        type=str,
+        default=None,
+        help="Path to write pivoted CSV (one row per peptide). Default: None (print table only).",
+    )
     args = parser.parse_args()
 
     print(f"Loading cache: {args.cache}")
@@ -205,6 +211,14 @@ def main():
             print(f"Mean abs diff: {np.mean(np.abs(diffs)):.6f}")
             print(f"Max abs diff:  {np.max(np.abs(diffs)):.6f}")
             print(f"Correlation:   {np.corrcoef([r['computed_avgRMSD'] for r in results if r['diff'] is not None], [r['csv_avgRMSD'] for r in results if r['diff'] is not None])[0, 1]:.4f}")
+
+    if args.csv_out and results:
+        res_df = pd.DataFrame(results)
+        pivoted = res_df.pivot(index="CycPeptMPDB_ID", columns="env")
+        pivoted.columns = [f"{col}_{env}" for col, env in pivoted.columns]
+        pivoted = pivoted.reset_index()
+        pivoted.to_csv(args.csv_out, index=False)
+        print(f"\nCSV written: {args.csv_out} ({len(pivoted)} rows)")
 
 
 if __name__ == "__main__":

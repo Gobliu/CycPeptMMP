@@ -1,6 +1,9 @@
 # EnsemFormer — Claude Code Project Context
 
-IMPORTANT: When asked to remember project notes, write to this file (`CLAUDE.md` at repo root), not to `~/.claude/.../memory/`.
+IMPORTANT: Where to save what:
+- **Experiment conclusions, sweep results, reference docs** → `docs/` (not auto-memory, not here)
+- **Project notes, design decisions, working constraints** → this file (`CLAUDE.md` at repo root)
+- **Auto-memory (`~/.claude/.../memory/`)** → only user preferences, env setup, feedback. Never experiment results.
 
 ## Project Snapshot
 EnsemFormer trains CycloFormer for cyclic peptide membrane permeability regression from multi-conformer 3D molecular inputs.
@@ -16,6 +19,9 @@ N conformers -> shared GNN backbone -> conformer tokens (B, N_conf, d_gnn)
 ```
 
 Backbone options: `egnn`, `cpmp`, `se3t`.
+
+## Design Decisions
+- **EGNN coordinate updates disabled.** The original EGNN updates atom positions at each layer, but the authors found no benefit for scalar prediction on static coordinates (Satorras et al. 2021, §4.2 / QM9 ablation). Our task (permeability regression on static conformers) is the same regime, so `coord_model` and `coord_mlp` are removed from `E_GCL`. Coordinates are still used to compute pairwise distances for message passing, but are not updated between layers.
 
 ## Source-of-Truth Files
 - `scripts/main_train.py`: training entrypoint, CLI overrides, DDP wrapping.
