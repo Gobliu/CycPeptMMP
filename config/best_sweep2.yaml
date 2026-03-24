@@ -6,7 +6,7 @@ paths:
   traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D
   log_dir: experiments/
   load_checkpoint: null
-  cache_file: data/thumbnail_traj_hexane+water_noH.pt
+  cache_file: data/full_hexane+water_noH.pt
 
 data:
   target_col: PAMPA
@@ -75,5 +75,4 @@ training:
     factor: 0.5
     patience: 20
     min_lr: 1.0e-6
-  silent: false
   version: null

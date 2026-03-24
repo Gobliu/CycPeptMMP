@@ -24,8 +24,13 @@ def _make_egnn_batch(B=2, N_conf=3, N_atoms=6, F=25):
     }
 
 
+def _move_batch_to_device(batch: dict, device: torch.device) -> dict:
+    """Move all tensor values in a batch dict onto the requested device."""
+    return {key: value.to(device) if isinstance(value, torch.Tensor) else value for key, value in batch.items()}
+
+
 @pytest.mark.parametrize("pooling", ["cls", "mean"])
-def test_cycloformer_cpmp_forward_shape(pooling):
+def test_cycloformer_cpmp_forward_shape(pooling, cuda_device):
     from src.networks.cycloformer_model import CycloFormerModule
 
     d_atom = 25
@@ -42,19 +47,20 @@ def test_cycloformer_cpmp_forward_shape(pooling):
         dropout=0.0,
         pooling=pooling,
         max_conformers=8,
-        device=torch.device("cpu"),
+        device=cuda_device,
         local_rank=0,
         N=1,
         h=2,
         N_dense=1,
     )
+    module.model.to(cuda_device)
 
-    batch = _make_cpmp_batch(B=2, N_conf=3, N_atoms=6, F=d_atom)
+    batch = _move_batch_to_device(_make_cpmp_batch(B=2, N_conf=3, N_atoms=6, F=d_atom), cuda_device)
     pred = module.forward(batch)
     assert pred.shape == (2, 1), f"Expected (2,1) got {pred.shape}"
 
 
-def test_cycloformer_cpmp_gradient_flow():
+def test_cycloformer_cpmp_gradient_flow(cuda_device):
     from src.networks.cycloformer_model import CycloFormerModule
 
     d_atom = 25
@@ -68,14 +74,15 @@ def test_cycloformer_cpmp_gradient_flow():
         dropout=0.0,
         pooling="cls",
         max_conformers=8,
-        device=torch.device("cpu"),
+        device=cuda_device,
         local_rank=0,
         N=1,
         h=2,
         N_dense=1,
     )
+    module.model.to(cuda_device)
 
-    batch = _make_cpmp_batch(B=2, N_conf=2, N_atoms=5, F=d_atom)
+    batch = _move_batch_to_device(_make_cpmp_batch(B=2, N_conf=2, N_atoms=5, F=d_atom), cuda_device)
     target = batch["target"]
     pred = module.forward(batch)
     loss = torch.nn.functional.mse_loss(pred, target)
@@ -84,5 +91,4 @@ def test_cycloformer_cpmp_gradient_flow():
     # Check that at least one model parameter has a gradient
     has_grad = any(p.grad is not None for p in module.model.parameters())
     assert has_grad, "No gradients found after backward pass"
-
 

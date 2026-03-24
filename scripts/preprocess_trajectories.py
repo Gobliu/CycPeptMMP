@@ -63,6 +63,7 @@ def main():
 
     from src.featurization import featurize_all_molecules
 
+    csv_stem = pathlib.Path(paths["csv_path"]).stem  # e.g. "thumb" or "CycPeptMPDB-4D"
     env_str = "+".join(sorted(envs))
 
     for remove_h, tag in [(True, "noH"), (False, "withH")]:
@@ -73,7 +74,7 @@ def main():
             envs=envs,
             remove_h=remove_h,
         )
-        output = out_dir / f"thumbnail_traj_{env_str}_{tag}.pt"
+        output = out_dir / f"{csv_stem}_{env_str}_{tag}.pt"
         torch.save({"molecules": molecules, "d_atom": d_atom, "envs": sorted(envs)}, output)
         logging.info(f"Saved {len(molecules)} molecules (d_atom={d_atom}, envs={sorted(envs)}) -> {output}")
 

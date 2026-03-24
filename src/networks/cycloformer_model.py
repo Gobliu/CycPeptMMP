@@ -13,9 +13,7 @@ import torch.nn as nn
 
 from src.networks.graph_utils import bond_type_to_one_hot
 from src.networks.conformer_transformer import ConformerTransformerEncoder, MLPHead
-from src.networks.egnn_backbone import EGNNBackbone, get_edges_batch
-from src.networks.cpmp_backbone import CPMPBackbone
-from src.networks.se3t_backbone import SE3TBackbone
+from src.networks.egnn_backbone import get_edges_batch
 from src.networks.cycloformer_training import CycloFormerTrainingMixin
 
 
@@ -72,6 +70,8 @@ class CycloFormerCore(nn.Module):
         self.use_bond_type = use_bond_type
 
         if gnn_type == "egnn":
+            from src.networks.egnn_backbone import EGNNBackbone
+
             egnn_kwargs = {k: v for k, v in gnn_kwargs.items()
                           if k in ("n_layers", "in_edge_nf", "residual", "attention", "normalize")}
             if use_bond_type:
@@ -82,6 +82,8 @@ class CycloFormerCore(nn.Module):
                 **egnn_kwargs,
             )
         elif gnn_type == "cpmp":
+            from src.networks.cpmp_backbone import CPMPBackbone
+
             cpmp_kwargs = {k: v for k, v in gnn_kwargs.items()
                           if k in ("N", "h", "dropout", "lambda_attention", "lambda_distance",
                                     "trainable_lambda", "N_dense", "leaky_relu_slope",
@@ -98,6 +100,8 @@ class CycloFormerCore(nn.Module):
                 **cpmp_kwargs,
             )
         elif gnn_type == "se3t":
+            from src.networks.se3t_backbone import SE3TBackbone
+
             se3t_kwargs = {k: v for k, v in gnn_kwargs.items()
                           if k in ("num_layers", "num_channels", "num_degrees",
                                     "num_heads", "channels_div", "norm",

@@ -12,7 +12,7 @@ paths:
   traj_dir: data/
   log_dir: experiments/
   load_checkpoint: null
-  cache_file: data/thumbnail_traj_hexane+water_noH.pt
+  cache_file: data/thumb_hexane+water_noH.pt
 
 # Data
 data:
@@ -74,6 +74,7 @@ head:
 
 # Training
 training:
+  loss: l1
   epochs: 5
   learning_rate: 0.001
   weight_decay: 0.01
@@ -83,5 +84,9 @@ training:
   eval_interval: 1
   patience: 20
   delta: 0.0001
-  silent: false
+  scheduler:
+    type: reduce_on_plateau
+    factor: 0.5
+    patience: 20
+    min_lr: 1.0e-6
   version: null

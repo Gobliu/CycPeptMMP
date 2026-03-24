@@ -8,7 +8,7 @@ paths:
   traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D   # root of CycPeptMPDB_4D (cycpeptmpdb mode)
   log_dir: experiments/            # base directory for run outputs
   load_checkpoint: null            # path to .pth file to resume from
-  cache_file: null                 # REQUIRED: e.g. data/thumbnail_traj_water_noH.pt (from preprocess_trajectories.py)
+  cache_file: null                 # REQUIRED: e.g. data/full_hexane+water_noH.pt (from preprocess_trajectories.py)
 
 # Data
 data:
@@ -85,5 +85,4 @@ training:
     factor: 0.5                    # LR *= factor on plateau
     patience: 20                   # epochs to wait before reducing
     min_lr: 1.0e-6                 # LR floor
-  silent: false                    # suppress tqdm progress bars
   version: null                    # run version; auto-incremented if null

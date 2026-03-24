@@ -20,11 +20,17 @@ N conformers -> shared GNN backbone -> conformer tokens (B, N_conf, d_gnn)
 
 Backbone options: `egnn`, `cpmp`, `se3t`.
 
+## Code Style
+- **No default arguments.** Required inputs must be explicitly provided — never hide them behind defaults. A reader (or a log) should be able to tell exactly what was used without reading the source code.
+- **Fast-fail error handling.** Raise an error and stop. Never swallow errors or silently skip. No silent `try/except`, bare `except`, `warnings.filterwarnings("ignore")`, or any mechanism that hides errors. If a non-fail-fast approach seems warranted, check with the user first. All approved exceptions are recorded in `docs/error-handling-exceptions.md`.
+
 ## Design Decisions
+- **YAML-only config.** All training configuration lives in a single YAML file passed via `--config`. No CLI overrides — the YAML is the single source of truth. A copy is saved into the run directory alongside logs and checkpoints.
 - **EGNN coordinate updates disabled.** The original EGNN updates atom positions at each layer, but the authors found no benefit for scalar prediction on static coordinates (Satorras et al. 2021, §4.2 / QM9 ablation). Our task (permeability regression on static conformers) is the same regime, so `coord_model` and `coord_mlp` are removed from `E_GCL`. Coordinates are still used to compute pairwise distances for message passing, but are not updated between layers.
 
 ## Source-of-Truth Files
-- `scripts/main_train.py`: training entrypoint, CLI overrides, DDP wrapping.
+- `scripts/main_train.py`: training entrypoint, config loading, DDP wrapping.
+- `scripts/verify_config.py`: checks saved config.yaml vs logged config in a run directory.
 - `scripts/preprocess_trajectories.py`: offline cache builder from trajectory PDBs.
 - `scripts/prepare_dataset.py`: CSV prep utilities (rep-frame columns).
 - `src/networks/cycloformer_model.py`: `CycloFormerCore` + `CycloFormerModule`.
@@ -40,26 +46,22 @@ Backbone options: `egnn`, `cpmp`, `se3t`.
 
 ## Training Commands
 ```bash
-python scripts/main_train.py
-python scripts/main_train.py --gnn_type egnn --mode ensemble
-python scripts/main_train.py --gnn_type cpmp --mode standalone
-torchrun --nproc_per_node=2 scripts/main_train.py
+python scripts/main_train.py --config config/default.yaml
+python scripts/main_train.py --config config/my_exp.yaml
+torchrun --nproc_per_node=2 scripts/main_train.py --config config/my_exp.yaml
 ```
 
 DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so every learnable parameter is synchronized.
 
 ## Docs Index
+- `docs/code-style.md`
+- `docs/bugs.md`
 - `docs/mol-data-preprocessing.md`
 - `docs/data-loading.md`
 - `docs/training-loop.md`
 - `docs/multi-gpu-usage.md`
 - `docs/dataset.md`
 - `docs/env-setup.md`
-
-## Error Handling Policy
-- **Default pattern is fail-fast**: raise an error and stop. Never swallow errors or silently skip.
-- If a non-fail-fast approach (warning, graceful degradation) seems warranted, check with the user first.
-- All approved exceptions are recorded in `docs/error-handling-exceptions.md`.
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

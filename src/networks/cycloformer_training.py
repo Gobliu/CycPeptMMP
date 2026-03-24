@@ -77,7 +77,7 @@ class CycloFormerTrainingMixin:
         for i, batch in self._get_tqdm(
             train_dataloader,
             desc=f"Epoch {epoch_idx}",
-            disable=(args.silent or self.local_rank != 0),
+            disable=(self.local_rank != 0),
         ):
             batch = to_device(batch, self.device)
 
@@ -116,7 +116,7 @@ class CycloFormerTrainingMixin:
         for _, batch in self._get_tqdm(
             val_dataloader,
             desc="Evaluation",
-            disable=(args.silent or self.local_rank != 0),
+            disable=(self.local_rank != 0),
         ):
             batch = to_device(batch, self.device)
 

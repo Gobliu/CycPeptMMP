@@ -1,9 +1,9 @@
 """Optuna hyperparameter sweep for EnsemFormer (EGNN standalone).
 
 Usage:
-    python scripts/optuna_sweep.py
-    python scripts/optuna_sweep.py --n_trials 100 --db experiments/optuna_egnn.db
-    python scripts/optuna_sweep.py --study_name my_study --config config/custom.yaml
+    python scripts/optuna_sweep_egnn_standalone.py
+    python scripts/optuna_sweep_egnn_standalone.py --n_trials 100
+    python scripts/optuna_sweep_egnn_standalone.py --study_name my_study --config config/default.yaml
 
 The study is SQLite-backed so it survives crashes and can be resumed.
 """
@@ -22,47 +22,8 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 
-def get_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Optuna sweep for EnsemFormer")
-    parser.add_argument(
-        "--n_trials",
-        type=int,
-        default=50,
-        help="Number of Optuna trials to run (default: 50).",
-    )
-    parser.add_argument(
-        "--config",
-        type=str,
-        default=str(_REPO_ROOT / "config" / "default.yaml"),
-        help="Path to the base YAML config file.",
-    )
-    parser.add_argument(
-        "--db",
-        type=str,
-        default=str(_REPO_ROOT / "experiments" / "optuna_egnn.db"),
-        help="Path to the SQLite database file for Optuna.",
-    )
-    parser.add_argument(
-        "--study_name",
-        type=str,
-        default="egnn_standalone",
-        help="Optuna study name.",
-    )
-    parser.add_argument(
-        "--use_bond_type",
-        action="store_true",
-        help="Enable bond type edge features.",
-    )
-    return parser.parse_args()
-
-
-def load_base_config(config_path: str) -> dict:
-    with open(config_path, "r") as f:
-        return yaml.safe_load(f)
-
-
 def objective(trial, base_config: dict) -> float:
-    """Train one trial and return best validation RMSE."""
+    """Train one trial and return best validation MAE."""
     import optuna
 
     # Deep-copy so each trial starts from scratch
@@ -71,32 +32,32 @@ def objective(trial, base_config: dict) -> float:
     # ---- Suggest hyperparameters ----
     lr = trial.suggest_float("learning_rate", 1e-4, 5e-3, log=True)
     wd = trial.suggest_float("weight_decay", 1e-4, 1e-1, log=True)
-    if base_config.get("_use_bond_type", False):
-        batch_size = trial.suggest_categorical("batch_size", [8, 16, 32])
-    else:
-        batch_size = trial.suggest_categorical("batch_size", [16, 32, 64])
+    batch_size = trial.suggest_categorical("batch_size", [8, 16, 32, 64])
     head_d_hidden = trial.suggest_categorical("head.d_hidden", [64, 128])
     head_dropout = trial.suggest_float("head.dropout", 0.05, 0.4)
-    egnn_hidden_nf = trial.suggest_categorical("gnn.egnn.hidden_nf", [64, 128, 256])
-    egnn_n_layers = trial.suggest_int("gnn.egnn.n_layers", 2, 6)
+    egnn_hidden_nf = trial.suggest_categorical("gnn.egnn.hidden_nf", [64, 128, 256, 512])
+    egnn_n_layers = trial.suggest_int("gnn.egnn.n_layers", 2, 8)
     egnn_attention = trial.suggest_categorical("gnn.egnn.attention", [True, False])
+    use_bond_type = trial.suggest_categorical("use_bond_type", [True, False])
 
     # ---- Apply overrides ----
     config["training"]["learning_rate"] = lr
     config["training"]["weight_decay"] = wd
     config["training"]["loss"] = "l1"
-    config["training"]["silent"] = True
+    config["training"]["epochs"] = 200
+    config["training"]["patience"] = 30
     config["data"]["batch_size"] = batch_size
     config["data"]["rep_frame_only"] = True
     config["data"]["env"] = ["hexane"]
     config["gnn"]["type"] = "egnn"
     config["gnn"]["mode"] = "standalone"
+    config["gnn"]["use_bond_type"] = use_bond_type
     config["gnn"]["egnn"]["hidden_nf"] = egnn_hidden_nf
     config["gnn"]["egnn"]["n_layers"] = egnn_n_layers
     config["gnn"]["egnn"]["attention"] = egnn_attention
     config["head"]["d_hidden"] = head_d_hidden
     config["head"]["dropout"] = head_dropout
-    config["paths"]["cache_file"] = "data/thumbnail_traj_hexane+water_noH.pt"
+    config["paths"]["cache_file"] = "data/full_hexane+water_noH.pt"
 
     # Conformer transformer d_model must match d_gnn for standalone EGNN
     config["conformer_transformer"]["d_model"] = egnn_hidden_nf
@@ -104,15 +65,11 @@ def objective(trial, base_config: dict) -> float:
     # Use cosine scheduler (winner from scheduler comparison; avoid
     # ReduceLROnPlateau which needs metric passed to .step())
     config["training"]["scheduler"]["type"] = "cosine"
-    config["training"]["gradient_clip"] = None  # no clip (v1 winner)
-
-    # Bond type edge features (controlled by --use_bond_type CLI flag)
-    config["gnn"]["use_bond_type"] = base_config.get("_use_bond_type", False)
+    config["training"]["gradient_clip"] = None
 
     # ---- Imports (deferred to avoid top-level CUDA init) ----
     from src.mol_loader import MolLoader
     from src.networks.cycloformer_model import CycloFormerModule
-    from src.trainer import Trainer
     from src.callbacks import EarlyStoppingCallback, AllMetricsCallback
     from src.loggers import CSVLogger, LoggerCollection
     from src.utils import seed_everything, get_next_version
@@ -169,55 +126,59 @@ def objective(trial, base_config: dict) -> float:
     }
 
     # ---- Training loop with Optuna pruning ----
-    tc = config["training"]
-    max_epochs = tc["epochs"]
+    training_cfg = config["training"]
+    max_epochs = training_cfg["epochs"]
 
     modelmodule.configure_optimizers(config)
-    grad_scaler = torch.amp.GradScaler("cuda", enabled=tc["amp"])
+    grad_scaler = torch.amp.GradScaler("cuda", enabled=training_cfg["amp"])
     train_dataloader = datamodule.train_dataloader()
 
     best_mae = float("inf")
 
-    for epoch_idx in range(max_epochs):
-        # Train one epoch
-        modelmodule.train_one_epoch(
-            train_dataloader,
-            epoch_idx,
-            grad_scaler,
-            callbacks,
-            config,
-        )
+    try:
+        for epoch_idx in range(max_epochs):
+            modelmodule.train_one_epoch(
+                train_dataloader,
+                epoch_idx,
+                grad_scaler,
+                callbacks,
+                config,
+            )
 
-        if modelmodule.lr_scheduler is not None:
-            modelmodule.lr_scheduler.step()
+            if modelmodule.lr_scheduler is not None:
+                modelmodule.lr_scheduler.step()
 
-        # Validate
-        eval_interval = tc.get("eval_interval", 1)
-        if (eval_interval > 0 and (epoch_idx + 1) % eval_interval == 0) or (epoch_idx + 1 == max_epochs):
-            val_dataloader = datamodule.val_dataloader()
-            modelmodule.evaluate_one_epoch(val_dataloader, callbacks, config)
-            callbacks["all_metrics"].on_validation_end(epoch_idx)
-            callbacks["early_stopping"].on_validation_end(epoch_idx, callbacks["all_metrics"].last_mae)
+            eval_interval = training_cfg.get("eval_interval", 1)
+            if (eval_interval > 0 and (epoch_idx + 1) % eval_interval == 0) or (epoch_idx + 1 == max_epochs):
+                val_dataloader = datamodule.val_dataloader()
+                modelmodule.evaluate_one_epoch(val_dataloader, callbacks, config)
+                callbacks["all_metrics"].on_validation_end(epoch_idx)
+                callbacks["early_stopping"].on_validation_end(epoch_idx, callbacks["all_metrics"].last_mae)
 
-            mae = callbacks["all_metrics"].last_mae
-            if mae < best_mae:
-                best_mae = mae
+                mae = callbacks["all_metrics"].last_mae
+                if mae < best_mae:
+                    best_mae = mae
 
-            # Report to Optuna for pruning
-            trial.report(mae, epoch_idx)
-            if trial.should_prune():
-                raise optuna.TrialPruned()
+                trial.report(mae, epoch_idx)
+                if trial.should_prune():
+                    raise optuna.TrialPruned()
 
-        if callbacks["early_stopping"].early_stop:
-            break
+            if callbacks["early_stopping"].early_stop:
+                break
 
-    for cb in callbacks.values():
-        cb.on_fit_end()
+        for cb in callbacks.values():
+            cb.on_fit_end()
 
-    # Clean up GPU memory between trials
-    del modelmodule, datamodule, grad_scaler
-    if torch.cuda.is_available():
+    except torch.cuda.OutOfMemoryError:
+        logging.error(f"Trial {trial.number} OOM — skipping. Params: {trial.params}")
+        raise optuna.TrialPruned()
+
+    finally:
+        # Always clean up GPU memory, even after OOM or pruning
+        del modelmodule, datamodule, grad_scaler
         torch.cuda.empty_cache()
+        import gc
+        gc.collect()
 
     return best_mae
 
@@ -234,11 +195,16 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
     )
 
-    args = get_args()
-    base_config = load_base_config(args.config)
-    base_config["_use_bond_type"] = args.use_bond_type
+    parser = argparse.ArgumentParser(description="Optuna sweep for EnsemFormer (EGNN standalone)")
+    parser.add_argument("--n_trials", type=int, default=50)
+    parser.add_argument("--config", type=str, default=str(_REPO_ROOT / "config" / "default.yaml"))
+    parser.add_argument("--db", type=str, default=str(_REPO_ROOT / "experiments" / "optuna_egnn.db"))
+    parser.add_argument("--study_name", type=str, default="egnn_standalone")
+    args = parser.parse_args()
 
-    # Ensure parent directory of DB file exists
+    with open(args.config, "r") as f:
+        base_config = yaml.safe_load(f)
+
     db_path = pathlib.Path(args.db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
 

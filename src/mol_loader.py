@@ -272,7 +272,7 @@ if __name__ == "__main__":
 
     REPO = pathlib.Path(__file__).resolve().parent.parent
     CSV   = REPO / "data" / "thumb.csv"
-    CACHE = REPO / "data" / "thumbnail_traj_hexane+water_noH.pt"
+    CACHE = REPO / "data" / "full_hexane+water_noH.pt"
 
     loader = MolLoader(
         csv_path=CSV,

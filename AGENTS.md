@@ -12,8 +12,8 @@
 ## Build, Test, and Development Commands
 - `python scripts/preprocess_trajectories.py --env water hexane`: preprocess trajectory PDBs into cached tensors.
 - `python scripts/main_train.py --config config/default.yaml`: run a standard training job.
-- `python scripts/main_train.py --gnn_type egnn --mode ensemble`: run with explicit backbone/mode overrides.
-- `torchrun --nproc_per_node=2 scripts/main_train.py`: multi-GPU DDP training.
+- `python scripts/main_train.py --config config/dev.yaml`: run a fast development job on the thumbnail dataset.
+- `torchrun --nproc_per_node=2 scripts/main_train.py --config config/default.yaml`: multi-GPU DDP training.
 - `python -m pytest tests -v`: run the full test suite.
 - `python -m pytest tests/test_dataset.py -v`: run a focused test file during iteration.
 

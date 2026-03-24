@@ -34,7 +34,6 @@ args = parser.parse_args()
 config["training"]["learning_rate"] = 0.001475303849008883
 config["training"]["weight_decay"] = 0.006217946305980454
 config["training"]["loss"] = "l1"
-config["training"]["silent"] = True
 config["training"]["amp"] = False
 config["training"]["gradient_clip"] = None
 config["data"]["batch_size"] = 16
@@ -48,7 +47,7 @@ config["gnn"]["egnn"]["attention"] = True
 config["gnn"]["egnn"]["normalize"] = args.normalize
 config["head"]["d_hidden"] = 128
 config["head"]["dropout"] = 0.1921439360384039
-config["paths"]["cache_file"] = "data/thumbnail_traj_hexane+water_noH.pt"
+config["paths"]["cache_file"] = "data/full_hexane+water_noH.pt"
 config["conformer_transformer"]["d_model"] = 128
 
 from src.mol_loader import MolLoader

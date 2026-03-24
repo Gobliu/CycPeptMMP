@@ -39,7 +39,13 @@ class ConformerTransformerEncoder(nn.Module):
             batch_first=True,
             norm_first=True,
         )
-        self.transformer = nn.TransformerEncoder(encoder_layer, num_layers=n_layers)
+        # norm_first=True disables nested tensors internally, so opt out explicitly
+        # to avoid the repeated PyTorch warning during test/model construction.
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=n_layers,
+            enable_nested_tensor=False,
+        )
         # Learned positional encoding
         self.pos_emb = nn.Embedding(max_conformers + 1, d_model)
         self.dropout = nn.Dropout(dropout)

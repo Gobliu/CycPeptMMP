@@ -4,17 +4,17 @@
 
 ```bash
 # Single GPU
-python scripts/main_train.py
+python scripts/main_train.py --config config/default.yaml
 
 # With a custom config
 python scripts/main_train.py --config config/custom.yaml
 
-# Common CLI overrides (match keys in config/default.yaml sections)
-python scripts/main_train.py --gnn_type cpmp --learning_rate 5e-4 --epochs 100
-
 # Multi-GPU (DDP via torchrun)
-torchrun --nproc_per_node=2 scripts/main_train.py
+torchrun --nproc_per_node=2 scripts/main_train.py --config config/custom.yaml
 ```
+
+`--config` is required. `main_train.py` does not support per-key CLI overrides;
+all training settings come from the YAML file.
 
 ---
 
@@ -41,17 +41,16 @@ This mirrors the pattern used by PyTorch Lightning (`LightningModule` +
 
 ---
 
-## Startup (`scripts/main_train.py::load_config`)
+## Startup (`scripts/main_train.py::main`)
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│  load_config(config/default.yaml, cli_overrides)           │
+│  argparse                                                  │
 │                                                            │
-│  1. Load YAML (paths / data / gnn / conformer_transformer  │
+│  1. Require --config                                       │
+│  2. Load YAML (paths / data / gnn / conformer_transformer  │
 │               / head / training sections)                  │
-│  2. Apply flat CLI --key value overrides:                  │
-│     --gnn_type  → config['gnn']['type']  (special rename)  │
-│     all others  → scan sections for matching key           │
+│  3. Log the full CLI command and resolved config           │
 └────────────────────────────────────────────────────────────┘
                           │
                           ▼
@@ -75,7 +74,7 @@ world_size = dist.get_world_size()  (or 1)
 device = cuda:{local_rank}  (or cpu)
 seed_everything(config['data']['seed'])   # seeds torch, numpy, and Python random
 
-logging: INFO on rank 0 only (or always silent if --silent)
+logging: INFO on rank 0 only, CRITICAL on non-zero ranks
 ```
 
 ---

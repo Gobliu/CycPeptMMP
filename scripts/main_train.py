@@ -1,10 +1,9 @@
 """EnsemFormer training entrypoint.
 
 Usage:
-    python scripts/main_train.py                                # uses config/default.yaml
-    python scripts/main_train.py --config config/custom.yaml
-    python scripts/main_train.py --learning_rate 5e-4 --epochs 100
-    torchrun --nproc_per_node=2 scripts/main_train.py
+    python scripts/main_train.py --config config/default.yaml
+    python scripts/main_train.py --config config/my_exp.yaml
+    torchrun --nproc_per_node=2 scripts/main_train.py --config config/my_exp.yaml
 """
 
 import argparse
@@ -21,56 +20,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-
-def load_config(config_path: str, cli_overrides: dict) -> dict:
-    """Load YAML config and apply flat CLI overrides.
-
-    Scans all top-level section dicts for matching keys and overwrites them.
-    """
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
-
-    # Map CLI arg names to (section, key) when they differ from the YAML key
-    cli_renames = {
-        "gnn_type": ("gnn", "type"),
-    }
-
-    for key, value in cli_overrides.items():
-        if key == "config" or value is None:
-            continue
-        if key in cli_renames:
-            section_name, yaml_key = cli_renames[key]
-            config[section_name][yaml_key] = value
-            continue
-        for section in config.values():
-            if isinstance(section, dict) and key in section:
-                section[key] = value
-                break
-
-    return config
-
-
-def get_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="EnsemFormer")
-    parser.add_argument(
-        "--config",
-        type=str,
-        default=str(_REPO_ROOT / "config" / "default.yaml"),
-    )
-    # Most-commonly overridden keys (all others live in the YAML)
-    parser.add_argument("--learning_rate", type=float)
-    parser.add_argument("--epochs", type=int)
-    parser.add_argument("--batch_size", type=int)
-    parser.add_argument("--n_conformers", type=int)
-    parser.add_argument("--gnn_type", type=str, choices=["egnn", "cpmp", "se3t"])
-    parser.add_argument("--mode", type=str, choices=["ensemble", "standalone"])
-    parser.add_argument("--env", nargs="+", type=str, help="Environments: water hexane")
-    parser.add_argument("--rep_frame_only", action="store_true")
-    parser.add_argument("--use_bond_type", action="store_true")
-    parser.add_argument("--seed", type=int)
-    parser.add_argument("--version", type=int)
-    parser.add_argument("--silent", action="store_true")
-    return parser.parse_args()
+from src.config_validation import validate_training_config
 
 
 def main():
@@ -78,8 +28,13 @@ def main():
     warnings.simplefilter("ignore", UserWarning)  # DGL graphbolt C++ lib missing (harmless)
     torch.set_float32_matmul_precision("high")
 
-    cli_args = get_args()
-    config = load_config(cli_args.config, vars(cli_args))
+    parser = argparse.ArgumentParser(description="EnsemFormer")
+    parser.add_argument("--config", type=str, required=True)
+    cli_args = parser.parse_args()
+
+    with open(cli_args.config, "r") as f:
+        config = yaml.safe_load(f)
+    validate_training_config(config)
 
     from src.utils import (
         init_distributed,
@@ -100,14 +55,15 @@ def main():
 
     seed_everything(config["data"]["seed"])
 
-    log_level = (
-        logging.CRITICAL
-        if (local_rank != 0 or config["training"].get("silent", False))
-        else logging.INFO
-    )
+    log_level = logging.CRITICAL if local_rank != 0 else logging.INFO
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s %(levelname)s %(message)s",
+    )
+
+    logging.info("CLI command: %s", " ".join(sys.argv))
+    logging.info(
+        "Resolved config:\n%s", yaml.dump(config, default_flow_style=False, sort_keys=False)
     )
 
     if torch.cuda.is_available():
@@ -166,12 +122,17 @@ def main():
     # ------------------------------------------------------------------
     # Logging
     # ------------------------------------------------------------------
-    tc = config["training"]
+    training_cfg = config["training"]
     gnn_cfg = config["gnn"]
     log_base = _REPO_ROOT / paths_cfg["log_dir"] / gnn_cfg["type"]
-    version = tc.get("version") or get_next_version(log_base)
+    version = training_cfg.get("version") or get_next_version(log_base)
     log_dir = log_base / f"run_{version}"
     log_dir.mkdir(parents=True, exist_ok=True)
+
+    saved_config_path = log_dir / "config.yaml"
+    with open(saved_config_path, "w") as f:
+        yaml.dump(config, f, default_flow_style=False, sort_keys=False)
+    logging.info("Config saved to %s", saved_config_path)
 
     logger = LoggerCollection([
         CSVLogger(log_dir / "logs" / "csv"),
@@ -184,8 +145,8 @@ def main():
     # ------------------------------------------------------------------
     callbacks = {
         "early_stopping": EarlyStoppingCallback(
-            patience=tc["patience"],
-            delta=tc["delta"],
+            patience=training_cfg["patience"],
+            delta=training_cfg["delta"],
             direction="min",
         ),
         "all_metrics": AllMetricsCallback(logger, rescale_factor=1, prefix="valid"),
@@ -198,7 +159,7 @@ def main():
     trainer.fit(
         modelmodule,
         datamodule,
-        max_epochs=tc["epochs"],
+        max_epochs=training_cfg["epochs"],
         callbacks=callbacks,
         logger=logger,
         config=config,

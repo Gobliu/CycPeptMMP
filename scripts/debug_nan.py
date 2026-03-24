@@ -28,7 +28,6 @@ with open(_REPO_ROOT / "config" / "default.yaml") as f:
 config["training"]["learning_rate"] = 0.003
 config["training"]["weight_decay"] = 0.00088
 config["training"]["loss"] = "l1"
-config["training"]["silent"] = True
 config["training"]["amp"] = False
 config["training"]["gradient_clip"] = None
 config["data"]["batch_size"] = 64
@@ -41,7 +40,7 @@ config["gnn"]["egnn"]["n_layers"] = 5
 config["gnn"]["egnn"]["attention"] = False
 config["head"]["d_hidden"] = 64
 config["head"]["dropout"] = 0.24
-config["paths"]["cache_file"] = "data/thumbnail_traj_hexane+water_noH.pt"
+config["paths"]["cache_file"] = "data/full_hexane+water_noH.pt"
 config["conformer_transformer"]["d_model"] = 256
 
 from src.mol_loader import MolLoader

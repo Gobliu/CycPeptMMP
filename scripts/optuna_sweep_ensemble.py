@@ -98,7 +98,6 @@ def objective(trial, base_config: dict, ckpt_path: pathlib.Path) -> float:
 
     config["training"]["learning_rate"] = lr
     config["training"]["weight_decay"] = wd
-    config["training"]["silent"] = True
     config["training"]["loss"] = "l1"
     config["data"]["batch_size"] = batch_size
 

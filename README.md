@@ -71,16 +71,24 @@ paths:
 ### Basic usage
 
 ```bash
-python scripts/main_train.py                          # defaults from config/default.yaml
+python scripts/main_train.py --config config/default.yaml
 python scripts/main_train.py --config config/my.yaml  # custom config file
 ```
 
-### GNN backbone
+`--config` is required. Training is YAML-driven; edit a config file instead of
+passing per-field CLI overrides.
+
+### Common config-driven changes
 
 ```bash
-python scripts/main_train.py --gnn_type egnn   # E(n) Equivariant GNN (default)
-python scripts/main_train.py --gnn_type cpmp   # Cyclic Peptide Membrane Permeability
-python scripts/main_train.py --gnn_type se3t   # SE(3)-Transformer
+cp config/default.yaml config/cpmp.yaml
+# edit config/cpmp.yaml:
+#   gnn.type: cpmp
+#   gnn.mode: ensemble
+#   training.epochs: 100
+#   training.learning_rate: 5e-4
+#   data.batch_size: 16
+python scripts/main_train.py --config config/cpmp.yaml
 ```
 
 ### Ensemble vs. standalone mode
@@ -90,28 +98,26 @@ python scripts/main_train.py --gnn_type se3t   # SE(3)-Transformer
 | `ensemble` (default) | Conformer embeddings passed through a Transformer encoder; CLS or mean-pool readout |
 | `standalone` | Conformer embeddings directly pooled; Transformer skipped |
 
-```bash
-python scripts/main_train.py --mode ensemble   # full architecture (conformer Transformer)
-python scripts/main_train.py --mode standalone # GNN only, no Transformer
-```
-
 `standalone` mode is equivalent to setting `rep_frame_only: true` (single representative frame) but works with any number of conformers.
 
-### Common overrides
+Set `gnn.mode` in YAML to switch between the two modes.
+
+### Data selection changes
 
 ```bash
-python scripts/main_train.py --epochs 100 --learning_rate 5e-4 --batch_size 16
-python scripts/main_train.py --n_conformers 20 --env water          # water conformers only
-python scripts/main_train.py --n_conformers 20 --env hexane         # hexane conformers only
-python scripts/main_train.py --n_conformers 20 --env water hexane   # water + hexane (n_conformers per env)
-python scripts/main_train.py --rep_frame_only   # use only the representative MD frame
-python scripts/main_train.py --seed 0
+cp config/default.yaml config/water_only.yaml
+# edit config/water_only.yaml:
+#   data.env: [water]
+#   data.n_conformers: 20
+#   data.rep_frame_only: false
+#   data.seed: 0
+python scripts/main_train.py --config config/water_only.yaml
 ```
 
 ### Multi-GPU (DDP)
 
 ```bash
-torchrun --nproc_per_node=2 scripts/main_train.py
+torchrun --nproc_per_node=2 scripts/main_train.py --config config/default.yaml
 ```
 
 Logs and checkpoints are written to `experiments/<gnn_type>/run_<version>/`.

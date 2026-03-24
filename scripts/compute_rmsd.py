@@ -127,7 +127,7 @@ def main():
     parser.add_argument(
         "--cache",
         type=str,
-        default=str(_REPO_ROOT / "data" / "thumbnail_traj_hexane+water_noH.pt"),
+        default=str(_REPO_ROOT / "data" / "full_hexane+water_noH.pt"),
         help="Path to preprocessed cache .pt file.",
     )
     parser.add_argument(
