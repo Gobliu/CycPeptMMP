@@ -5,7 +5,11 @@ import torch.nn as nn
 
 
 class ConformerTransformerEncoder(nn.Module):
-    """Standard BERT-style Transformer encoder over conformer token sequences.
+    """Transformer encoder over conformer token sequences.
+
+    Conformers are an unordered set — no positional encoding is used.
+    The CLS token (if prepended) is distinguished by its learned value,
+    not by position.
 
     Parameters
     ----------
@@ -16,9 +20,6 @@ class ConformerTransformerEncoder(nn.Module):
     n_layers : int
         Number of Transformer encoder layers.
     dropout : float
-    max_conformers : int
-        Maximum number of conformers + 1 (for CLS). Sets positional-encoding
-        table size.
     """
 
     def __init__(
@@ -27,7 +28,6 @@ class ConformerTransformerEncoder(nn.Module):
         n_heads: int,
         n_layers: int,
         dropout: float,
-        max_conformers: int,
     ):
         super().__init__()
         encoder_layer = nn.TransformerEncoderLayer(
@@ -46,8 +46,6 @@ class ConformerTransformerEncoder(nn.Module):
             num_layers=n_layers,
             enable_nested_tensor=False,
         )
-        # Learned positional encoding
-        self.pos_emb = nn.Embedding(max_conformers + 1, d_model)
         self.dropout = nn.Dropout(dropout)
 
     def forward(
@@ -68,9 +66,7 @@ class ConformerTransformerEncoder(nn.Module):
         -------
         Tensor  (B, seq_len, d_model)
         """
-        B, L, _ = tokens.shape
-        pos_ids = torch.arange(L, device=tokens.device).unsqueeze(0).expand(B, -1)
-        tokens = self.dropout(tokens + self.pos_emb(pos_ids))
+        tokens = self.dropout(tokens)
         return self.transformer(tokens, src_key_padding_mask=key_padding_mask)
 
 

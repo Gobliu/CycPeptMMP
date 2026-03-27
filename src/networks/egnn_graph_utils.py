@@ -46,21 +46,3 @@ def get_edges_batch(
     return edges, edge_attr
 
 
-def mean_pool_atoms(
-    h: torch.Tensor, n_atoms: int, batch_size: int
-) -> torch.Tensor:
-    """Reshape flat atom features into graph-level embeddings by mean pooling.
-
-    Parameters
-    ----------
-    h : Tensor  (batch_size * n_atoms, hidden_nf)
-        Flat atom hidden states after EGNN forward.
-    n_atoms : int
-        Number of atoms per graph (uniform).
-    batch_size : int
-
-    Returns
-    -------
-    Tensor  (batch_size, hidden_nf)
-    """
-    return h.view(batch_size, n_atoms, -1).mean(dim=1)

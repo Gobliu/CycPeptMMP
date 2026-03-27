@@ -54,14 +54,26 @@ torchrun --nproc_per_node=2 scripts/main_train.py --config config/my_exp.yaml
 DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so every learnable parameter is synchronized.
 
 ## Docs Index
-- `docs/code-style.md`
-- `docs/bugs.md`
-- `docs/mol-data-preprocessing.md`
-- `docs/data-loading.md`
-- `docs/training-loop.md`
-- `docs/multi-gpu-usage.md`
-- `docs/dataset.md`
-- `docs/env-setup.md`
+### Code
+- `docs/code/code-style.md`
+- `docs/code/bugs.md`
+- `docs/code/mol-data-preprocessing.md`
+- `docs/code/data-loading.md`
+- `docs/code/training-loop.md`
+- `docs/code/multi-gpu-usage.md`
+- `docs/code/dataset.md`
+- `docs/code/env-setup.md`
+- `docs/code/error-handling-exceptions.md`
+
+### Experiments
+- `docs/experiments/feature-diversity.md`
+- `docs/experiments/egnn-standalone-sweep.md`
+- `docs/experiments/lr-scheduler-comparison.md`
+- `docs/experiments/rmsd-script.md`
+- `docs/experiments/wuxi-comparison.md`
+
+### Design
+- `docs/design/feature-fusion-design-discussion.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

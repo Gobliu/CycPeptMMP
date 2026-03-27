@@ -116,7 +116,9 @@ class CycloFormerCore(nn.Module):
         else:
             raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', or 'se3t'.")
 
+        self.post_pool_bn = nn.BatchNorm1d(d_gnn)
         self.proj = nn.Linear(d_gnn, d_model) if d_gnn != d_model else nn.Identity()
+        self.pre_transformer_bn = nn.BatchNorm1d(d_model) if mode == "ensemble" else None
         self.cls_token = nn.Parameter(torch.zeros(1, 1, d_model))
         nn.init.normal_(self.cls_token, std=0.02)
 
@@ -125,7 +127,6 @@ class CycloFormerCore(nn.Module):
             n_heads=n_tf_heads,
             n_layers=n_tf_layers,
             dropout=dropout,
-            max_conformers=max_conformers,
         )
         self.head = MLPHead(
             d_model,
@@ -185,11 +186,11 @@ class CycloFormerCore(nn.Module):
 
         h_flat = self.backbone(h_flat, x_flat, edges, edge_attr)  # (B*N_conf*N_atoms, hidden_nf)
 
-        # Masked mean-pool: average only over real atoms, not padding
+        # Atom-level sum pool: sum over real atoms only
         h_graphs = h_flat.view(B * N_conf, N_atoms, -1)  # (B*N_conf, N_atoms, d)
         mask_bc = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(B * N_conf, N_atoms, 1).to(dtype=h_graphs.dtype)
-        h_pooled = (h_graphs * mask_bc).sum(dim=1) / mask_bc.sum(dim=1)
-        return h_pooled.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
+        atom_pooled = (h_graphs * mask_bc).sum(dim=1)
+        return atom_pooled.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
 
     def _encode_conformers_cpmp(self, batch: dict) -> torch.Tensor:
         """Encode all conformers with CPMP via a single batched GNN call.
@@ -272,16 +273,32 @@ class CycloFormerCore(nn.Module):
             tokens = self._encode_conformers_cpmp(batch)
         else:
             tokens = self._encode_conformers_se3t(batch)
+        # BN after sum-pool: normalize magnitudes while preserving relative size info
+        B, N_conf, d = tokens.shape
+        tokens = self.post_pool_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
         return self.proj(tokens)  # (B, N_conf, d_model)
 
     def extract_features(self, batch: dict) -> torch.Tensor:
-        """Return per-conformer embeddings without prediction.
+        """Return per-conformer embeddings without prediction (post-backbone).
 
         Returns
         -------
         Tensor  (B, N_conf, d_model)
         """
         return self._encode_conformers(batch)
+
+    def extract_features_post_bn(self, batch: dict) -> torch.Tensor:
+        """Return per-conformer embeddings after BatchNorm (ensemble mode only).
+
+        Returns
+        -------
+        Tensor  (B, N_conf, d_model)
+        """
+        tokens = self._encode_conformers(batch)
+        if self.pre_transformer_bn is not None:
+            B, N_conf, d = tokens.shape
+            tokens = self.pre_transformer_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
+        return tokens
 
     def forward(self, batch: dict) -> torch.Tensor:
         """Full forward pass.
@@ -300,10 +317,14 @@ class CycloFormerCore(nn.Module):
         tokens = self._encode_conformers(batch)  # (B, N_conf, d_model)
         B = tokens.size(0)
 
-        # ---- Standalone mode: skip conformer transformer ----
+        # ---- Standalone mode: conformer-level mean pool ----
         if self.mode == "standalone":
-            preds = self.head(tokens)  # (B, N_conf, 1)
-            return preds.mean(dim=1)   # (B, 1)
+            conf_preds = self.head(tokens)  # (B, N_conf, 1)
+            return conf_preds.mean(dim=1)   # (B, 1)
+
+        # ---- Ensemble mode: BatchNorm across all conformers in the mini-batch ----
+        B, N_conf, d = tokens.shape
+        tokens = self.pre_transformer_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
 
         # ---- Ensemble mode: conformer transformer ----
         cls = self.cls_token.expand(B, -1, -1)  # (B, 1, d_model)
@@ -312,11 +333,12 @@ class CycloFormerCore(nn.Module):
         out = self.conformer_encoder(tokens)  # (B, N_conf+1, d_model)
 
         if self.pooling == "cls":
-            pooled = out[:, 0, :]
+            conf_pooled = out[:, 0, :]
         else:
-            pooled = out[:, 1:, :].mean(dim=1)
+            # Conformer-level mean pool (excluding CLS token)
+            conf_pooled = out[:, 1:, :].mean(dim=1)
 
-        return self.head(pooled)  # (B, 1)
+        return self.head(conf_pooled)  # (B, 1)
 
 
 class CycloFormerModule(CycloFormerTrainingMixin):

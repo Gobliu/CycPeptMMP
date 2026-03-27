@@ -2,8 +2,8 @@
 
 The original EGNN (Satorras et al. 2021) pools atom features to a single
 scalar via ``embedding_out``. Here we remove that final projection and instead
-mean-pool atom hidden states to produce a fixed-size graph embedding suitable
-as a conformer token for the Transformer in CycloFormer.
+return per-atom hidden states. Atom-level sum pooling is handled by
+``CycloFormerCore._encode_conformers_egnn``.
 
 Coordinate updates are disabled (see ``egnn_layers.py`` module docstring).
 """
@@ -13,15 +13,14 @@ import torch.nn as nn
 
 from src.networks.egnn_layers import E_GCL
 
-# Re-exports for backward compatibility (used by cycloformer.py)
-from src.networks.egnn_graph_utils import get_edges, get_edges_batch, mean_pool_atoms
+from src.networks.egnn_graph_utils import get_edges, get_edges_batch
 
 
 class EGNNBackbone(nn.Module):
-    """EGNN backbone that returns a graph-level embedding, not a scalar.
+    """EGNN backbone that returns per-atom hidden states.
 
-    Applies ``embedding_in`` + N x E_GCL layers, then mean-pools atom hidden
-    states to produce a single vector of shape ``(batch, hidden_nf)``.
+    Applies ``embedding_in`` + N x E_GCL layers. Atom-level pooling is
+    handled by the caller (``CycloFormerCore._encode_conformers_egnn``).
 
     Parameters
     ----------
@@ -97,7 +96,7 @@ class EGNNBackbone(nn.Module):
             :func:`get_edges_batch` to build this.
         edge_attr : Tensor or None  (n_edges, in_edge_nf)
         node_mask : Tensor or None  (B*N_atoms, 1)
-            1 for real atoms, 0 for padding. Used in mean-pooling.
+            1 for real atoms, 0 for padding.
 
         Returns
         -------

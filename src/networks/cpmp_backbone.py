@@ -1,9 +1,9 @@
 """CPMP graph-transformer backbone adapted as a per-conformer encoder.
 
 The original CPMPGraphTransformer pools atom representations to a scalar via
-a Generator head. Here we expose the pre-pooled node matrix and apply simple
-mean pooling (or dummy-node readout) to produce a fixed-size conformer
-embedding suitable as a token for CycloFormer's conformer Transformer.
+a Generator head. Here we expose the pre-pooled node matrix and apply
+sum pooling to produce a fixed-size conformer embedding suitable as a token
+for CycloFormer's conformer Transformer.
 """
 
 import torch
@@ -15,10 +15,8 @@ from src.networks.cpmp_layers import INITERS, Encoder, Embeddings
 class CPMPBackbone(nn.Module):
     """CPMP graph-transformer backbone that returns a graph-level embedding.
 
-    Runs the atom-level Encoder (N transformer layers) and then mean-pools
+    Runs the atom-level Encoder (N transformer layers) and then sum-pools
     the node matrix ``(B, N_atoms, d_model)`` -> ``(B, d_model)``.
-    Alternatively, if ``aggregation_type='dummy_node'``, it returns the
-    embedding of the first (dummy) atom position.
 
     Parameters
     ----------
@@ -37,8 +35,6 @@ class CPMPBackbone(nn.Module):
     N_dense : int
         FFN sub-layers per encoder block.
     leaky_relu_slope : float
-    aggregation_type : str
-        'mean', 'sum', or 'dummy_node'.
     dense_output_nonlinearity : str
     distance_matrix_kernel : str
     use_edge_features : bool
@@ -61,7 +57,6 @@ class CPMPBackbone(nn.Module):
         trainable_lambda: bool = False,
         N_dense: int = 2,
         leaky_relu_slope: float = 0.0,
-        aggregation_type: str = "mean",
         dense_output_nonlinearity: str = "relu",
         distance_matrix_kernel: str = "softmax",
         use_edge_features: bool = False,
@@ -73,17 +68,11 @@ class CPMPBackbone(nn.Module):
         **kwargs,
     ):
         super().__init__()
-        self.aggregation_type = aggregation_type
         self.d_model = d_model
-        self._use_dummy = aggregation_type == "dummy_node"
         self._one_hot_fc = one_hot_formal_charge
 
         # Formal charge: scalar (index 22) -> 3-dim one-hot expands d_atom by 2
         effective_d_atom = d_atom + 2 if one_hot_formal_charge else d_atom
-
-        # When using dummy_node aggregation, the embedding layer needs d_atom+1
-        # (extra column for the dummy node indicator bit, prepended at forward time)
-        embed_d_atom = effective_d_atom + 1 if self._use_dummy else effective_d_atom
 
         attention_kwargs = {
             "h": h,
@@ -104,7 +93,7 @@ class CPMPBackbone(nn.Module):
             "leaky_relu_slope": leaky_relu_slope,
             "dense_output_nonlinearity": dense_output_nonlinearity,
         }
-        self.src_embed = Embeddings(d_model, embed_d_atom, dropout)
+        self.src_embed = Embeddings(d_model, effective_d_atom, dropout)
         self.encoder = Encoder(N, d_model, dropout, scale_norm, attention_kwargs, feedforward_kwargs)
 
         def _init_fn(m):
@@ -125,39 +114,6 @@ class CPMPBackbone(nn.Module):
         vals = torch.tensor([-1., 0., 1.], device=src.device, dtype=src.dtype)
         charge_oh = (charge.unsqueeze(-1) == vals).float()  # (B, N_atoms, 3)
         return torch.cat([src[:, :, :22], charge_oh, src[:, :, 23:]], dim=-1)
-
-    def _prepend_dummy_node(self, src, src_mask, adj_matrix, distances_matrix, edges_att):
-        """Prepend a dummy (CLS) node at position 0 for dummy_node aggregation."""
-        B, N, F = src.shape
-        device, dtype = src.device, src.dtype
-
-        # Node features: (B, N, F) -> (B, N+1, F+1)
-        real = torch.zeros(B, N, F + 1, device=device, dtype=dtype)
-        real[:, :, 1:] = src
-        dummy_row = torch.zeros(B, 1, F + 1, device=device, dtype=dtype)
-        dummy_row[:, :, 0] = 1.0
-        src = torch.cat([dummy_row, real], dim=1)
-
-        # Adjacency: (B, N, N) -> (B, N+1, N+1)
-        new_adj = torch.zeros(B, N + 1, N + 1, device=device, dtype=adj_matrix.dtype)
-        new_adj[:, 1:, 1:] = adj_matrix
-
-        # Distances: (B, N, N) -> (B, N+1, N+1), dummy distance = 1e6
-        new_dist = torch.full((B, N + 1, N + 1), 1e6, device=device, dtype=distances_matrix.dtype)
-        new_dist[:, 1:, 1:] = distances_matrix
-
-        # Mask: (B, N) -> (B, N+1), dummy is always "real"
-        dummy_mask = torch.ones(B, 1, device=device, dtype=src_mask.dtype)
-        src_mask = torch.cat([dummy_mask, src_mask], dim=1)
-
-        # Edge features: expand if present
-        if edges_att is not None:
-            C = edges_att.shape[1]
-            new_edges = torch.zeros(B, C, N + 1, N + 1, device=device, dtype=edges_att.dtype)
-            new_edges[:, :, 1:, 1:] = edges_att
-            edges_att = new_edges
-
-        return src, src_mask, new_adj, new_dist, edges_att
 
     def forward(
         self,
@@ -187,11 +143,6 @@ class CPMPBackbone(nn.Module):
         if self._one_hot_fc:
             src = self._expand_formal_charge(src)
 
-        if self._use_dummy:
-            src, src_mask, adj_matrix, distances_matrix, edges_att = (
-                self._prepend_dummy_node(src, src_mask, adj_matrix, distances_matrix, edges_att)
-            )
-
         out = self.encoder(
             self.src_embed(src), src_mask, adj_matrix, distances_matrix, edges_att
         )
@@ -199,13 +150,4 @@ class CPMPBackbone(nn.Module):
         mask = src_mask.to(out.device).unsqueeze(-1).to(dtype=out.dtype)
         out_masked = out * mask
 
-        if self.aggregation_type == "mean":
-            out_sum = out_masked.sum(dim=1)
-            mask_sum = mask.sum(dim=1)
-            return out_sum / mask_sum.clamp(min=1e-6)
-        elif self.aggregation_type == "sum":
-            return out_masked.sum(dim=1)
-        elif self.aggregation_type == "dummy_node":
-            return out_masked[:, 0, :]
-        else:
-            raise ValueError(f"Unknown aggregation_type: {self.aggregation_type}")
+        return out_masked.sum(dim=1)

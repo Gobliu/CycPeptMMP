@@ -60,7 +60,7 @@ def run_training(config: dict, split, hash_str: str) -> pathlib.Path:
         [sys.executable, str(_REPO_ROOT / "scripts" / "main_train.py"),
          "--config", tmp.name],
         capture_output=False,
-        timeout=3600,
+        timeout=28800,
     )
     pathlib.Path(tmp.name).unlink()
 
@@ -144,6 +144,8 @@ def main():
     parser.add_argument("--config", type=str, required=True)
     parser.add_argument("--splits", nargs="+", default=None,
                         help="Splits to run. Default: 0-9 + wuxi")
+    parser.add_argument("--start", type=int, default=0,
+                        help="Start from this split index (only used with default splits)")
     args = parser.parse_args()
 
     with open(args.config, "r") as f:
@@ -152,7 +154,7 @@ def main():
     if args.splits is not None:
         splits = [int(s) if s.isdigit() else s for s in args.splits]
     else:
-        splits = list(range(10)) + ["wuxi"]
+        splits = list(range(args.start, 10)) + ["wuxi"]
 
     hash_str = config_hash(config)
     logging.info(f"Config hash: {hash_str}")
