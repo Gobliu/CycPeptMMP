@@ -35,11 +35,60 @@ def _validate_data(data_cfg: dict) -> None:
     _require_string(data_cfg, "target_col", "config['data']")
     _require_string_or_string_list(data_cfg, "env", "config['data']")
     _require_bool(data_cfg, "rep_frame_only", "config['data']")
-    _require_optional_positive_int(data_cfg, "n_conformers", "config['data']")
+    has_legacy = "n_conformers" in data_cfg and data_cfg["n_conformers"] is not None
+    has_total = "total_conformers" in data_cfg and data_cfg["total_conformers"] is not None
+    has_per_env = "conformers_per_env" in data_cfg and data_cfg["conformers_per_env"] is not None
+
+    if has_legacy:
+        _require_optional_positive_int(data_cfg, "n_conformers", "config['data']")
+    if has_total:
+        _require_int(data_cfg, "total_conformers", "config['data']", minimum=1)
+    if has_per_env:
+        _require_int(data_cfg, "conformers_per_env", "config['data']", minimum=1)
+
+    if not data_cfg["rep_frame_only"]:
+        if has_legacy and has_total and data_cfg["total_conformers"] != data_cfg["n_conformers"] * _n_envs(data_cfg["env"]):
+            raise ValueError(
+                "config['data']['total_conformers'] must equal "
+                "config['data']['n_conformers'] * n_envs."
+            )
+        if has_legacy and has_per_env and data_cfg["conformers_per_env"] != data_cfg["n_conformers"]:
+            raise ValueError(
+                "config['data']['conformers_per_env'] must match config['data']['n_conformers'] "
+                "when both are provided."
+            )
+        if not has_legacy:
+            if has_total != has_per_env:
+                raise ValueError(
+                    "config['data'] must provide both total_conformers and conformers_per_env together."
+                )
+            if not has_total:
+                raise KeyError(
+                    "config['data'] must define either legacy n_conformers or both "
+                    "total_conformers and conformers_per_env when rep_frame_only is false."
+                )
+        if has_total and has_per_env:
+            expected_total = data_cfg["conformers_per_env"] * _n_envs(data_cfg["env"])
+            if data_cfg["total_conformers"] != expected_total:
+                raise ValueError(
+                    f"config['data']['total_conformers'] must equal "
+                    f"config['data']['conformers_per_env'] * n_envs ({expected_total})."
+                )
+    elif has_total != has_per_env:
+        raise ValueError(
+            "config['data'] must provide total_conformers and conformers_per_env together."
+        )
+
     _require_int_or_string(data_cfg, "split", "config['data']")
     _require_int(data_cfg, "batch_size", "config['data']", minimum=1)
     _require_int(data_cfg, "num_workers", "config['data']", minimum=0)
     _require_int(data_cfg, "seed", "config['data']", minimum=0)
+
+
+def _n_envs(env_value) -> int:
+    if isinstance(env_value, list):
+        return len(env_value)
+    return 1
 
 
 def _validate_gnn(gnn_cfg: dict) -> None:

@@ -32,6 +32,16 @@ def _get_dataloader(dataset: Dataset, shuffle: bool, **kwargs) -> DataLoader:
     )
 
 
+def get_conformer_selection_kwargs(data_cfg: dict) -> dict:
+    """Extract conformer-selection kwargs accepted by MolLoader.
+
+    Supports both the legacy ``n_conformers`` config key and the newer
+    ``total_conformers`` / ``conformers_per_env`` pair.
+    """
+    keys = ("n_conformers", "total_conformers", "conformers_per_env")
+    return {key: data_cfg[key] for key in keys if key in data_cfg}
+
+
 class MolLoader:
     """DataModule that loads a preprocessed .pt cache and splits data.
 
@@ -51,7 +61,12 @@ class MolLoader:
         Environment(s) to use from the cache (e.g. ``["water"]`` or
         ``["water", "hexane"]``).  If None, all envs in the cache are used.
     n_conformers : int or None
-        Maximum number of conformers to use **per env** per molecule.
+        Legacy setting: number of conformers sampled from each environment.
+    total_conformers : int or None
+        Total number of conformers per molecule across all envs.
+    conformers_per_env : int or None
+        Number of conformers sampled from each environment.
+        Must satisfy: ``total_conformers == conformers_per_env * len(envs)``.
     rep_frame_only : bool
         If True, use only the representative frame per molecule.
     split : int or None
@@ -69,6 +84,8 @@ class MolLoader:
         cache_file: str | pathlib.Path | None = None,
         env: list[str] | str | None = None,
         n_conformers: int | None = None,
+        total_conformers: int | None = None,
+        conformers_per_env: int | None = None,
         rep_frame_only: bool = False,
         split: int | str | None = 0,
         batch_size: int = 32,
@@ -87,7 +104,11 @@ class MolLoader:
             self._envs = [env]
         else:
             self._envs = list(env)
-        self._n_conformers = n_conformers
+
+        self._requested_n_conformers = n_conformers
+        self._requested_total_conformers = total_conformers
+        self._requested_conformers_per_env = conformers_per_env
+        self._n_conformers: int | None = None
         self._rep_frame_only = rep_frame_only
         self._split = split
 
@@ -112,6 +133,15 @@ class MolLoader:
         self._d_atom = data["d_atom"]
         cache_envs = data["envs"]
         selected_envs = self._envs if self._envs is not None else cache_envs
+        self._n_conformers = self._resolve_n_conformers(selected_envs)
+
+        # Auxiliary target metadata (present in merged caches)
+        self._aux_feature_names = data.get("aux_feature_names")
+        self._aux_norm_stats = data.get("aux_norm_stats")
+        has_aux = self._aux_feature_names is not None
+
+        if has_aux:
+            logging.info(f"Auxiliary features: {self._aux_feature_names}")
 
         # Convert raw dicts from cache into MolItem objects
         molecules = []
@@ -123,13 +153,23 @@ class MolLoader:
                     f"rep_frame_idxs: {rep_frame_idxs!r}. "
                     "Re-run preprocess_trajectories.py to rebuild the cache."
                 )
-            confs = self._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
+            confs, frame_indices = self._select_env_conformers(
+                m["envs"], selected_envs, rep_frame_idxs,
+            )
             if not confs:
                 raise ValueError(
                     f"Molecule '{m.get('CycPeptMPDB_ID', '?')}' has no conformers after "
                     f"env/conformer selection (envs={selected_envs}). "
                     "Check your cache or env configuration."
                 )
+
+            # Select and normalize auxiliary targets for chosen frames
+            aux_targets = None
+            if has_aux and "aux_targets" in m:
+                aux_targets = self._select_aux_targets(
+                    m["aux_targets"], selected_envs, frame_indices,
+                )
+
             label = self._transform_label(m["label"])
             molecules.append(
                 MolItem(
@@ -142,6 +182,7 @@ class MolLoader:
                     SMILES=m.get("SMILES"),
                     Structurally_Unique_ID=m.get("Structurally_Unique_ID"),
                     rep_frame_idxs=rep_frame_idxs,
+                    aux_targets=aux_targets,
                 )
             )
 
@@ -200,18 +241,61 @@ class MolLoader:
         half_range = (self.LABEL_MAX - self.LABEL_MIN) / 2.0
         return scaled * half_range + mid
 
+    def _resolve_n_conformers(self, selected_envs: list[str]) -> int | None:
+        """Resolve legacy/new conformer-count settings to a per-env count."""
+        if self._rep_frame_only:
+            return None
+
+        legacy = self._requested_n_conformers
+        total = self._requested_total_conformers
+        per_env = self._requested_conformers_per_env
+        n_envs = len(selected_envs)
+
+        if legacy is not None:
+            if total is not None and total != legacy * n_envs:
+                raise ValueError(
+                    f"Legacy n_conformers ({legacy}) implies total_conformers={legacy * n_envs} "
+                    f"for envs={selected_envs}, but got total_conformers={total}."
+                )
+            if per_env is not None and per_env != legacy:
+                raise ValueError(
+                    f"n_conformers ({legacy}) and conformers_per_env ({per_env}) disagree."
+                )
+            return legacy
+
+        if total is None and per_env is None:
+            return None
+        if total is None or per_env is None:
+            raise ValueError(
+                "Specify either legacy n_conformers or both total_conformers "
+                "and conformers_per_env."
+            )
+        if total != per_env * n_envs:
+            raise ValueError(
+                f"total_conformers ({total}) != conformers_per_env ({per_env}) "
+                f"* n_envs ({n_envs}) for envs={selected_envs}."
+            )
+        return per_env
+
     def _select_env_conformers(
         self,
         env_dict: dict[str, list],
         envs_to_use: list[str],
         rep_frame_idxs: dict[str, int],
-    ) -> list:
+    ) -> tuple[list, dict[str, list[int]]]:
         """Select and subsample conformers from requested envs.
 
         ``n_conformers`` is applied **per env** so each environment
         contributes equally to the conformer ensemble.
+
+        Returns
+        -------
+        (conformers, frame_indices)
+            conformers: flat list of (dist, coords) tuples
+            frame_indices: dict mapping env -> list of 0-based frame indices selected
         """
         confs: list = []
+        frame_indices: dict[str, list[int]] = {}
         for env in envs_to_use:
             if env not in env_dict:
                 raise KeyError(
@@ -236,7 +320,7 @@ class MolLoader:
                         f"Representative frame index out of range for env '{env}': "
                         f"{rep_idx_1b} (valid 1..{len(env_confs)})."
                     )
-                env_confs = [env_confs[rep_idx_1b - 1]]
+                chosen = [rep_idx_1b - 1]
             elif self._n_conformers is not None:
                 if len(env_confs) < self._n_conformers:
                     raise ValueError(
@@ -244,10 +328,41 @@ class MolLoader:
                         f"but n_conformers={self._n_conformers} was requested. "
                         f"Reduce n_conformers or rebuild the cache with more frames."
                     )
-                chosen = np.linspace(0, len(env_confs) - 1, self._n_conformers, dtype=int)
-                env_confs = [env_confs[i] for i in chosen]
-            confs.extend(env_confs)
-        return confs
+                chosen = list(np.linspace(0, len(env_confs) - 1, self._n_conformers, dtype=int))
+            else:
+                chosen = list(range(len(env_confs)))
+            confs.extend(env_confs[i] for i in chosen)
+            frame_indices[env] = chosen
+        return confs, frame_indices
+
+    def _select_aux_targets(
+        self,
+        aux_dict: dict[str, np.ndarray],
+        envs_to_use: list[str],
+        frame_indices: dict[str, list[int]],
+    ) -> np.ndarray:
+        """Select aux target rows matching chosen conformer frames and z-score normalize.
+
+        Returns
+        -------
+        np.ndarray (N_conformers_total, N_aux_features)
+        """
+        parts = []
+        for env in envs_to_use:
+            env_aux = aux_dict[env]          # (N_frames, N_features)
+            idx = frame_indices[env]
+            parts.append(env_aux[idx, :])    # (N_selected, N_features)
+        raw = np.concatenate(parts, axis=0)  # (N_conf_total, N_features)
+
+        # Z-score normalize using precomputed stats
+        for i, feat in enumerate(self._aux_feature_names):
+            stats = self._aux_norm_stats[feat]
+            std = stats["std"]
+            if std > 0:
+                raw[:, i] = (raw[:, i] - stats["mean"]) / std
+            else:
+                raw[:, i] = 0.0
+        return raw.astype(np.float32)
 
     def train_dataloader(self) -> DataLoader:
         return _get_dataloader(self.ds_train, shuffle=True, **self._dataloader_kwargs)

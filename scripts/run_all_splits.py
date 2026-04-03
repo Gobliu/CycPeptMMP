@@ -74,7 +74,7 @@ def run_training(config: dict, split, hash_str: str) -> pathlib.Path:
 
 def collect_predictions(config: dict, run_dir: pathlib.Path, split, split_tag: str) -> pd.DataFrame:
     """Load best checkpoint and run inference on train/val/test."""
-    from src.mol_loader import MolLoader
+    from src.mol_loader import MolLoader, get_conformer_selection_kwargs
     from src.networks.cycloformer_model import CycloFormerModule
 
     cfg = copy.deepcopy(config)
@@ -88,7 +88,7 @@ def collect_predictions(config: dict, run_dir: pathlib.Path, split, split_tag: s
         csv_path=_REPO_ROOT / cfg["paths"]["csv_path"],
         cache_file=str(_REPO_ROOT / cfg["paths"]["cache_file"]),
         env=cfg["data"]["env"],
-        n_conformers=cfg["data"]["n_conformers"],
+        **get_conformer_selection_kwargs(cfg["data"]),
         rep_frame_only=cfg["data"]["rep_frame_only"],
         split=cfg["data"]["split"],
         batch_size=cfg["data"]["batch_size"],
@@ -113,7 +113,7 @@ def collect_predictions(config: dict, run_dir: pathlib.Path, split, split_tag: s
                 for k, v in batch.items():
                     if isinstance(v, torch.Tensor):
                         batch[k] = v.to(device)
-                pred = module.model(batch).squeeze().cpu()
+                pred = module.model(batch)["pred"].squeeze().cpu()
                 target = batch["target"].squeeze().cpu()
                 ids = batch["CycPeptMPDB_ID"]
                 pred_orig = dm.inverse_transform_label(pred)

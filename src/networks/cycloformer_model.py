@@ -61,6 +61,9 @@ class CycloFormerCore(nn.Module):
         use_bond_type: bool = False,
         head_d_hidden: int | None = None,
         head_dropout: float | None = None,
+        aux_n_features: int = 0,
+        aux_d_hidden: int = 128,
+        aux_dropout: float = 0.1,
         **gnn_kwargs,
     ):
         super().__init__()
@@ -68,6 +71,7 @@ class CycloFormerCore(nn.Module):
         self.pooling = pooling
         self.mode = mode
         self.use_bond_type = use_bond_type
+        self.aux_n_features = aux_n_features
 
         if gnn_type == "egnn":
             from src.networks.egnn_backbone import EGNNBackbone
@@ -133,6 +137,17 @@ class CycloFormerCore(nn.Module):
             head_d_hidden if head_d_hidden is not None else d_model // 2,
             head_dropout if head_dropout is not None else dropout,
         )
+
+        # Auxiliary per-conformer prediction head (predicts per-frame descriptors)
+        if aux_n_features > 0:
+            self.aux_head = nn.Sequential(
+                nn.Linear(d_model, aux_d_hidden),
+                nn.GELU(),
+                nn.Dropout(aux_dropout),
+                nn.Linear(aux_d_hidden, aux_n_features),
+            )
+        else:
+            self.aux_head = None
 
     # ------------------------------------------------------------------
     # Encoding helpers
@@ -300,7 +315,7 @@ class CycloFormerCore(nn.Module):
             tokens = self.pre_transformer_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
         return tokens
 
-    def forward(self, batch: dict) -> torch.Tensor:
+    def forward(self, batch: dict) -> dict[str, torch.Tensor]:
         """Full forward pass.
 
         Parameters
@@ -312,15 +327,23 @@ class CycloFormerCore(nn.Module):
 
         Returns
         -------
-        Tensor  (B, 1)
+        dict with keys:
+            'pred'     : Tensor (B, 1)
+            'aux_pred' : Tensor (B, N_conf, N_aux) — only if aux_head is active
         """
         tokens = self._encode_conformers(batch)  # (B, N_conf, d_model)
         B = tokens.size(0)
 
+        # Auxiliary predictions branch off pre-transformer conformer embeddings
+        result: dict[str, torch.Tensor] = {}
+        if self.aux_head is not None:
+            result["aux_pred"] = self.aux_head(tokens)  # (B, N_conf, N_aux)
+
         # ---- Standalone mode: conformer-level mean pool ----
         if self.mode == "standalone":
             conf_preds = self.head(tokens)  # (B, N_conf, 1)
-            return conf_preds.mean(dim=1)   # (B, 1)
+            result["pred"] = conf_preds.mean(dim=1)  # (B, 1)
+            return result
 
         # ---- Ensemble mode: BatchNorm across all conformers in the mini-batch ----
         B, N_conf, d = tokens.shape
@@ -335,10 +358,10 @@ class CycloFormerCore(nn.Module):
         if self.pooling == "cls":
             conf_pooled = out[:, 0, :]
         else:
-            # Conformer-level mean pool (excluding CLS token)
             conf_pooled = out[:, 1:, :].mean(dim=1)
 
-        return self.head(conf_pooled)  # (B, 1)
+        result["pred"] = self.head(conf_pooled)  # (B, 1)
+        return result
 
 
 class CycloFormerModule(CycloFormerTrainingMixin):
@@ -389,12 +412,19 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         loss: str = "l1",
         head_d_hidden: int | None = None,
         head_dropout: float | None = None,
+        aux_n_features: int = 0,
+        aux_d_hidden: int = 128,
+        aux_dropout: float = 0.1,
+        aux_weights: list[float] | None = None,
+        aux_feature_names: list[str] | None = None,
         **gnn_kwargs,
     ):
         self.device = device
         self.local_rank = local_rank
         self.optimizer = None
         self.lr_scheduler = None
+        self.aux_weights = aux_weights
+        self.aux_feature_names = aux_feature_names or []
         self.model = CycloFormerCore(
             gnn_type=gnn_type,
             d_atom=d_atom,
@@ -409,6 +439,9 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             use_bond_type=use_bond_type,
             head_d_hidden=head_d_hidden,
             head_dropout=head_dropout,
+            aux_n_features=aux_n_features,
+            aux_d_hidden=aux_d_hidden,
+            aux_dropout=aux_dropout,
             **gnn_kwargs,
         )
         if loss not in self._LOSS_MAP:
@@ -454,6 +487,14 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         head_cfg = config.get("head", {})
         tc = config.get("training", {})
 
+        # Auxiliary task configuration
+        aux_cfg = config.get("auxiliary", {})
+        aux_weights_dict = aux_cfg.get("weights", {})
+        aux_feature_names = aux_cfg.get("features", [])
+        aux_weights = [aux_weights_dict.get(f, 0.0) for f in aux_feature_names]
+        aux_n_features = len(aux_feature_names) if any(w > 0 for w in aux_weights) else 0
+        aux_head_cfg = aux_cfg.get("head", {})
+
         return cls(
             gnn_type=gnn_type,
             d_atom=d_atom,
@@ -471,6 +512,11 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             loss=tc.get("loss", "l1"),
             head_d_hidden=head_cfg.get("d_hidden"),
             head_dropout=head_cfg.get("dropout"),
+            aux_n_features=aux_n_features,
+            aux_d_hidden=aux_head_cfg.get("d_hidden", 128),
+            aux_dropout=aux_head_cfg.get("dropout", 0.1),
+            aux_weights=aux_weights if aux_n_features > 0 else None,
+            aux_feature_names=aux_feature_names if aux_n_features > 0 else None,
             **gnn_kwargs,
         )
 
@@ -480,6 +526,6 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         core: CycloFormerCore = getattr(self.model, "module", self.model)  # type: ignore[assignment]
         return core.extract_features(batch)
 
-    def forward(self, batch: dict) -> torch.Tensor:
-        """Full forward pass → (B, 1)."""
+    def forward(self, batch: dict) -> dict[str, torch.Tensor]:
+        """Full forward pass → dict with 'pred' (B, 1) and optionally 'aux_pred'."""
         return self.model(batch)

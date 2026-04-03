@@ -35,15 +35,15 @@ gnn:
     one_hot_formal_charge: true
   se3t:
     num_layers: 4
-    num_channels: 32
-    num_degrees: 4
+    num_channels: 16
+    num_degrees: 2
     num_heads: 8
     channels_div: 2
     norm: true
     use_layer_norm: true
     low_memory: true
 conformer_transformer:
-  d_model: 128
+  d_model: 32
   n_heads: 4
   n_layers: 2
   dropout: 0.1
@@ -55,7 +55,7 @@ head:
 training:
   loss: l1
   epochs: 200
-  learning_rate: 0.001
+  learning_rate: 0.00033279785457140726
   weight_decay: 0.01
   amp: false
   accumulate_grad_batches: 1

@@ -8,6 +8,7 @@ Usage:
 
 import argparse
 import logging
+import os
 import pathlib
 import sys
 import warnings
@@ -23,9 +24,34 @@ sys.path.insert(0, str(_REPO_ROOT))
 from src.config_validation import validate_training_config
 
 
+def _select_device(local_rank: int, is_distributed: bool) -> torch.device:
+    """Pick a training device, falling back to CPU if the shared GPU is full."""
+    if not torch.cuda.is_available():
+        return torch.device("cpu")
+
+    cuda_device = torch.device(f"cuda:{local_rank}")
+    try:
+        torch.cuda.set_device(cuda_device)
+        if not is_distributed:
+            min_free_gb = float(os.environ.get("ENSEMFORMER_MIN_FREE_CUDA_GB", "1.0"))
+            free_bytes, _ = torch.cuda.mem_get_info()
+            if free_bytes < min_free_gb * (1024 ** 3):
+                logging.warning(
+                    "Only %.2f GiB free on %s; falling back to CPU.",
+                    free_bytes / (1024 ** 3),
+                    cuda_device,
+                )
+                return torch.device("cpu")
+        return cuda_device
+    except RuntimeError as exc:
+        if is_distributed:
+            raise
+        logging.warning("CUDA init failed on %s (%s); falling back to CPU.", cuda_device, exc)
+        return torch.device("cpu")
+
+
 def main():
     warnings.simplefilter("ignore", FutureWarning)
-    warnings.simplefilter("ignore", UserWarning)  # DGL graphbolt C++ lib missing (harmless)
     torch.set_float32_matmul_precision("high")
 
     parser = argparse.ArgumentParser(description="EnsemFormer")
@@ -43,7 +69,7 @@ def main():
         get_next_version,
         seed_everything,
     )
-    from src.mol_loader import MolLoader
+    from src.mol_loader import MolLoader, get_conformer_selection_kwargs
     from src.networks.cycloformer_model import CycloFormerModule
     from src.trainer import Trainer
     from src.callbacks import EarlyStoppingCallback, AllMetricsCallback
@@ -66,11 +92,7 @@ def main():
         "Resolved config:\n%s", yaml.dump(config, default_flow_style=False, sort_keys=False)
     )
 
-    if torch.cuda.is_available():
-        device = torch.device(f"cuda:{local_rank}")
-        torch.cuda.set_device(device)
-    else:
-        device = torch.device("cpu")
+    device = _select_device(local_rank, is_distributed)
 
     # ------------------------------------------------------------------
     # DataModule
@@ -94,7 +116,7 @@ def main():
         csv_path=_REPO_ROOT / paths_cfg["csv_path"],
         cache_file=cache_file,
         env=env,
-        n_conformers=data_cfg["n_conformers"],
+        **get_conformer_selection_kwargs(data_cfg),
         rep_frame_only=data_cfg["rep_frame_only"],
         split=data_cfg["split"],
         batch_size=data_cfg["batch_size"],
@@ -127,6 +149,11 @@ def main():
     log_base = _REPO_ROOT / paths_cfg["log_dir"] / gnn_cfg["type"]
     version = training_cfg.get("version") or get_next_version(log_base)
     log_dir = log_base / f"run_{version}"
+    if log_dir.exists() and any(log_dir.glob("*.pth")):
+        raise FileExistsError(
+            f"Run directory already contains checkpoints: {log_dir}\n"
+            "Use a different 'training.version' or remove the old run first."
+        )
     log_dir.mkdir(parents=True, exist_ok=True)
 
     saved_config_path = log_dir / "config.yaml"

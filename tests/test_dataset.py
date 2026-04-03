@@ -98,12 +98,13 @@ def _make_selector(rep_frame_only=True, n_conformers=None):
 def test_select_env_conformers_rep_frame_uses_1_based_index():
     selector = _make_selector(rep_frame_only=True)
     env_dict = {"water": [("d1", "c1"), ("d2", "c2"), ("d3", "c3")]}
-    out = selector._select_env_conformers(
+    out, frame_indices = selector._select_env_conformers(
         env_dict=env_dict,
         envs_to_use=["water"],
         rep_frame_idxs={"water": 2},
     )
     assert out == [("d2", "c2")]
+    assert frame_indices == {"water": [1]}
 
 
 def test_select_env_conformers_rep_frame_missing_raises():

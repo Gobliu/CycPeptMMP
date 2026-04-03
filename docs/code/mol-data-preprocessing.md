@@ -246,6 +246,18 @@ When loading multiple environments (water, hexane) for the same molecule, topolo
 
 ## Pitfalls
 
+### Per-frame descriptor files: frame label ordering
+
+External descriptor files (SASA, HB, MMPBSA) each use a different frame indexing scheme. When parsing, **always sort rows by numeric frame index**, never rely on file order:
+
+| Descriptor | Frame column | File order | Action needed |
+|---|---|---|---|
+| SASA | `frame_N` string label | **Lexicographic** (1, 10, 100, 11, ...) | Parse `N` from label, sort numerically |
+| HB | Timestep integer (20300, 20600, ...) | Sequential | Already correct |
+| MMPBSA | `Frame #` integer (0, 1, 2, ...) | Sequential | Already correct |
+
+The conformer cache stores trajectory frames in numeric MODEL order (1, 2, 3, ...). Descriptor arrays must match this ordering for correct per-frame alignment during auxiliary task training. See `docs/code/bugs.md` for the SASA ordering bug that resulted from ignoring this.
+
 ### RDKit implicit hydrogen counts from PDB files
 
 When loading a PDB with `Chem.MolFromPDBBlock(block, removeHs=True)`, RDKit strips explicit H atoms and then **infers implicit Hs from valence rules** during sanitization. These inferred counts may not match the actual hydrogens in the PDB (e.g. unusual protonation states, non-standard residues). To preserve the true PDB hydrogen counts:

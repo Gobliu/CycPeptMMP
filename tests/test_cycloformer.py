@@ -56,7 +56,7 @@ def test_cycloformer_cpmp_forward_shape(pooling, cuda_device):
     module.model.to(cuda_device)
 
     batch = _move_batch_to_device(_make_cpmp_batch(B=2, N_conf=3, N_atoms=6, F=d_atom), cuda_device)
-    pred = module.forward(batch)
+    pred = module.forward(batch)["pred"]
     assert pred.shape == (2, 1), f"Expected (2,1) got {pred.shape}"
 
 
@@ -84,11 +84,10 @@ def test_cycloformer_cpmp_gradient_flow(cuda_device):
 
     batch = _move_batch_to_device(_make_cpmp_batch(B=2, N_conf=2, N_atoms=5, F=d_atom), cuda_device)
     target = batch["target"]
-    pred = module.forward(batch)
+    pred = module.forward(batch)["pred"]
     loss = torch.nn.functional.mse_loss(pred, target)
     loss.backward()
 
     # Check that at least one model parameter has a gradient
     has_grad = any(p.grad is not None for p in module.model.parameters())
     assert has_grad, "No gradients found after backward pass"
-

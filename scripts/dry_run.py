@@ -15,13 +15,13 @@ def main():
         cfg = yaml.safe_load(f)
 
     # ---- dataset ----
-    from src.mol_loader import MolLoader
+    from src.mol_loader import MolLoader, get_conformer_selection_kwargs
 
     dm = MolLoader(
         csv_path=cfg["paths"]["csv_path"],
         cache_file=cfg["paths"]["cache_file"],
         env=cfg["data"]["env"],
-        n_conformers=cfg["data"]["n_conformers"],
+        **get_conformer_selection_kwargs(cfg["data"]),
         rep_frame_only=cfg["data"]["rep_frame_only"],
         split=cfg["data"]["split"],
         batch_size=cfg["data"]["batch_size"],
@@ -67,7 +67,7 @@ def main():
         y = gpu_batch["target"]
 
         optimizer.zero_grad()
-        pred = model_module.model(gpu_batch)
+        pred = model_module.model(gpu_batch)["pred"]
         loss = loss_fn(pred.squeeze(), y)
         loss.backward()
         optimizer.step()

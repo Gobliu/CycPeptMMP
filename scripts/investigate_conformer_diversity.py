@@ -56,7 +56,7 @@ def load_all_conformer_molecules(config):
     molecules = []
     for m in raw_molecules:
         rep_frame_idxs = m.get("rep_frame_idxs")
-        confs = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
+        confs, _ = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
         label = loader_dummy._transform_label(m["label"])
         molecules.append(
             MolItem(

@@ -63,7 +63,7 @@ def predict_per_conformer(molecules, module, inverse_fn, device):
                 if isinstance(v, torch.Tensor):
                     batch[k] = v.to(device)
 
-            preds = module.model(batch).squeeze(-1).cpu()  # (K,)
+            preds = module.model(batch)["pred"].squeeze(-1).cpu()  # (K,)
             if preds.dim() == 0:
                 preds = preds.unsqueeze(0)
             preds_orig = torch.stack([inverse_fn(p) for p in preds])
@@ -97,7 +97,7 @@ def load_molecules(config):
     molecules = []
     for m in raw_molecules:
         rep_frame_idxs = m.get("rep_frame_idxs")
-        confs = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
+        confs, _ = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
         label = loader_dummy._transform_label(m["label"])
         molecules.append(
             MolItem(

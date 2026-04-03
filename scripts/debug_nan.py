@@ -43,7 +43,7 @@ config["head"]["dropout"] = 0.24
 config["paths"]["cache_file"] = "data/full_hexane+water_noH.pt"
 config["conformer_transformer"]["d_model"] = 256
 
-from src.mol_loader import MolLoader
+from src.mol_loader import MolLoader, get_conformer_selection_kwargs
 from src.networks.cycloformer_model import CycloFormerModule
 from src.utils import seed_everything, to_device
 
@@ -59,7 +59,7 @@ datamodule = MolLoader(
     csv_path=_REPO_ROOT / paths_cfg["csv_path"],
     cache_file=cache_file,
     env=env,
-    n_conformers=data_cfg["n_conformers"],
+    **get_conformer_selection_kwargs(data_cfg),
     rep_frame_only=data_cfg["rep_frame_only"],
     split=data_cfg["split"],
     batch_size=data_cfg["batch_size"],
@@ -133,7 +133,7 @@ for epoch in range(MAX_EPOCHS):
 
         # Forward
         first_nan_layer[0] = None
-        pred = modelmodule.forward(batch)
+        pred = modelmodule.forward(batch)["pred"]
         target = batch["target"]
         loss = modelmodule.loss_fn(pred.flatten(), target.flatten())
 

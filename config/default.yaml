@@ -14,8 +14,9 @@ paths:
 data:
   target_col: PAMPA                # column name in CSV to use as regression target
   env: [water, hexane]                     # environment(s) to use: [water], [hexane], [water, hexane]
-  rep_frame_only: false            # true = standalone (1 conformer); false = ensemble (n_conformers frames)
-  n_conformers: 10                 # frames sampled per molecule in ensemble mode
+  rep_frame_only: false            # true = standalone (1 conformer); false = ensemble
+  total_conformers: 10             # total conformers per molecule across all envs
+  conformers_per_env: 5            # conformers sampled per env; must satisfy total = per_env * n_envs
   split: 0                         # index of split_{i} column in CSV; run generate_splits.py to create
   batch_size: 32
   num_workers: 4
@@ -67,6 +68,21 @@ conformer_transformer:
 head:
   d_hidden: 64                     # hidden dim of 2-layer MLP head
   dropout: 0.1
+
+# Auxiliary per-frame prediction tasks
+auxiliary:
+  features: [npsa, psa, hb, da_pairs, epb, vdwaals, g_solv]   # feature order (must match cache)
+  weights:                             # per-feature loss weights (0.0 = disabled)
+    npsa: 0.0
+    psa: 0.0
+    hb: 0.0
+    da_pairs: 0.0
+    epb: 0.0
+    vdwaals: 0.0
+    g_solv: 0.0
+  head:
+    d_hidden: 128
+    dropout: 0.1
 
 # Training
 training:

@@ -1,0 +1,71 @@
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D
+  log_dir: experiments/
+  load_checkpoint: null
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_aux.pt
+
+data:
+  target_col: PAMPA
+  env: [hexane, water]
+  rep_frame_only: false
+  total_conformers: 40
+  conformers_per_env: 20
+  split: 0
+  batch_size: 2
+  num_workers: 4
+  seed: 42
+
+gnn:
+  type: egnn
+  mode: ensemble
+  use_bond_type: false
+  egnn:
+    hidden_nf: 256
+    n_layers: 2
+    attention: true
+    normalize: false
+
+conformer_transformer:
+  d_model: 256
+  n_heads: 4
+  n_layers: 2
+  dropout: 0.1
+  pooling: cls
+  max_conformers: 16
+
+head:
+  d_hidden: 64
+  dropout: 0.27
+
+auxiliary:
+  features: [npsa, psa, hb, da_pairs, epb, vdwaals, g_solv]
+  weights:
+    npsa: 0.0
+    psa: 0.1
+    hb: 0.1
+    da_pairs: 0.1
+    epb: 0.1
+    vdwaals: 0.1
+    g_solv: 0.1
+  head:
+    d_hidden: 128
+    dropout: 0.1
+
+training:
+  loss: l1
+  epochs: 200
+  learning_rate: 0.0006239
+  weight_decay: 0.00016985
+  amp: false
+  accumulate_grad_batches: 4
+  gradient_clip: null
+  eval_interval: 1
+  patience: 100
+  delta: 0.0001
+  scheduler:
+    type: cosine
+    factor: 0.5
+    patience: 20
+    min_lr: 1.0e-06
+  version: egnn_ensemble_aux_d256_split0

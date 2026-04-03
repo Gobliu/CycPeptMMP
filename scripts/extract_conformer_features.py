@@ -62,7 +62,7 @@ def extract_repframe_features(molecules, module, device):
             # (1, 1, d_model) -> (d_model,)
             feat = core.extract_features(batch).squeeze(0).squeeze(0)
             # (1, 1) -> scalar
-            pred = core(batch).squeeze()
+            pred = core(batch)["pred"].squeeze()
             feature_list.append(feat.cpu())
             prediction_list.append(pred.cpu().item())
             label_list.append(mol.y)
@@ -94,7 +94,7 @@ def load_repframe_molecules(config):
     molecules = []
     for m in raw_molecules:
         rep_frame_idxs = m.get("rep_frame_idxs")
-        confs = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
+        confs, _ = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
         label = loader_dummy._transform_label(m["label"])
         molecules.append(
             MolItem(

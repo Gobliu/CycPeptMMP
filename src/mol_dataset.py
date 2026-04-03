@@ -42,6 +42,8 @@ class MolItem:
     Structurally_Unique_ID : str or None
     rep_frame_idxs : dict[str, int] or None
         Per-env representative frame indices, e.g. {"water": 42, "hexane": 17}.
+    aux_targets : np.ndarray (N_conformers, N_aux_features) or None
+        Per-conformer auxiliary regression targets (z-scored at load time).
     """
 
     def __init__(
@@ -55,6 +57,7 @@ class MolItem:
         SMILES: str | None = None,
         Structurally_Unique_ID: str | None = None,
         rep_frame_idxs: dict | None = None,
+        aux_targets: np.ndarray | None = None,
     ):
         self.node_feat = node_feat
         self.adj = adj
@@ -65,6 +68,7 @@ class MolItem:
         self.SMILES = SMILES
         self.Structurally_Unique_ID = Structurally_Unique_ID
         self.rep_frame_idxs = rep_frame_idxs
+        self.aux_targets = aux_targets
 
     @property
     def n_conformers(self) -> int:
@@ -109,6 +113,7 @@ def conformer_collate_fn(
         'target'         : FloatTensor (B, 1)
         'bond_type'      : LongTensor  (B, N_conf_max, N_atoms_max, N_atoms_max)  — if available
         'CycPeptMPDB_ID' : list[str]   (B,) — molecule identifiers
+        'aux_target'     : FloatTensor (B, N_conf_max, N_aux) — if aux_targets present
     """
     B = len(batch)
     N_conf_max = max(mol.n_conformers for mol in batch)
@@ -154,7 +159,7 @@ def conformer_collate_fn(
     adj_t       = torch.from_numpy(adj_2d).unsqueeze(1).expand(-1, N_conf_max, -1, -1).contiguous()
     bond_type_t = torch.from_numpy(bond_type_2d).unsqueeze(1).expand(-1, N_conf_max, -1, -1).contiguous()
 
-    return {
+    result = {
         "node_feat":      node_feat_t,
         "adj":            adj_t,
         "dist":           torch.from_numpy(dist),
@@ -164,4 +169,14 @@ def conformer_collate_fn(
         "bond_type":      bond_type_t,
         "CycPeptMPDB_ID": [mol.CycPeptMPDB_ID for mol in batch],
     }
+
+    # Auxiliary per-conformer targets (if present)
+    if batch[0].aux_targets is not None:
+        N_aux = batch[0].aux_targets.shape[1]
+        aux = np.zeros((B, N_conf_max, N_aux), dtype=np.float32)
+        for i, mol in enumerate(batch):
+            aux[i, :mol.aux_targets.shape[0], :] = mol.aux_targets
+        result["aux_target"] = torch.from_numpy(aux)
+
+    return result
 

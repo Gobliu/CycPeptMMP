@@ -63,7 +63,7 @@ def objective(trial, base_config: dict) -> float:
     config["conformer_transformer"]["d_model"] = d_gnn
 
     # ---- Imports (deferred to avoid top-level CUDA init) ----
-    from src.mol_loader import MolLoader
+    from src.mol_loader import MolLoader, get_conformer_selection_kwargs
     from src.networks.cycloformer_model import CycloFormerModule
     from src.callbacks import EarlyStoppingCallback, AllMetricsCallback
     from src.loggers import CSVLogger, LoggerCollection
@@ -87,7 +87,7 @@ def objective(trial, base_config: dict) -> float:
         csv_path=_REPO_ROOT / paths_cfg["csv_path"],
         cache_file=cache_file,
         env=env,
-        n_conformers=data_cfg["n_conformers"],
+        **get_conformer_selection_kwargs(data_cfg),
         rep_frame_only=data_cfg["rep_frame_only"],
         split=data_cfg["split"],
         batch_size=data_cfg["batch_size"],

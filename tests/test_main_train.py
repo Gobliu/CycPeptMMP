@@ -420,8 +420,7 @@ class TestCycloFormerModuleReceivesConfig:
 
     def test_d_model(self):
         tf_cfg = self.config["conformer_transformer"]
-        pos_emb_dim = self.module.model.conformer_encoder.pos_emb.embedding_dim
-        assert pos_emb_dim == tf_cfg["d_model"]
+        assert self.module.model.cls_token.shape[-1] == tf_cfg["d_model"]
 
     def test_head_hidden_dim(self):
         head_cfg = self.config["head"]

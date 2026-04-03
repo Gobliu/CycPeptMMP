@@ -62,6 +62,31 @@ class CycloFormerTrainingMixin:
                 "Choose from: 'cosine', 'reduce_on_plateau', 'none'."
             )
 
+    def _compute_aux_loss(
+        self, out: dict, batch: dict,
+    ) -> tuple[torch.Tensor, dict[str, float]]:
+        """Compute weighted auxiliary loss and per-feature losses.
+
+        Returns
+        -------
+        (weighted_total, per_feature_losses)
+            weighted_total: scalar tensor for backprop
+            per_feature_losses: {"aux {name}": float} for logging (detached)
+        """
+        empty = torch.tensor(0.0, device=self.device), {}
+        if "aux_pred" not in out or "aux_target" not in batch or self.aux_weights is None:
+            return empty
+        aux_pred = out["aux_pred"]      # (B, N_conf, N_aux)
+        aux_target = batch["aux_target"]  # (B, N_conf, N_aux)
+        weights = torch.tensor(self.aux_weights, device=self.device, dtype=torch.float32)
+        # Per-feature L1 loss, weighted and summed
+        per_feat_loss = torch.abs(aux_pred - aux_target).mean(dim=(0, 1))  # (N_aux,)
+        per_feature_losses = {
+            f"aux {name}": per_feat_loss[i].detach().item()
+            for i, name in enumerate(self.aux_feature_names)
+        }
+        return (per_feat_loss * weights).sum(), per_feature_losses
+
     def train_one_epoch(
         self,
         train_dataloader,
@@ -69,11 +94,14 @@ class CycloFormerTrainingMixin:
         grad_scaler,
         callbacks: dict,
         config: dict,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, dict[str, float]]:
         args = types.SimpleNamespace(**config["training"])
         self.model.train()
 
         loss_acc = torch.zeros((1,), device=self.device)
+        aux_acc: dict[str, float] = {}
+        n_batches = len(train_dataloader)
+
         for i, batch in self._get_tqdm(
             train_dataloader,
             desc=f"Epoch {epoch_idx}",
@@ -85,11 +113,17 @@ class CycloFormerTrainingMixin:
                 cb.on_batch_start()
 
             with torch.amp.autocast("cuda", enabled=args.amp):
-                pred = self.forward(batch)
+                out = self.forward(batch)
+                pred = out["pred"]
                 target = batch["target"]
-                loss = self.loss_fn(pred.flatten(), target.flatten()) / args.accumulate_grad_batches
+                main_loss = self.loss_fn(pred.flatten(), target.flatten())
+                aux_loss, aux_per_feat = self._compute_aux_loss(out, batch)
+                loss = (main_loss + aux_loss) / args.accumulate_grad_batches
 
             loss_acc += loss.detach()
+            for k, v in aux_per_feat.items():
+                aux_acc[k] = aux_acc.get(k, 0.0) + v / n_batches
+
             grad_scaler.scale(loss).backward()
 
             if (i + 1) % args.accumulate_grad_batches == 0 or (i + 1) == len(train_dataloader):
@@ -100,7 +134,7 @@ class CycloFormerTrainingMixin:
                 grad_scaler.update()
                 self.optimizer.zero_grad(set_to_none=True)
 
-        return loss_acc / len(train_dataloader)
+        return loss_acc / n_batches, aux_acc
 
     @torch.inference_mode()
     def evaluate_one_epoch(
@@ -108,11 +142,14 @@ class CycloFormerTrainingMixin:
         val_dataloader,
         callbacks: dict,
         config: dict,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, dict[str, float]]:
         args = types.SimpleNamespace(**config["training"])
         self.model.eval()
 
         loss_acc = torch.zeros((1,), device=self.device)
+        aux_acc: dict[str, float] = {}
+        n_batches = len(val_dataloader)
+
         for _, batch in self._get_tqdm(
             val_dataloader,
             desc="Evaluation",
@@ -124,21 +161,26 @@ class CycloFormerTrainingMixin:
                 cb.on_batch_start()
 
             with torch.amp.autocast("cuda", enabled=args.amp):
-                pred = self.forward(batch)
+                out = self.forward(batch)
+                pred = out["pred"]
                 target = batch["target"]
 
                 for cb in callbacks.values():
                     cb.on_validation_step(None, target, pred)
 
-                loss = self.loss_fn(pred.flatten(), target.flatten()) / args.accumulate_grad_batches
+                main_loss = self.loss_fn(pred.flatten(), target.flatten())
+                aux_loss, aux_per_feat = self._compute_aux_loss(out, batch)
+                loss = (main_loss + aux_loss) / args.accumulate_grad_batches
 
             loss_acc += loss.detach()
+            for k, v in aux_per_feat.items():
+                aux_acc[k] = aux_acc.get(k, 0.0) + v / n_batches
 
-        return loss_acc / len(val_dataloader)
+        return loss_acc / n_batches, aux_acc
 
     @torch.inference_mode()
     def predict(self, batch: dict) -> torch.Tensor:
         """Run inference and return raw predictions (B, 1)."""
         self.model.eval()
         batch = to_device(batch, self.device)
-        return self.forward(batch)
+        return self.forward(batch)["pred"]

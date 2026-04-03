@@ -133,7 +133,7 @@ class Trainer:
             if isinstance(train_dataloader.sampler, DistributedSampler):
                 train_dataloader.sampler.set_epoch(epoch_idx)
 
-            loss = module.train_one_epoch(
+            loss, train_aux = module.train_one_epoch(
                 train_dataloader,
                 epoch_idx,
                 grad_scaler,
@@ -154,7 +154,10 @@ class Trainer:
             loss_val = loss.item()
             current_lr = module.optimizer.param_groups[0]["lr"]
             logging.info(f"Epoch {epoch_idx + 1}: train loss = {loss_val:.6f}, lr = {current_lr:.6e}")
-            logger.log_metrics({"train loss": loss_val, "lr": current_lr}, epoch_idx)
+            train_metrics = {"train loss": loss_val, "lr": current_lr}
+            for k, v in train_aux.items():
+                train_metrics[f"train {k}"] = v
+            logger.log_metrics(train_metrics, epoch_idx)
 
             for callback in callbacks.values():
                 callback.on_epoch_end(loss_val)
@@ -163,7 +166,7 @@ class Trainer:
                 tc.get("eval_interval", 1) > 0
                 and (epoch_idx + 1) % tc.get("eval_interval", 1) == 0
             ) or epoch_idx + 1 == max_epochs:
-                self.validate(module, datamodule, callbacks, config, epoch_idx)
+                self.validate(module, datamodule, callbacks, config, logger, epoch_idx)
 
                 # ReduceLROnPlateau steps on validation metric
                 if module.lr_scheduler is not None and isinstance(
@@ -199,14 +202,20 @@ class Trainer:
         datamodule: MolLoader,
         callbacks: dict[str, BaseCallback],
         config: dict,
+        logger: Logger = None,
         epoch: int = -1,
     ) -> dict:
         """Validate the model and invoke validation-end callbacks."""
         val_dataloader = datamodule.val_dataloader()
-        module.evaluate_one_epoch(val_dataloader, callbacks, config)
+        _, valid_aux = module.evaluate_one_epoch(val_dataloader, callbacks, config)
 
         callbacks["all_metrics"].on_validation_end(epoch)
         callbacks["early_stopping"].on_validation_end(epoch, callbacks["all_metrics"].last_mae)
+
+        if logger is not None and valid_aux:
+            logger.log_metrics(
+                {f"valid {k}": v for k, v in valid_aux.items()}, epoch,
+            )
 
         return {
             "mae": callbacks["all_metrics"].last_mae,
