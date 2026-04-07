@@ -120,7 +120,6 @@ CycloFormerModule(
     n_tf_layers= conformer_transformer.n_layers,
     dropout    = conformer_transformer.dropout,
     pooling    = conformer_transformer.pooling,    # 'cls' | 'mean'
-    max_conformers = conformer_transformer.max_conformers,
     mode       = gnn.mode,          # 'ensemble' | 'standalone'
     use_bond_type = gnn.use_bond_type,
     **gnn_kwargs,                   # encoder-specific params

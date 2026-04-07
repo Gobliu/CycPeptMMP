@@ -38,7 +38,6 @@ class CycloFormerCore(nn.Module):
     dropout : float
     pooling : str
         'cls' or 'mean'.
-    max_conformers : int
     mode : str
         'ensemble' or 'standalone'.
     use_bond_type : bool
@@ -56,7 +55,6 @@ class CycloFormerCore(nn.Module):
         n_tf_layers: int,
         dropout: float,
         pooling: str,
-        max_conformers: int,
         mode: str = "ensemble",
         use_bond_type: bool = False,
         head_d_hidden: int | None = None,
@@ -117,8 +115,18 @@ class CycloFormerCore(nn.Module):
                 d_gnn=d_gnn,
                 **se3t_kwargs,
             )
+        elif gnn_type == "painn":
+            from src.networks.painn_backbone import PaiNNBackbone
+
+            painn_kwargs = {k: v for k, v in gnn_kwargs.items()
+                           if k in ("n_layers", "n_rbf", "cutoff")}
+            self.backbone = PaiNNBackbone(
+                d_atom=d_atom,
+                hidden_nf=d_gnn,
+                **painn_kwargs,
+            )
         else:
-            raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', or 'se3t'.")
+            raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', 'se3t', or 'painn'.")
 
         self.post_pool_bn = nn.BatchNorm1d(d_gnn)
         self.proj = nn.Linear(d_gnn, d_model) if d_gnn != d_model else nn.Identity()
@@ -207,6 +215,40 @@ class CycloFormerCore(nn.Module):
         atom_pooled = (h_graphs * mask_bc).sum(dim=1)
         return atom_pooled.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
 
+    def _encode_conformers_painn(self, batch: dict) -> torch.Tensor:
+        """Encode all conformers with PaiNN via a single batched call.
+
+        Same input format as EGNN. PaiNN ignores bond_type — geometry is
+        captured through equivariant direction vectors, not edge features.
+
+        Returns
+        -------
+        Tensor  (B, N_conf, d_gnn)
+        """
+        node_feat = batch["node_feat"]       # (B, N_conf, N_atoms, F)
+        coords = batch["coords"]             # (B, N_conf, N_atoms, 3)
+        B, N_conf, N_atoms, F = node_feat.shape
+
+        h_flat = node_feat.view(B * N_conf * N_atoms, F)
+        x_flat = coords.view(B * N_conf * N_atoms, 3)
+
+        edges, _ = get_edges_batch(N_atoms, B * N_conf, device=node_feat.device)
+
+        # Strip edges touching padded atoms
+        atom_mask = batch["atom_mask"]  # (B, N_atoms)
+        node_valid = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(B * N_conf * N_atoms)
+        row_e, col_e = edges
+        keep = node_valid[row_e] & node_valid[col_e]
+        edges = [row_e[keep], col_e[keep]]
+
+        h_flat = self.backbone(h_flat, x_flat, edges)  # (B*N_conf*N_atoms, hidden_nf)
+
+        # Atom-level sum pool over real atoms
+        h_graphs = h_flat.view(B * N_conf, N_atoms, -1)
+        mask_bc = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(B * N_conf, N_atoms, 1).to(dtype=h_graphs.dtype)
+        atom_pooled = (h_graphs * mask_bc).sum(dim=1)
+        return atom_pooled.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
+
     def _encode_conformers_cpmp(self, batch: dict) -> torch.Tensor:
         """Encode all conformers with CPMP via a single batched GNN call.
 
@@ -286,6 +328,8 @@ class CycloFormerCore(nn.Module):
             tokens = self._encode_conformers_egnn(batch)
         elif self.gnn_type == "cpmp":
             tokens = self._encode_conformers_cpmp(batch)
+        elif self.gnn_type == "painn":
+            tokens = self._encode_conformers_painn(batch)
         else:
             tokens = self._encode_conformers_se3t(batch)
         # BN after sum-pool: normalize magnitudes while preserving relative size info
@@ -381,7 +425,6 @@ class CycloFormerModule(CycloFormerTrainingMixin):
     n_tf_heads, n_tf_layers : int
     dropout : float
     pooling : str
-    max_conformers : int
     device : torch.device
     local_rank : int
     mode : str
@@ -404,7 +447,6 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         n_tf_layers: int,
         dropout: float,
         pooling: str,
-        max_conformers: int,
         device,
         local_rank: int,
         mode: str = "ensemble",
@@ -434,7 +476,6 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             n_tf_layers=n_tf_layers,
             dropout=dropout,
             pooling=pooling,
-            max_conformers=max_conformers,
             mode=mode,
             use_bond_type=use_bond_type,
             head_d_hidden=head_d_hidden,
@@ -469,7 +510,7 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         gnn_type = gnn_cfg["type"]
         backbone_cfg: dict = gnn_cfg[gnn_type]
 
-        if gnn_type == "egnn":
+        if gnn_type in ("egnn", "painn"):
             d_gnn = backbone_cfg["hidden_nf"]
         elif gnn_type == "se3t":
             d_gnn = backbone_cfg["num_degrees"] * backbone_cfg["num_channels"]
@@ -504,7 +545,6 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             n_tf_layers=tf_cfg["n_layers"],
             dropout=tf_cfg["dropout"],
             pooling=tf_cfg["pooling"],
-            max_conformers=tf_cfg["max_conformers"],
             device=device,
             local_rank=local_rank,
             mode=gnn_cfg["mode"],

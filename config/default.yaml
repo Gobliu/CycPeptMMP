@@ -62,7 +62,6 @@ conformer_transformer:
   n_layers: 2
   dropout: 0.1
   pooling: cls                     # 'cls' | 'mean'
-  max_conformers: 16               # positional encoding table size
 
 # MLP Head
 head:

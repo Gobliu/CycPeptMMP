@@ -9,30 +9,29 @@ data:
   target_col: PAMPA
   env: [hexane, water]
   rep_frame_only: false
-  total_conformers: 40
-  conformers_per_env: 20
+  total_conformers: 50
+  conformers_per_env: 25
   split: 0
-  batch_size: 2
+  batch_size: 8
   num_workers: 4
   seed: 42
 
 gnn:
-  type: egnn
+  type: painn
   mode: ensemble
   use_bond_type: false
-  egnn:
-    hidden_nf: 256
-    n_layers: 2
-    attention: true
-    normalize: false
+  painn:
+    hidden_nf: 128
+    n_layers: 3
+    n_rbf: 20
+    cutoff: 5.0
 
 conformer_transformer:
-  d_model: 256
+  d_model: 128
   n_heads: 4
   n_layers: 2
   dropout: 0.1
   pooling: cls
-  max_conformers: 16
 
 head:
   d_hidden: 64
@@ -54,18 +53,18 @@ auxiliary:
 
 training:
   loss: l1
-  epochs: 200
-  learning_rate: 0.0006239
+  epochs: 50
+  learning_rate: 0.001
   weight_decay: 0.00016985
   amp: false
-  accumulate_grad_batches: 4
+  accumulate_grad_batches: 1
   gradient_clip: null
   eval_interval: 1
-  patience: 100
+  patience: 50
   delta: 0.0001
   scheduler:
-    type: cosine
+    type: none
     factor: 0.5
     patience: 20
     min_lr: 1.0e-06
-  version: egnn_ensemble_aux_d256_split0
+  version: painn_nosched_lr1e3_split0

@@ -92,7 +92,7 @@ def _n_envs(env_value) -> int:
 
 
 def _validate_gnn(gnn_cfg: dict) -> None:
-    _require_choice(gnn_cfg, "type", "config['gnn']", ("egnn", "cpmp", "se3t"))
+    _require_choice(gnn_cfg, "type", "config['gnn']", ("egnn", "cpmp", "se3t", "painn"))
     _require_choice(gnn_cfg, "mode", "config['gnn']", ("ensemble", "standalone"))
     _require_bool(gnn_cfg, "use_bond_type", "config['gnn']")
 
@@ -119,6 +119,11 @@ def _validate_gnn(gnn_cfg: dict) -> None:
             ("softmax", "exp"),
         )
         _require_bool(backbone_cfg, "one_hot_formal_charge", "config['gnn']['cpmp']")
+    elif gnn_type == "painn":
+        _require_int(backbone_cfg, "hidden_nf", "config['gnn']['painn']", minimum=1)
+        _require_int(backbone_cfg, "n_layers", "config['gnn']['painn']", minimum=1)
+        _require_int(backbone_cfg, "n_rbf", "config['gnn']['painn']", minimum=1)
+        _require_positive_number(backbone_cfg, "cutoff", "config['gnn']['painn']")
     else:
         _require_int(backbone_cfg, "num_layers", "config['gnn']['se3t']", minimum=1)
         _require_int(backbone_cfg, "num_channels", "config['gnn']['se3t']", minimum=1)
@@ -136,7 +141,7 @@ def _validate_conformer_transformer(tf_cfg: dict) -> None:
     _require_int(tf_cfg, "n_layers", "config['conformer_transformer']", minimum=1)
     _require_probability(tf_cfg, "dropout", "config['conformer_transformer']")
     _require_choice(tf_cfg, "pooling", "config['conformer_transformer']", ("cls", "mean"))
-    _require_int(tf_cfg, "max_conformers", "config['conformer_transformer']", minimum=1)
+
 
 
 def _validate_head(head_cfg: dict) -> None:

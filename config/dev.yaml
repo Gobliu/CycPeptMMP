@@ -65,7 +65,6 @@ conformer_transformer:
   n_layers: 2
   dropout: 0.1
   pooling: cls
-  max_conformers: 16
 
 # MLP Head
 head:

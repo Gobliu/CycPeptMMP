@@ -46,7 +46,7 @@ def test_cycloformer_cpmp_forward_shape(pooling, cuda_device):
         n_tf_layers=1,
         dropout=0.0,
         pooling=pooling,
-        max_conformers=8,
+
         device=cuda_device,
         local_rank=0,
         N=1,
@@ -73,7 +73,7 @@ def test_cycloformer_cpmp_gradient_flow(cuda_device):
         n_tf_layers=1,
         dropout=0.0,
         pooling="cls",
-        max_conformers=8,
+
         device=cuda_device,
         local_rank=0,
         N=1,
