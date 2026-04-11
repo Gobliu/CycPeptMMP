@@ -92,7 +92,7 @@ def _n_envs(env_value) -> int:
 
 
 def _validate_gnn(gnn_cfg: dict) -> None:
-    _require_choice(gnn_cfg, "type", "config['gnn']", ("egnn", "cpmp", "se3t", "painn"))
+    _require_choice(gnn_cfg, "type", "config['gnn']", ("egnn", "cpmp", "se3t", "painn", "gemnet", "dimenet"))
     _require_choice(gnn_cfg, "mode", "config['gnn']", ("ensemble", "standalone"))
     _require_bool(gnn_cfg, "use_bond_type", "config['gnn']")
 
@@ -124,6 +124,19 @@ def _validate_gnn(gnn_cfg: dict) -> None:
         _require_int(backbone_cfg, "n_layers", "config['gnn']['painn']", minimum=1)
         _require_int(backbone_cfg, "n_rbf", "config['gnn']['painn']", minimum=1)
         _require_positive_number(backbone_cfg, "cutoff", "config['gnn']['painn']")
+    elif gnn_type == "gemnet":
+        _require_int(backbone_cfg, "emb_size_atom", "config['gnn']['gemnet']", minimum=1)
+        _require_int(backbone_cfg, "num_blocks", "config['gnn']['gemnet']", minimum=1)
+        _require_int(backbone_cfg, "num_spherical", "config['gnn']['gemnet']", minimum=1)
+        _require_int(backbone_cfg, "num_radial", "config['gnn']['gemnet']", minimum=1)
+        _require_positive_number(backbone_cfg, "cutoff", "config['gnn']['gemnet']")
+    elif gnn_type == "dimenet":
+        _require_int(backbone_cfg, "hidden_channels", "config['gnn']['dimenet']", minimum=1)
+        _require_int(backbone_cfg, "out_channels", "config['gnn']['dimenet']", minimum=1)
+        _require_int(backbone_cfg, "num_blocks", "config['gnn']['dimenet']", minimum=1)
+        _require_int(backbone_cfg, "num_spherical", "config['gnn']['dimenet']", minimum=1)
+        _require_int(backbone_cfg, "num_radial", "config['gnn']['dimenet']", minimum=1)
+        _require_positive_number(backbone_cfg, "cutoff", "config['gnn']['dimenet']")
     else:
         _require_int(backbone_cfg, "num_layers", "config['gnn']['se3t']", minimum=1)
         _require_int(backbone_cfg, "num_channels", "config['gnn']['se3t']", minimum=1)

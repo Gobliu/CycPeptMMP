@@ -125,8 +125,35 @@ class CycloFormerCore(nn.Module):
                 hidden_nf=d_gnn,
                 **painn_kwargs,
             )
+        elif gnn_type == "gemnet":
+            from src.networks.gemnet_backbone import GemNetTBackbone
+
+            gemnet_kwargs = {k: v for k, v in gnn_kwargs.items()
+                            if k in ("num_spherical", "num_radial", "num_blocks",
+                                     "emb_size_edge", "emb_size_trip", "emb_size_rbf",
+                                     "emb_size_cbf", "emb_size_bil_trip",
+                                     "num_before_skip", "num_after_skip",
+                                     "num_concat", "num_atom", "cutoff", "max_neighbors")}
+            self.backbone = GemNetTBackbone(
+                d_atom=d_atom,
+                emb_size_atom=d_gnn,
+                **gemnet_kwargs,
+            )
+        elif gnn_type == "dimenet":
+            from src.networks.dimenet_backbone import DimeNetPPBackbone
+
+            dimenet_kwargs = {k: v for k, v in gnn_kwargs.items()
+                             if k in ("hidden_channels", "out_channels", "num_blocks",
+                                      "int_emb_size", "basis_emb_size", "out_emb_channels",
+                                      "num_spherical", "num_radial", "cutoff",
+                                      "max_num_neighbors", "num_before_skip",
+                                      "num_after_skip", "num_output_layers")}
+            self.backbone = DimeNetPPBackbone(
+                d_atom=d_atom,
+                **dimenet_kwargs,
+            )
         else:
-            raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', 'se3t', or 'painn'.")
+            raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', 'se3t', 'painn', 'gemnet', or 'dimenet'.")
 
         self.post_pool_bn = nn.BatchNorm1d(d_gnn)
         self.proj = nn.Linear(d_gnn, d_model) if d_gnn != d_model else nn.Identity()
@@ -322,6 +349,94 @@ class CycloFormerCore(nn.Module):
         graph_emb = self.backbone(h, x, node_mask=mask, bond_type=bt_flat)  # (B*N_conf, d_gnn)
         return graph_emb.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
 
+    def _encode_conformers_gemnet(self, batch: dict) -> torch.Tensor:
+        """Encode all conformers with GemNet-T.
+
+        GemNet uses radius_graph internally, so we strip padded atoms and
+        process each conformer-graph in a single batched call using PyG batch.
+
+        Returns
+        -------
+        Tensor  (B, N_conf, d_gnn)
+        """
+        node_feat = batch["node_feat"]       # (B, N_conf, N_atoms, F)
+        coords = batch["coords"]             # (B, N_conf, N_atoms, 3)
+        atom_mask = batch["atom_mask"]        # (B, N_atoms)
+        B, N_conf, N_atoms, F = node_feat.shape
+
+        # Flatten all conformers
+        h_flat = node_feat.view(B * N_conf * N_atoms, F)
+        x_flat = coords.view(B * N_conf * N_atoms, 3)
+
+        # Build per-graph batch index for radius_graph inside GemNet
+        # Each conformer is a separate graph: graph_id = b * N_conf + c
+        graph_id = torch.arange(B * N_conf, device=node_feat.device)
+        batch_idx = graph_id.repeat_interleave(N_atoms)  # (B*N_conf*N_atoms,)
+
+        # Mask out padded atoms
+        node_valid = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(B * N_conf * N_atoms)
+        valid_indices = node_valid.nonzero(as_tuple=True)[0]
+
+        h_valid = h_flat[valid_indices]
+        x_valid = x_flat[valid_indices]
+        batch_valid = batch_idx[valid_indices]
+
+        # Renumber batch indices to be contiguous (required by radius_graph)
+        # They should already be contiguous if padding is at the end of each graph
+        h_out_valid = self.backbone(h_valid, x_valid, batch=batch_valid)  # GemNet uses radius_graph internally
+
+        # Scatter valid atom embeddings back to padded positions
+        h_out = torch.zeros(B * N_conf * N_atoms, h_out_valid.size(1),
+                            device=h_out_valid.device, dtype=h_out_valid.dtype)
+        h_out[valid_indices] = h_out_valid
+
+        # Atom-level sum pool over real atoms
+        h_graphs = h_out.view(B * N_conf, N_atoms, -1)
+        mask_bc = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(
+            B * N_conf, N_atoms, 1).to(dtype=h_graphs.dtype)
+        atom_pooled = (h_graphs * mask_bc).sum(dim=1)
+        return atom_pooled.view(B, N_conf, -1)  # (B, N_conf, d_gnn)
+
+    def _encode_conformers_dimenet(self, batch: dict) -> torch.Tensor:
+        """Encode all conformers with DimeNet++.
+
+        Same approach as GemNet: strip padded atoms, build batch tensor,
+        let DimeNet++ use radius_graph internally.
+
+        Returns
+        -------
+        Tensor  (B, N_conf, d_gnn)
+        """
+        node_feat = batch["node_feat"]
+        coords = batch["coords"]
+        atom_mask = batch["atom_mask"]
+        B, N_conf, N_atoms, F = node_feat.shape
+
+        h_flat = node_feat.view(B * N_conf * N_atoms, F)
+        x_flat = coords.view(B * N_conf * N_atoms, 3)
+
+        graph_id = torch.arange(B * N_conf, device=node_feat.device)
+        batch_idx = graph_id.repeat_interleave(N_atoms)
+
+        node_valid = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(B * N_conf * N_atoms)
+        valid_indices = node_valid.nonzero(as_tuple=True)[0]
+
+        h_valid = h_flat[valid_indices]
+        x_valid = x_flat[valid_indices]
+        batch_valid = batch_idx[valid_indices]
+
+        h_out_valid = self.backbone(h_valid, x_valid, batch=batch_valid)
+
+        h_out = torch.zeros(B * N_conf * N_atoms, h_out_valid.size(1),
+                            device=h_out_valid.device, dtype=h_out_valid.dtype)
+        h_out[valid_indices] = h_out_valid
+
+        h_graphs = h_out.view(B * N_conf, N_atoms, -1)
+        mask_bc = atom_mask.unsqueeze(1).expand(-1, N_conf, -1).reshape(
+            B * N_conf, N_atoms, 1).to(dtype=h_graphs.dtype)
+        atom_pooled = (h_graphs * mask_bc).sum(dim=1)
+        return atom_pooled.view(B, N_conf, -1)
+
     def _encode_conformers(self, batch: dict) -> torch.Tensor:
         """Dispatch to the correct encoder and return (B, N_conf, d_model)."""
         if self.gnn_type == "egnn":
@@ -330,6 +445,10 @@ class CycloFormerCore(nn.Module):
             tokens = self._encode_conformers_cpmp(batch)
         elif self.gnn_type == "painn":
             tokens = self._encode_conformers_painn(batch)
+        elif self.gnn_type == "gemnet":
+            tokens = self._encode_conformers_gemnet(batch)
+        elif self.gnn_type == "dimenet":
+            tokens = self._encode_conformers_dimenet(batch)
         else:
             tokens = self._encode_conformers_se3t(batch)
         # BN after sum-pool: normalize magnitudes while preserving relative size info
@@ -514,6 +633,10 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             d_gnn = backbone_cfg["hidden_nf"]
         elif gnn_type == "se3t":
             d_gnn = backbone_cfg["num_degrees"] * backbone_cfg["num_channels"]
+        elif gnn_type == "gemnet":
+            d_gnn = backbone_cfg.get("emb_size_atom", 128)
+        elif gnn_type == "dimenet":
+            d_gnn = backbone_cfg.get("out_channels", 128)
         else:
             d_gnn = backbone_cfg["d_model"]
 
