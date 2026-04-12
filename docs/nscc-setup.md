@@ -53,8 +53,8 @@ rsync -avP ~/GitHub/EnsemFormer/data/CycPeptMPDB-4D_hexane+water_noH_aux.pt \
 NSCC uses a module system. Load CUDA and conda/miniforge before creating the env:
 
 ```bash
-module load cuda/12.4       # or closest available (12.1+)
-module load miniforge/24.7   # or miniconda/anaconda if miniforge unavailable
+module load cuda/12.5.1      # cu124 PyTorch wheels need system CUDA ≥ 12.4
+module load miniforge3/24.3.0
 # Check what's available:  module avail cuda  /  module avail conda
 ```
 
@@ -199,8 +199,8 @@ NSCC uses PBS Pro. Create a job script `run_gemnet.pbs`:
 #PBS -o gemnet_ensemble.log
 
 # Load modules
-module load cuda/12.4
-module load miniforge/24.7
+module load cuda/12.5.1
+module load miniforge3/24.3.0
 
 # Activate env
 source $(conda info --base)/etc/profile.d/conda.sh
