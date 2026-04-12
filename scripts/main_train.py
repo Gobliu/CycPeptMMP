@@ -149,7 +149,8 @@ def main():
     log_base = _REPO_ROOT / paths_cfg["log_dir"] / gnn_cfg["type"]
     version = training_cfg.get("version") or get_next_version(log_base)
     log_dir = log_base / f"run_{version}"
-    if log_dir.exists() and any(log_dir.glob("*.pth")):
+    resuming = paths_cfg.get("load_checkpoint") is not None
+    if not resuming and log_dir.exists() and any(log_dir.glob("*.pth")):
         raise FileExistsError(
             f"Run directory already contains checkpoints: {log_dir}\n"
             "Use a different 'training.version' or remove the old run first."

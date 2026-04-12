@@ -15,9 +15,9 @@ jobsub.sh
 *.p
 *.pt
 
-# Experiment outputs (logs, checkpoints, optuna DBs)
-experiments/**
-!experiments/optuna_sweep_summary.txt
+# Experiment outputs — track logs, ignore heavy files
+experiments/**/*.pth
+experiments/**/*.db
 archive/
 
 # Lock files
