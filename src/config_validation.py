@@ -25,10 +25,14 @@ def validate_training_config(config: dict) -> None:
 
 def _validate_paths(paths_cfg: dict) -> None:
     _require_string(paths_cfg, "csv_path", "config['paths']")
-    _require_string(paths_cfg, "traj_dir", "config['paths']")
     _require_string(paths_cfg, "log_dir", "config['paths']")
     _require_optional_string(paths_cfg, "load_checkpoint", "config['paths']")
     _require_optional_string(paths_cfg, "cache_file", "config['paths']")
+    _require_optional_string(paths_cfg, "traj_dir", "config['paths']")
+    if not paths_cfg.get("cache_file") and not paths_cfg.get("traj_dir"):
+        raise ValueError(
+            "config['paths'] must provide either 'cache_file' or 'traj_dir'."
+        )
 
 
 def _validate_data(data_cfg: dict) -> None:
