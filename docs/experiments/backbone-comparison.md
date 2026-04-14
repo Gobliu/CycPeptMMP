@@ -60,6 +60,22 @@ The MARCEL benchmark (ICLR 2024) found that 2D models are preferred for smaller 
 
 MARCEL's Kraken dataset (1,552 molecules, smaller than ours) is an exception — 3D ensemble wins there because the targets are literal 3D shape measurements (Sterimol descriptors in Angstroms). The property type matters more than dataset size.
 
+## Failed Experiment: Censored L1 Loss
+
+Hypothesis: the model rarely predicts extreme values (-1.0 or 1.0) because L1 loss pushes censored samples toward the boundary rather than past it. A censored loss that zeroes out the penalty when predictions are on the "correct" side should help.
+
+| | PaiNN L1 (baseline) | censored (no warmup) | censored (warmup 50) |
+|---|---|---|---|
+| Test MAE | **0.186** | 0.247 | 0.217 |
+| Test Pearson r | **0.698** | 0.447 | 0.561 |
+| Test R² | **0.480** | -1.216 | 0.098 |
+
+Both censored variants are significantly worse. Without warmup, zeroing the loss for ~5% of samples from the start destabilizes training (R² = -1.2). With warmup (standard L1 for 50 epochs, then censored), the model is more stable but still degrades after the switch.
+
+Root cause: zeroing the gradient for censored samples lets their predictions drift to extreme values, which corrupts the shared backbone representation and hurts all predictions.
+
+Conclusion: censored loss does not work for this task. Standard L1 is the right choice.
+
 ## Data Sources
 
 - DMPNN results: `experiments/dmpnn/no_pretrain/pretrain_ablation.md`
