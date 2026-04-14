@@ -74,7 +74,17 @@ Both censored variants are significantly worse. Without warmup, zeroing the loss
 
 Root cause: zeroing the gradient for censored samples lets their predictions drift to extreme values, which corrupts the shared backbone representation and hurts all predictions.
 
-Conclusion: censored loss does not work for this task. Standard L1 is the right choice.
+Also tried output clamping (hard clip to [-1, 1] after MLP head):
+
+| | PaiNN L1 (baseline) | + clamp [-1, 1] |
+|---|---|---|
+| Test MAE | **0.186** | 0.191 |
+| Test Pearson r | **0.698** | 0.658 |
+| Test R² | **0.480** | 0.400 |
+
+Clamp kills gradients for predictions outside [-1, 1], slightly hurting performance.
+
+Conclusion: standard L1 without modification is the best loss for this task. Attempts to handle censored targets via loss modification or output clamping all degrade performance.
 
 ## Data Sources
 

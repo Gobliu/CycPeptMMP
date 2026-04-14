@@ -28,12 +28,48 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts.investigate_feature_similarity import measure_pairwise_similarity
+import torch.nn.functional as F
+
 from src.mol_dataset import MolItem, conformer_collate_fn
 from src.mol_loader import MolLoader
 from src.networks.cycloformer_model import CycloFormerModule
 
 _PAMPA_THRESHOLD_NORM = 0.0
+
+
+def measure_pairwise_similarity(features):
+    """Compute pairwise cosine similarity and L2 distance statistics.
+
+    Args:
+        features: tensor(N, d_model)
+
+    Returns:
+        dict with cosine and L2 stats (mean, std, min, max), or None if N < 2
+    """
+    n = features.shape[0]
+    if n < 2:
+        return None
+
+    mask = torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)
+
+    feat_norm = F.normalize(features, dim=-1)
+    cosine_matrix = feat_norm @ feat_norm.mT if features.ndim > 2 else feat_norm @ feat_norm.T
+    pairwise_cosine = cosine_matrix[mask]
+
+    diffs = features.unsqueeze(0) - features.unsqueeze(1)
+    l2_matrix = diffs.norm(dim=-1)
+    pairwise_l2 = l2_matrix[mask]
+
+    return {
+        "cosine_mean": pairwise_cosine.mean().item(),
+        "cosine_std": pairwise_cosine.std().item(),
+        "cosine_min": pairwise_cosine.min().item(),
+        "cosine_max": pairwise_cosine.max().item(),
+        "l2_mean": pairwise_l2.mean().item(),
+        "l2_std": pairwise_l2.std().item(),
+        "l2_min": pairwise_l2.min().item(),
+        "l2_max": pairwise_l2.max().item(),
+    }
 
 
 def load_all_conformer_molecules(config):
@@ -50,7 +86,8 @@ def load_all_conformer_molecules(config):
     loader_dummy.LABEL_MIN = MolLoader.LABEL_MIN
     loader_dummy.LABEL_MAX = MolLoader.LABEL_MAX
     loader_dummy._rep_frame_only = False
-    loader_dummy._n_conformers = None
+    n_conf = config["data"].get("total_conformers")
+    loader_dummy._n_conformers = n_conf
     loader_dummy._envs = selected_envs
 
     molecules = []
