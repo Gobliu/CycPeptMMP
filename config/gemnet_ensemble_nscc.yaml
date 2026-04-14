@@ -11,8 +11,8 @@ data:
   rep_frame_only: false
   total_conformers: 50
   conformers_per_env: 25
-  split: 0
-  batch_size: 4
+  split: 4
+  batch_size: 8
   num_workers: 4
   seed: 42
 
@@ -78,4 +78,4 @@ training:
     factor: 0.5
     patience: 20
     min_lr: 1.0e-06
-  version: gemnet_ensemble_nscc
+  version: gemnet_ensemble_nscc_split4
