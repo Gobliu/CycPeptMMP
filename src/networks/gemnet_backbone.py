@@ -205,11 +205,13 @@ class GemNetTBackbone(nn.Module):
         cbf={"name": "spherical_harmonics"},
         output_init="HeOrthogonal",
         activation="swish",
+        shared_blocks=False,  ## NEW: weight sharing across all blocks
     ):
         super().__init__()
         self.num_blocks = num_blocks
         self.cutoff = cutoff
         self.max_neighbors = max_neighbors
+        self.shared_blocks = shared_blocks  ## NEW: store flag
 
         # Basis functions
         self.radial_basis = RadialBasis(
@@ -231,32 +233,54 @@ class GemNetTBackbone(nn.Module):
         self.edge_emb = EdgeEmbedding(emb_size_atom, num_radial, emb_size_edge, activation=activation)
 
         # Interaction and output blocks
-        int_blocks = []
-        out_blocks = []
-        for i in range(num_blocks):
-            int_blocks.append(InteractionBlockTripletsOnly(
+        ## CHANGED: when shared_blocks=True, create 1 of each and reuse
+        if shared_blocks:
+            shared_int = InteractionBlockTripletsOnly(
                 emb_size_atom=emb_size_atom, emb_size_edge=emb_size_edge,
                 emb_size_trip=emb_size_trip, emb_size_rbf=emb_size_rbf,
                 emb_size_cbf=emb_size_cbf, emb_size_bil_trip=emb_size_bil_trip,
                 num_before_skip=num_before_skip, num_after_skip=num_after_skip,
                 num_concat=num_concat, num_atom=num_atom,
-                activation=activation, name=f"IntBlock_{i+1}"))
-        for i in range(num_blocks + 1):
-            out_blocks.append(OutputBlock(
+                activation=activation, name="IntBlock_shared")
+            shared_out = OutputBlock(
                 emb_size_atom=emb_size_atom, emb_size_edge=emb_size_edge,
                 emb_size_rbf=emb_size_rbf, nHidden=num_atom,
                 activation=activation, output_init=output_init,
-                direct_forces=False, name=f"OutBlock_{i}"))
+                direct_forces=False, name="OutBlock_shared")
+            self.int_blocks = nn.ModuleList([shared_int])
+            self.out_blocks = nn.ModuleList([shared_out])
+        else:
+            int_blocks = []
+            out_blocks = []
+            for i in range(num_blocks):
+                int_blocks.append(InteractionBlockTripletsOnly(
+                    emb_size_atom=emb_size_atom, emb_size_edge=emb_size_edge,
+                    emb_size_trip=emb_size_trip, emb_size_rbf=emb_size_rbf,
+                    emb_size_cbf=emb_size_cbf, emb_size_bil_trip=emb_size_bil_trip,
+                    num_before_skip=num_before_skip, num_after_skip=num_after_skip,
+                    num_concat=num_concat, num_atom=num_atom,
+                    activation=activation, name=f"IntBlock_{i+1}"))
+            for i in range(num_blocks + 1):
+                out_blocks.append(OutputBlock(
+                    emb_size_atom=emb_size_atom, emb_size_edge=emb_size_edge,
+                    emb_size_rbf=emb_size_rbf, nHidden=num_atom,
+                    activation=activation, output_init=output_init,
+                    direct_forces=False, name=f"OutBlock_{i}"))
+            self.int_blocks = nn.ModuleList(int_blocks)
+            self.out_blocks = nn.ModuleList(out_blocks)
+        ## END CHANGED
 
-        self.int_blocks = nn.ModuleList(int_blocks)
-        self.out_blocks = nn.ModuleList(out_blocks)
-
-        self.shared_parameters = [
-            (self.mlp_rbf3.linear.weight, self.num_blocks),
-            (self.mlp_cbf3.weight, self.num_blocks),
-            (self.mlp_rbf_h.linear.weight, self.num_blocks),
-            (self.mlp_rbf_out.linear.weight, self.num_blocks + 1),
-        ]
+        ## CHANGED: shared_parameters tracking not needed when blocks are shared
+        if shared_blocks:
+            self.shared_parameters = []
+        else:
+            self.shared_parameters = [
+                (self.mlp_rbf3.linear.weight, self.num_blocks),
+                (self.mlp_cbf3.weight, self.num_blocks),
+                (self.mlp_rbf_h.linear.weight, self.num_blocks),
+                (self.mlp_rbf_out.linear.weight, self.num_blocks + 1),
+            ]
+        ## END CHANGED
 
     def get_triplets(self, edge_index, num_atoms):
         idx_s, idx_t = edge_index
@@ -364,14 +388,18 @@ class GemNetTBackbone(nn.Module):
         E_t, F_st = self.out_blocks[0](h, m, rbf_out, idx_t)
 
         for i in range(self.num_blocks):
-            h, m = self.int_blocks[i](
+            ## CHANGED: reuse block [0] when shared, else block [i] / [i+1]
+            int_idx = 0 if self.shared_blocks else i
+            out_idx = 0 if self.shared_blocks else i + 1
+            h, m = self.int_blocks[int_idx](
                 h=h, m=m, rbf3=rbf3, cbf3=cbf3,
                 id3_ragged_idx=id3_ragged_idx, id_swap=id_swap,
                 id3_ba=id3_ba, id3_ca=id3_ca,
                 rbf_h=rbf_h, idx_s=idx_s, idx_t=idx_t)
-            E, F = self.out_blocks[i + 1](h, m, rbf_out, idx_t)
+            E, F = self.out_blocks[out_idx](h, m, rbf_out, idx_t)
             F_st += F
             E_t += E
+        ## END CHANGED
 
         # Return per-atom embeddings (not graph-level aggregation)
         return E_t

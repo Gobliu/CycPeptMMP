@@ -7,10 +7,10 @@ paths:
 
 data:
   target_col: PAMPA
-  env: [hexane, water]
+  env: [hexane]
   rep_frame_only: false
   total_conformers: 50
-  conformers_per_env: 25
+  conformers_per_env: 50
   split: 0
   batch_size: 4
   num_workers: 4
@@ -23,14 +23,15 @@ gnn:
   dimenet:
     hidden_channels: 128
     out_channels: 128
-    num_blocks: 4
+    num_blocks: 1
     int_emb_size: 64
     basis_emb_size: 8
-    out_emb_channels: 256
+    out_emb_channels: 128
     num_spherical: 7
     num_radial: 6
     cutoff: 5.0
     max_num_neighbors: 32
+    num_output_layers: 1
 
 conformer_transformer:
   d_model: 128
@@ -59,12 +60,12 @@ auxiliary:
 
 training:
   loss: l1
-  epochs: 2
-  learning_rate: 0.0005
+  epochs: 300
+  learning_rate: 0.0001
   weight_decay: 0.00016985
   amp: false
   accumulate_grad_batches: 1
-  gradient_clip: 1.0
+  gradient_clip: null
   eval_interval: 1
   patience: 100
   delta: 0.0001
@@ -73,4 +74,4 @@ training:
     factor: 0.5
     patience: 20
     min_lr: 1.0e-06
-  version: dimenet_ensemble_test
+  version: dimenet_ensemble_split0

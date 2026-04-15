@@ -59,6 +59,9 @@ class CycloFormerCore(nn.Module):
         use_bond_type: bool = False,
         head_d_hidden: int | None = None,
         head_dropout: float | None = None,
+        head_output_activation: str = "none",  ## NEW: output activation (none/tanh)
+        post_pool_bn: bool = True,  ## NEW: toggle post-pool BatchNorm
+        pre_transformer_bn: bool = True,  ## NEW: toggle pre-transformer BatchNorm
         aux_n_features: int = 0,
         aux_d_hidden: int = 128,
         aux_dropout: float = 0.1,
@@ -133,7 +136,8 @@ class CycloFormerCore(nn.Module):
                                      "emb_size_edge", "emb_size_trip", "emb_size_rbf",
                                      "emb_size_cbf", "emb_size_bil_trip",
                                      "num_before_skip", "num_after_skip",
-                                     "num_concat", "num_atom", "cutoff", "max_neighbors")}
+                                     "num_concat", "num_atom", "cutoff", "max_neighbors",
+                                     "shared_blocks")}  ## CHANGED: added shared_blocks
             self.backbone = GemNetTBackbone(
                 d_atom=d_atom,
                 emb_size_atom=d_gnn,
@@ -155,9 +159,11 @@ class CycloFormerCore(nn.Module):
         else:
             raise ValueError(f"Unknown gnn_type: {gnn_type!r}. Choose 'egnn', 'cpmp', 'se3t', 'painn', 'gemnet', or 'dimenet'.")
 
-        self.post_pool_bn = nn.BatchNorm1d(d_gnn)
+        ## CHANGED: BN layers are now config-switchable
+        self.post_pool_bn = nn.BatchNorm1d(d_gnn) if post_pool_bn else None
         self.proj = nn.Linear(d_gnn, d_model) if d_gnn != d_model else nn.Identity()
-        self.pre_transformer_bn = nn.BatchNorm1d(d_model) if mode == "ensemble" else None
+        self.pre_transformer_bn = nn.BatchNorm1d(d_model) if (pre_transformer_bn and mode == "ensemble") else None
+        ## END CHANGED
         self.cls_token = nn.Parameter(torch.zeros(1, 1, d_model))
         nn.init.normal_(self.cls_token, std=0.02)
 
@@ -171,6 +177,7 @@ class CycloFormerCore(nn.Module):
             d_model,
             head_d_hidden if head_d_hidden is not None else d_model // 2,
             head_dropout if head_dropout is not None else dropout,
+            output_activation=head_output_activation,  ## CHANGED: pass through
         )
 
         # Auxiliary per-conformer prediction head (predicts per-frame descriptors)
@@ -451,9 +458,11 @@ class CycloFormerCore(nn.Module):
             tokens = self._encode_conformers_dimenet(batch)
         else:
             tokens = self._encode_conformers_se3t(batch)
-        # BN after sum-pool: normalize magnitudes while preserving relative size info
-        B, N_conf, d = tokens.shape
-        tokens = self.post_pool_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
+        ## CHANGED: skip post-pool BN when disabled
+        if self.post_pool_bn is not None:
+            B, N_conf, d = tokens.shape
+            tokens = self.post_pool_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
+        ## END CHANGED
         return self.proj(tokens)  # (B, N_conf, d_model)
 
     def extract_features(self, batch: dict) -> torch.Tensor:
@@ -509,8 +518,11 @@ class CycloFormerCore(nn.Module):
             return result
 
         # ---- Ensemble mode: BatchNorm across all conformers in the mini-batch ----
-        B, N_conf, d = tokens.shape
-        tokens = self.pre_transformer_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
+        ## CHANGED: skip pre-transformer BN when disabled
+        if self.pre_transformer_bn is not None:
+            B, N_conf, d = tokens.shape
+            tokens = self.pre_transformer_bn(tokens.view(B * N_conf, d)).view(B, N_conf, d)
+        ## END CHANGED
 
         # ---- Ensemble mode: conformer transformer ----
         cls = self.cls_token.expand(B, -1, -1)  # (B, 1, d_model)
@@ -672,9 +684,12 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             local_rank=local_rank,
             mode=gnn_cfg["mode"],
             use_bond_type=gnn_cfg["use_bond_type"],
+            post_pool_bn=gnn_cfg.get("post_pool_bn", True),  ## CHANGED: pass BN toggles
+            pre_transformer_bn=gnn_cfg.get("pre_transformer_bn", True),  ## CHANGED
             loss=tc.get("loss", "l1"),
             head_d_hidden=head_cfg.get("d_hidden"),
             head_dropout=head_cfg.get("dropout"),
+            head_output_activation=head_cfg.get("output_activation", "none"),  ## CHANGED
             aux_n_features=aux_n_features,
             aux_d_hidden=aux_head_cfg.get("d_hidden", 128),
             aux_dropout=aux_head_cfg.get("dropout", 0.1),

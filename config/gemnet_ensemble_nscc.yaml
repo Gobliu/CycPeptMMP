@@ -40,7 +40,7 @@ gnn:
 conformer_transformer:
   d_model: 128
   n_heads: 4
-  n_layers: 2
+  n_layers: 1
   dropout: 0.1
   pooling: cls
 

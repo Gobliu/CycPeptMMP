@@ -8,44 +8,44 @@ EGNN backbone features for different peptides have high pairwise cosine similari
 **1. The EGNN backbone is dominated by topology, not geometry.**
 All conformers of the same peptide share identical node features, adjacency, and bond types — only coordinates differ. The backbone output barely responds to coordinate changes, even between structurally distinct GROMOS clusters (RMSD > 0.1 nm). This reduces Transformer self-attention to approximate mean pooling.
 
-| Conformers | Intra-peptide cosine | Inter-peptide cosine |
-|---|---|---|
-| All 100 | 0.986 ± 0.004 | 0.627 ± 0.072 |
-| Cluster middles (~36) | 0.987 ± 0.004 | 0.626 ± 0.072 |
+| Conformers           | Intra-peptide cosine | Inter-peptide cosine |
+|----------------------|----------------------|----------------------|
+| All 100              | 0.986 ± 0.004        | 0.627 ± 0.072        |
+| Cluster middles (~36)| 0.987 ± 0.004        | 0.626 ± 0.072        |
 
 **2. BatchNorm is the only effective normalization for increasing feature diversity.**
 Only across-batch normalization (dim=0) changes feature direction. Per-sample normalization (LayerNorm, InstanceNorm) preserves direction — cosine unchanged. For flat `(N, d_model)` vectors, InstanceNorm is mathematically identical to LayerNorm.
 
-| Method | Cosine mean (overall) |
-|---|---|
-| Raw | 0.617 ± 0.073 |
-| BatchNorm1d | 0.007 ± 0.003 |
-| LayerNorm | 0.617 ± 0.073 |
+| Method      | Cosine mean (overall) |
+|-------------|------------------------|
+| Raw         | 0.617 ± 0.073          |
+| BatchNorm1d | 0.007 ± 0.003          |
+| LayerNorm   | 0.617 ± 0.073          |
 
 BatchNorm applied in realistic mini-batches reduces intra-peptide cosine modestly while crushing inter-peptide cosine:
 
-| Method | Intra-peptide | Inter-peptide |
-|---|---|---|
-| Raw | 0.986 ± 0.004 | 0.627 ± 0.072 |
-| BN(bs=8) | 0.933 ± 0.012 | -0.005 ± 0.001 |
-| BN(bs=16) | 0.940 ± 0.011 | -0.004 ± 0.002 |
+| Method   | Intra-peptide   | Inter-peptide   |
+|----------|-----------------|-----------------|
+| Raw      | 0.986 ± 0.004   | 0.627 ± 0.072   |
+| BN(bs=8) | 0.933 ± 0.012   | -0.005 ± 0.001  |
+| BN(bs=16)| 0.940 ± 0.011   | -0.004 ± 0.002  |
 
 **3. The backbone encodes a permeable/impermeable distinction, masked by a shared bias.**
 After BatchNorm removes the shared mean, between-group cosine becomes negative while within-group stays positive. Robust across all 10 CV splits.
 
-| Group (after BN) | Cosine mean |
-|---|---|
-| Perm ↔ Perm | 0.106 ± 0.037 |
-| Imperm ↔ Imperm | 0.086 ± 0.009 |
-| Perm ↔ Imperm | **-0.082 ± 0.013** |
+| Group (after BN)  | Cosine mean          |
+|--------------------|----------------------|
+| Perm ↔ Perm        | 0.106 ± 0.037        |
+| Imperm ↔ Imperm    | 0.086 ± 0.009        |
+| Perm ↔ Imperm      | **-0.082 ± 0.013**   |
 
 **4. The no-bond model shows higher inter-peptide similarity, but this is confounded.**
 The no-bond model (`5e83474c`) uses 5 GNN layers vs 2 for the bond model (`faea529c`). The higher raw inter-peptide cosine may reflect GNN oversmoothing from deeper layers rather than (or in addition to) the absence of bond types.
 
-| Model | GNN layers | Intra (raw) | Inter (raw) | Intra (BN bs=8) |
-|---|---|---|---|---|
-| Bond (`faea529c`) | 2 | 0.986 ± 0.004 | 0.627 ± 0.072 | 0.933 ± 0.012 |
-| No-bond (`5e83474c`) | 5 | 0.986 ± 0.006 | 0.749 ± 0.060 | 0.866 ± 0.026 |
+| Model                  | GNN layers | Intra (raw)   | Inter (raw)   | Intra (BN bs=8) |
+|------------------------|------------|---------------|---------------|-----------------|
+| Bond (`faea529c`)      | 2          | 0.986 ± 0.004 | 0.627 ± 0.072 | 0.933 ± 0.012   |
+| No-bond (`5e83474c`)   | 5          | 0.986 ± 0.006 | 0.749 ± 0.060 | 0.866 ± 0.026   |
 
 **5. Conformer redundancy is not the bottleneck.**
 Using only cluster-representative conformers (~36 per peptide, GROMOS RMSD > 0.1 nm) gives identical feature similarity to all 100 conformers. The problem is not too many similar conformers — the backbone cannot distinguish even structurally different ones.
@@ -75,24 +75,24 @@ Parsed GROMOS clustering logs to identify middle structures per cluster. Compare
 ### Random-init baseline
 Randomly initialized EGNN (2 layers, no bond type, no training) to measure feature similarity at initialization.
 
-| Model | Intra-peptide | Inter-peptide |
-|---|---|---|
-| Random init (2L, no bond) | 0.999 ± 0.001 | 0.992 ± 0.010 |
-| Trained standalone (5L, no bond) | 0.986 ± 0.006 | 0.749 ± 0.060 |
-| Trained ensemble+BN (2L, bond) | 0.999 ± 0.001 | 0.994 ± 0.005 |
+| Model                            | Intra-peptide   | Inter-peptide   |
+|----------------------------------|-----------------|-----------------|
+| Random init (2L, no bond)        | 0.999 ± 0.001   | 0.992 ± 0.010   |
+| Trained standalone (5L, no bond) | 0.986 ± 0.006   | 0.749 ± 0.060   |
+| Trained ensemble+BN (2L, bond)   | 0.999 ± 0.001   | 0.994 ± 0.005   |
 
 Even at random init, all features are nearly identical (inter-peptide cosine 0.992). This is because masked mean pooling averages node embeddings over ~50–70 atoms drawn from a small shared atom vocabulary (C, N, O, S). By the law of large numbers, the pooled means converge regardless of which specific atoms are present. Training partially breaks this (standalone: 0.992 → 0.749), but the ensemble model collapsed back to random-init levels.
 
 ## Methodology
 
 ### Scripts
-| Script | Purpose |
-|---|---|
-| `scripts/extract_conformer_features.py` | Extract rep-frame features + predictions to `.pt` |
-| `scripts/investigate_feature_similarity.py` | Single-file similarity analysis with normalization |
-| `scripts/investigate_feature_similarity_splits.py` | Multi-split inter-peptide similarity (group-wise) |
-| `scripts/investigate_conformer_diversity.py` | Multi-split intra-peptide conformer diversity with BN |
-| `scripts/investigate_cluster_diversity.py` | Cluster-middle vs all-conformer comparison |
+| Script                                              | Purpose                                              |
+|-----------------------------------------------------|------------------------------------------------------|
+| `scripts/extract_conformer_features.py`             | Extract rep-frame features + predictions to `.pt`    |
+| `scripts/investigate_feature_similarity.py`          | Single-file similarity analysis with normalization   |
+| `scripts/investigate_feature_similarity_splits.py`   | Multi-split inter-peptide similarity (group-wise)    |
+| `scripts/investigate_conformer_diversity.py`         | Multi-split intra-peptide conformer diversity with BN|
+| `scripts/investigate_cluster_diversity.py`           | Cluster-middle vs all-conformer comparison           |
 
 ### Key commands
 ```bash
@@ -129,21 +129,21 @@ Trained EGNN (2 layers, bond type) + BatchNorm + Transformer (2 layers) end-to-e
 
 **Test performance vs standalone:**
 
-| Model | test MAE | test RMSE | test R² | test Pearson r |
-|---|---|---|---|---|
-| Standalone (`faea529c`) | 0.1944 | 0.2880 | 0.446 | 0.677 |
-| Ensemble + BN | 0.1948 | 0.2891 | 0.441 | 0.675 |
+| Model                   | test MAE | test RMSE | test R² | test Pearson r |
+|-------------------------|----------|-----------|---------|----------------|
+| Standalone (`faea529c`) | 0.1944   | 0.2880    | 0.446   | 0.677          |
+| Ensemble + BN           | 0.1948   | 0.2891    | 0.441   | 0.675          |
 
 Performance is identical — the Transformer adds no value.
 
 **Feature similarity (100 peptides, 50 perm + 50 imperm):**
 
-| Features | Intra-peptide | Inter-peptide |
-|---|---|---|
-| Ensemble post-backbone | 0.999 ± 0.001 | 0.994 ± 0.005 |
-| Ensemble post-BN | 0.848 ± 0.095 | 0.079 ± 0.372 |
-| Standalone backbone | 0.986 ± 0.004 | 0.627 ± 0.072 |
-| Standalone + BN(bs=8) | 0.933 ± 0.012 | -0.005 ± 0.001 |
+| Features               | Intra-peptide   | Inter-peptide   |
+|------------------------|-----------------|-----------------|
+| Ensemble post-backbone | 0.999 ± 0.001   | 0.994 ± 0.005   |
+| Ensemble post-BN       | 0.848 ± 0.095   | 0.079 ± 0.372   |
+| Standalone backbone    | 0.986 ± 0.004   | 0.627 ± 0.072   |
+| Standalone + BN(bs=8)  | 0.933 ± 0.012   | -0.005 ± 0.001  |
 
 6. **End-to-end training causes further backbone collapse.** The backbone cosine increased from 0.986 (standalone) to 0.999 (ensemble) intra-peptide, and from 0.627 to 0.994 inter-peptide. Without an explicit diversity signal, the backbone takes the path of least resistance and maps everything to the same vector. The Transformer and BN compensate, but the overall result is no better than standalone.
 
@@ -159,23 +159,23 @@ CPMP (graph transformer with attention over distance and adjacency) trained stan
 
 At the same d_model=128, CPMP raw inter-peptide cosine is 0.032 vs EGNN's 0.627–0.749. The improvement is not a dimension artifact.
 
-| Metric | EGNN no-bond (128) | EGNN + bond (128) | CPMP (128) | CPMP (256) |
-|---|---|---|---|---|
-| Raw overall | 0.749 | 0.627 | **0.032** | 0.020 |
-| Raw P↔P | — | — | 0.076 | 0.064 |
-| Raw I↔I | — | — | 0.070 | 0.068 |
-| Raw P↔I | — | — | -0.010 | -0.025 |
-| BN overall | -0.005 | -0.005 | 0.016 | 0.013 |
-| BN P↔I | -0.082 | -0.082 | -0.026 | -0.031 |
+| Metric      | EGNN no-bond (128) | EGNN + bond (128) | CPMP (128)  | CPMP (256) |
+|-------------|--------------------|--------------------|-------------|------------|
+| Raw overall | 0.749              | 0.627              | **0.032**   | 0.020      |
+| Raw P↔P     | —                  | —                  | 0.076       | 0.064      |
+| Raw I↔I     | —                  | —                  | 0.070       | 0.068      |
+| Raw P↔I     | —                  | —                  | -0.010      | -0.025     |
+| BN overall  | -0.005             | -0.005             | 0.016       | 0.013      |
+| BN P↔I      | -0.082             | -0.082             | -0.026      | -0.031     |
 
 CPMP features are nearly orthogonal between peptides without BN. Perm/imperm separation exists in raw features (P↔I < 0), though weaker than EGNN's post-BN separation.
 
 **10. CPMP conformer collapse is worse than EGNN.**
 
-| | EGNN (standalone) | CPMP (standalone) |
-|---|---|---|
-| Raw intra-peptide cosine | 0.986 ± 0.006 | 0.9997 ± 0.0000 |
-| BN(bs=8) intra | 0.933 ± 0.012 | 0.9996 ± 0.0001 |
+|                          | EGNN (standalone) | CPMP (standalone)  |
+|--------------------------|-------------------|--------------------|
+| Raw intra-peptide cosine | 0.986 ± 0.006     | 0.9997 ± 0.0000    |
+| BN(bs=8) intra           | 0.933 ± 0.012     | 0.9996 ± 0.0001    |
 
 CPMP conformers for the same peptide are essentially identical (cosine 0.9997). The attention mechanism does not help distinguish conformers — topology still dominates over geometry. Ensemble mode will not benefit from CPMP.
 
@@ -227,8 +227,62 @@ Additionally, CPMP applies **LayerNorm at every sublayer** (`SublayerConnection`
 **Why conformers still collapse despite distance-based attention.**
 The `p_dist` term uses `softmax(-distances)`, so nearby atoms dominate. But for the same peptide, the relative atom ordering of who is close to whom is largely preserved across conformers — backbone topology constrains the 3D structure. Small coordinate changes only slightly perturb distance-based attention weights, not enough to meaningfully change the final representation. The `p_adj` term (40% weight) is identical across all conformers of the same peptide. The learned `p_attn` depends on node features which are also topology-derived and conformer-invariant. Together, these ensure conformer tokens remain nearly identical.
 
+## PaiNN Backbone Comparison
+
+PaiNN (equivariant message passing with direction vectors) trained in ensemble mode with sum pooling, cutoff=5.0, n_rbf=20, n_layers=3, hidden=128. Split 0 only.
+
+**12. PaiNN has good inter-peptide diversity, comparable to CPMP.**
+
+| Metric | EGNN no-bond (128) | EGNN + bond (128) | CPMP (128) | PaiNN (128) |
+|---|---|---|---|---|
+| Raw overall | 0.749 | 0.627 | **0.032** | 0.099 |
+| Raw P↔P | — | — | 0.076 | 0.139 |
+| Raw I↔I | — | — | 0.070 | 0.095 |
+| Raw P↔I | — | — | -0.010 | 0.080 |
+| BN overall | -0.005 | -0.005 | 0.016 | -0.002 |
+| BN P↔I | -0.082 | -0.082 | -0.026 | -0.027 |
+
+PaiNN inter-peptide cosine (0.099) is much lower than EGNN (0.627) and close to CPMP (0.032). Unlike EGNN, PaiNN does not need BN to produce diverse inter-peptide features. Raw P↔I is still positive (0.080), meaning raw features don't yet separate perm/imperm, but BN P↔I (-0.027) shows the signal is present.
+
+**13. PaiNN dramatically reduces conformer collapse.**
+
+| | EGNN (standalone) | CPMP (standalone) | PaiNN (ensemble) |
+|---|---|---|---|
+| Raw intra-peptide cosine | 0.986 ± 0.006 | 0.9997 ± 0.0000 | **0.824** |
+| BN(bs=8) intra | 0.933 ± 0.012 | 0.9996 ± 0.0001 | **0.719** |
+| Raw inter-peptide cosine | — | — | 0.111 |
+
+PaiNN intra-peptide cosine (0.824) is far lower than EGNN (0.986) and CPMP (0.9997). The equivariant direction vectors `r̂_ij` allow PaiNN to distinguish conformers of the same peptide — different 3D geometries produce meaningfully different representations. This is the first backbone to show substantial conformer sensitivity.
+
+### Why PaiNN distinguishes conformers better than EGNN and CPMP
+
+PaiNN maintains equivariant **vector features** `μ ∈ R^{N×3×d}` alongside scalar features. The `PaiNNInteraction` block updates vectors via `dμ = dμ_R · r̂_ij + dμ_μ · μ_j`, where `r̂_ij = (x_j - x_i) / ||x_j - x_i||` is the unit direction vector. The `PaiNNMixing` block then mixes vector norms back into scalar features via `dq = f(q, ||Vμ||)`.
+
+When a conformer changes geometry, the direction vectors `r̂_ij` change even if distances `||x_j - x_i||` stay similar. These direction changes propagate through the vector channel and feed back into scalars via mixing. EGNN only uses scalar distances (direction-invariant), and CPMP's distance attention `softmax(-d_ij)` is also insensitive to direction — both lose this geometric signal.
+
+### PaiNN experiments
+
+Inter-peptide similarity: split 0, 500 peptides (250 perm + 250 imperm), hidden=128, n_layers=3, cutoff=5.0, n_rbf=20.
+
+Intra-peptide conformer diversity: split 0, 100 peptides (50 perm + 50 imperm), 100 conformers per peptide (hexane env), BN batch sizes 8/16.
+
+```bash
+# Inter-peptide similarity (PaiNN, split 0)
+python scripts/investigate_feature_similarity_splits.py \
+    --config experiments/painn/run_painn_cutoff5_rbf20_split0/config.yaml \
+    --run_dir experiments/painn --run_prefix run_painn_cutoff5_rbf20 --n_per_group 250
+
+# Intra-peptide conformer diversity (PaiNN, split 0)
+python scripts/investigate_conformer_diversity.py \
+    --config experiments/painn/run_painn_cutoff5_rbf20_split0/config.yaml \
+    --run_dir experiments/painn --run_prefix run_painn_cutoff5_rbf20 \
+    --n_peptides 100 --batch_sizes 8,16
+```
+
 ## Next Steps
-End-to-end training with BN alone is insufficient — the backbone collapses further. CPMP solves the inter-peptide collapse but not the conformer collapse. Potential directions:
-- **Diversity regularization (VICReg variance term)** during training to explicitly prevent backbone collapse. The variance hinge loss penalizes any embedding dimension whose std across conformers drops below a threshold.
-- **Scaling up coordinate features** or **adding explicit geometric descriptors** (e.g., dihedral angles, RMSD to reference) to make the backbone more geometry-sensitive
-- **Freezing the backbone** from a standalone checkpoint and training only the Transformer — avoids backbone collapse, though the Transformer still receives near-identical tokens
+PaiNN is the first backbone to substantially reduce conformer collapse (intra cosine 0.824 vs EGNN 0.986 / CPMP 0.9997). This makes it the most promising backbone for ensemble mode where the Transformer needs distinct conformer tokens.
+
+Remaining directions:
+- **PaiNN ensemble mode** should now benefit from Transformer attention — conformer tokens are no longer near-identical
+- **Torsion features (ComENet-style)** added to PaiNN's filter network could further improve conformer sensitivity
+- **MACE (multi-body messages)** as next backbone candidate if more expressiveness is needed

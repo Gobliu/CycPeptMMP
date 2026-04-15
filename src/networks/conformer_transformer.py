@@ -80,7 +80,7 @@ class MLPHead(nn.Module):
     dropout : float
     """
 
-    def __init__(self, d_in: int, d_hidden: int, dropout: float):
+    def __init__(self, d_in: int, d_hidden: int, dropout: float, output_activation: str = "none"):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(d_in, d_hidden),
@@ -88,6 +88,17 @@ class MLPHead(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(d_hidden, 1),
         )
+        ## CHANGED: configurable output activation
+        activations = {"none": None, "tanh": nn.Tanh()}
+        if output_activation not in activations:
+            raise ValueError(f"Unknown output_activation: {output_activation!r}. Choose from {list(activations)}")
+        self.output_activation = activations[output_activation]
+        ## END CHANGED
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.net(x)
+        out = self.net(x)
+        ## CHANGED: apply output activation if set
+        if self.output_activation is not None:
+            out = self.output_activation(out)
+        ## END CHANGED
+        return out
