@@ -29,7 +29,7 @@ gnn:
     emb_size_bil_trip: 64
     num_spherical: 7
     num_radial: 6
-    num_blocks: 4
+    num_blocks: 2
     num_before_skip: 1
     num_after_skip: 1
     num_concat: 1
@@ -71,11 +71,11 @@ training:
   accumulate_grad_batches: 1
   gradient_clip: 1.0
   eval_interval: 1
-  patience: 100
+  patience: 200
   delta: 0.0001
   scheduler:
     type: cosine
     factor: 0.5
     patience: 20
     min_lr: 1.0e-06
-  version: gemnet_ensemble_nscc_split4
+  version: gemnet_ensemble_nscc_blk1_split4

@@ -11,31 +11,27 @@ data:
   rep_frame_only: false
   total_conformers: 50
   conformers_per_env: 25
-  split: 0
-  batch_size: 4
-  num_workers: 4
+  split: 1
+  batch_size: 24
+  num_workers: 8
   seed: 42
 
 gnn:
-  type: gemnet
+  type: dimenet
   mode: ensemble
   use_bond_type: false
-  gemnet:
-    emb_size_atom: 128
-    emb_size_edge: 128
-    emb_size_trip: 64
-    emb_size_rbf: 16
-    emb_size_cbf: 16
-    emb_size_bil_trip: 64
+  dimenet:
+    hidden_channels: 128
+    out_channels: 128
+    num_blocks: 1
+    int_emb_size: 64
+    basis_emb_size: 8
+    out_emb_channels: 128
     num_spherical: 7
     num_radial: 6
-    num_blocks: 4
-    num_before_skip: 1
-    num_after_skip: 1
-    num_concat: 1
-    num_atom: 2
     cutoff: 5.0
-    max_neighbors: 50
+    max_num_neighbors: 32
+    num_output_layers: 1
 
 conformer_transformer:
   d_model: 128
@@ -64,18 +60,18 @@ auxiliary:
 
 training:
   loss: l1
-  epochs: 2
-  learning_rate: 0.0005
+  epochs: 1000
+  learning_rate: 0.0001
   weight_decay: 0.00016985
   amp: false
   accumulate_grad_batches: 1
-  gradient_clip: 1.0
+  gradient_clip: null
   eval_interval: 1
-  patience: 100
+  patience: 200
   delta: 0.0001
   scheduler:
     type: cosine
     factor: 0.5
-    patience: 20
+    patience: 200
     min_lr: 1.0e-06
-  version: gemnet_ensemble_test
+  version: dimenet_ensemble_split1
