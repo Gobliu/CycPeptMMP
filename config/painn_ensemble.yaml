@@ -12,9 +12,9 @@ data:
   total_conformers: 50
   conformers_per_env: 25
   split: 0
-  batch_size: 8
+  batch_size: 16
   num_workers: 4
-  seed: 42
+  seed: 424242
 
 gnn:
   type: painn
@@ -22,20 +22,20 @@ gnn:
   use_bond_type: false
   painn:
     hidden_nf: 128
-    n_layers: 3
+    n_layers: 2
     n_rbf: 20
     cutoff: 5.0
 
 conformer_transformer:
   d_model: 128
   n_heads: 4
-  n_layers: 2
+  n_layers: 1
   dropout: 0.1
   pooling: cls
 
 head:
   d_hidden: 64
-  dropout: 0.27
+  dropout: 0.3
 
 auxiliary:
   features: [npsa, psa, hb, da_pairs, epb, vdwaals, g_solv]
@@ -53,18 +53,18 @@ auxiliary:
 
 training:
   loss: l1
-  epochs: 200
+  epochs: 2000
   learning_rate: 0.0005
   weight_decay: 0.00016985
   amp: false
   accumulate_grad_batches: 1
   gradient_clip: null
   eval_interval: 1
-  patience: 100
+  patience: 200
   delta: 0.0001
   scheduler:
     type: cosine
     factor: 0.5
     patience: 20
     min_lr: 1.0e-06
-  version: painn_ensemble_2env_split0
+  version: painn_ensemble_2env_split0_seed424242
