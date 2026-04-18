@@ -78,6 +78,50 @@ def load_state(
     return checkpoint.get("epoch", 0)
 
 
+def load_pretrained_state(
+    modelmodule: CycloFormerModule,
+    path: pathlib.Path,
+) -> None:
+    """Load model weights only from a pretrained checkpoint.
+
+    Two supported checkpoint formats, dispatched by key:
+
+    1. ``"backbone_state_dict"`` (from ``scripts/pretrain_backbone.py``):
+       loads weights ONLY into ``module.model.backbone``. The conformer
+       transformer, PAMPA head, and aux head remain at their random
+       init — they're trained fresh during finetuning.
+    2. ``"state_dict"`` (from a full ``main_train.py`` checkpoint):
+       loads the complete CycloFormerCore state.
+
+    Optimizer state and epoch are NOT restored in either case. Training
+    starts from epoch 0 with a fresh optimizer. Callbacks are not
+    notified (this is a fresh run, not a resume).
+    """
+    checkpoint = torch.load(
+        str(path), map_location={"cuda:0": f"cuda:{modelmodule.local_rank}"}
+    )
+    model = modelmodule.model
+    core = model.module if isinstance(model, DistributedDataParallel) else model
+
+    if "backbone_state_dict" in checkpoint:
+        core.backbone.load_state_dict(checkpoint["backbone_state_dict"])
+        logging.info(
+            f"Loaded backbone weights from {path} "
+            f"(transformer, PAMPA head, aux head kept at random init)"
+        )
+    elif "state_dict" in checkpoint:
+        core.load_state_dict(checkpoint["state_dict"])
+        logging.info(
+            f"Loaded full model weights from {path} "
+            "(optimizer state and epoch NOT restored)"
+        )
+    else:
+        raise KeyError(
+            f"Checkpoint at {path} has neither 'backbone_state_dict' nor "
+            "'state_dict' key."
+        )
+
+
 class Trainer:
     """Minimal training loop coordinator for EnsemFormer.
 
@@ -123,13 +167,34 @@ class Trainer:
         module.configure_optimizers(config)
         grad_scaler = torch.amp.GradScaler("cuda", enabled=args.amp)
 
-        # Resume from checkpoint if specified
-        load_ckpt = config["paths"]["load_checkpoint"]
+        # Resume from checkpoint (full state) or warm-start from pretrained weights.
+        # Mutual exclusion between the two is enforced by config validation.
+        load_ckpt = config["paths"].get("load_checkpoint")
+        pretrained_ckpt = config["paths"].get("pretrained_checkpoint")
         epoch_start = 0
         if load_ckpt:
             epoch_start = load_state(module, pathlib.Path(load_ckpt), callbacks) + 1
+        elif pretrained_ckpt:
+            load_pretrained_state(module, pathlib.Path(pretrained_ckpt))
+
+        # Backbone freeze schedule. If set, backbone.requires_grad=False for the
+        # first `backbone_freeze_epochs` epochs, then unfrozen. Params with
+        # requires_grad=False don't populate .grad, so AdamW skips them entirely
+        # (no update, no weight decay).
+        freeze_epochs = int(tc.get("backbone_freeze_epochs", 0))
+        core = module.model.module if isinstance(module.model, DistributedDataParallel) else module.model
+        if freeze_epochs > 0 and epoch_start < freeze_epochs:
+            for p in core.backbone.parameters():
+                p.requires_grad = False
+            logging.info(f"Backbone frozen for first {freeze_epochs} epochs")
 
         for epoch_idx in range(epoch_start, max_epochs):
+            # Unfreeze backbone when schedule hits.
+            if freeze_epochs > 0 and epoch_idx == freeze_epochs:
+                for p in core.backbone.parameters():
+                    p.requires_grad = True
+                logging.info(f"Backbone unfrozen at epoch {epoch_idx}")
+
             if isinstance(train_dataloader.sampler, DistributedSampler):
                 train_dataloader.sampler.set_epoch(epoch_idx)
 

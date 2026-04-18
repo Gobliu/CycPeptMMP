@@ -1,0 +1,37 @@
+# PaiNN backbone pretraining on 9 aux features (PSA, NPSA, HB, DA-pairs,
+# EPB, vdW, g_solv, R_g, asphericity). Standalone pretrain — no conformer
+# transformer, no PAMPA head, no PAMPA loss. See scripts/pretrain_backbone.py.
+
+paths:
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt
+  csv_path: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_WuXiFixed.csv
+  log_dir: experiments/painn/
+
+data:
+  envs: [hexane, water]
+  split_col: pretrain_split     # 90/10 random, seed 42
+  aux_features: null            # null = use all 9 features in the cache
+  batch_size: 128
+  num_workers: 4
+  seed: 42
+
+gnn:
+  painn:
+    hidden_nf: 128              # matches the PaiNN run that scored 0.1865
+    n_layers: 3
+    n_rbf: 20
+    cutoff: 5.0
+
+aux_head:
+  d_hidden: 128
+  dropout: 0.1
+
+training:
+  epochs: 500
+  learning_rate: 5.0e-4
+  weight_decay: 1.7e-4
+  min_lr: 1.0e-6
+  save_every: 50
+  patience: 100
+  delta: 1.0e-4
+  version: painn_pretrain_aux9

@@ -13,14 +13,22 @@ CycPeptMPDB-4D contains 5,160 cyclic peptides with MD-derived conformer ensemble
 CycPeptMPDB_4D/
 ├── CycPeptMPDB-4D.csv
 ├── Water/
-│   ├── Structures/     # 5,160 PDB files
-│   ├── Trajectories/   # 5,160 trajectory PDB files
-│   └── Logs/           # 5,160 clustering logs
+│   ├── Structures/            # 5,160 PDB files
+│   ├── Trajectories/          # 5,160 trajectory PDB files
+│   └── Logs/                  # 5,160 clustering logs
 ├── Hexane/
-│   ├── Structures/     # 5,160 PDB files
-│   ├── Trajectories/   # 5,160 trajectory PDB files
-│   └── Logs/           # 5,160 clustering logs
-└── CHCl3/              # 6 trajectories (not used in current training flow)
+│   ├── Structures/            # 5,160 PDB files
+│   ├── Trajectories/          # 5,160 trajectory PDB files
+│   └── Logs/                  # 5,160 clustering logs
+├── CHCl3/                     # 6 trajectories (not used in current training flow)
+├── water_sasa_iframe/         # 5,160 .dat — per-frame SASA / NPSA / PSA
+├── water_hb_iframe/           # 5,160 .dat — per-frame intramolecular H-bond counts
+├── water_mmpbsa_iframe/       # 5,160 _mmpbsa.dat + 5,160 _mmpbsa_avg.dat
+├── hexane_sasa_iframe/        # (same layout as water_sasa_iframe)
+├── hexane_hb_iframe/          # (same layout as water_hb_iframe)
+├── hexane_mmpbsa_iframe/      # (same layout as water_mmpbsa_iframe)
+├── sasa_iframe_mismatches.csv # SASA files whose per-frame average deviates > 0.1 from CSV
+└── short_iframe_files.csv     # trajectories with fewer than 100 frames
 ```
 
 Local copy size in this environment is about `11G`.
@@ -54,6 +62,12 @@ Representative-frame conversion logic is implemented in `scripts/prepare_dataset
 ```python
 frame = round((t_ns - 20.0) / 0.3) + 1
 ```
+
+## Per-Frame Descriptors
+
+SASA, hydrogen-bond, and MM-PBSA descriptors computed per MD frame are stored under `{env}_{descriptor}_iframe/` folders at the dataset root. Filenames follow `{YEAR}_{Author}_{ID}_{descriptor}.dat` (e.g. `2015_Wang_1045_sasa.dat`, `2015_Wang_1045_mmpbsa_avg.dat`), matching the trajectory-PDB convention above.
+
+File formats, per-feature verification, auxiliary-task recommendations, and the preprocessed cache (`data/per_frame_descriptors.pt`) are documented in [per-frame-descriptors.md](../experiments/per-frame-descriptors.md).
 
 ## Conformer Ensembles
 

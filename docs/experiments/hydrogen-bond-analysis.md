@@ -10,11 +10,11 @@ Per-frame hydrogen bond counts from MD trajectories (GROMACS `gmx hbond`), store
 
 ## Column Interpretation
 
-| Column | Meaning                                   | Range (hexane)          | Range (water)          |
-|--------|-------------------------------------------|-------------------------|------------------------|
-| 1      | MD timestep                               | —                       | —                      |
-| 2      | **Hydrogen bonds** (actual HB count)      | 0–5.5, mean 1.56        | 0–3.8, mean 0.77       |
-| 3      | Donor-acceptor pairs within distance cutoff | 3–33, mean 11.57       | 2–29, mean 10.70       |
+| Column | Meaning                                     | Range (hexane)          | Range (water)          |
+|--------|---------------------------------------------|-------------------------|------------------------|
+| 1      | MD timestep                                 | —                       | —                      |
+| 2      | **Hydrogen bonds** (actual HB count)        | 0–5.5, mean 1.56        | 0–3.8, mean 0.77       |
+| 3      | Donor-acceptor pairs within distance cutoff | 3–33, mean 11.57        | 2–29, mean 10.70       |
 
 Col 2 is the actual HB count. Col 3 is the number of donor-acceptor pairs within the geometric cutoff — not real hydrogen bonds (values are unreasonably high for intramolecular HBs). **Only col 2 is used in this analysis.**
 
@@ -28,9 +28,9 @@ Col 2 is the actual HB count. Col 3 is the number of donor-acceptor pairs within
 ### Correlation with peptide size
 
 | Feature              | Pearson r vs Monomer_Length |
-|----------------------|----------------------------|
-| Hexane HB mean       | 0.413                      |
-| Water HB mean        | 0.139                      |
+|----------------------|-----------------------------|
+| Hexane HB mean       | 0.413                       |
+| Water HB mean        | 0.139                       |
 
 Hexane HBs scale with size; water HBs are less size-dependent.
 
@@ -51,10 +51,10 @@ Weak negative correlations across the board. More HBs = slightly less permeable.
 
 | Quartile             | Diff range       | PAMPA mean | PAMPA median | Permeable (PAMPA > −6) |
 |----------------------|------------------|------------|--------------|------------------------|
-| Q1 (more in water)   | [−2.04, 0.23]   | −6.012     | −5.660       | 66.4%                  |
-| Q2                   | [0.23, 0.68]    | −5.870     | −5.640       | 72.3%                  |
-| Q3                   | [0.68, 1.25]    | −5.910     | −5.720       | 68.4%                  |
-| Q4 (more in hexane)  | [1.25, 4.55]    | −6.157     | −5.940       | 53.0%                  |
+| Q1 (more in water)   | [−2.04, 0.23]    | −6.012     | −5.660       | 66.4%                  |
+| Q2                   | [0.23, 0.68]     | −5.870     | −5.640       | 72.3%                  |
+| Q3                   | [0.68, 1.25]     | −5.910     | −5.720       | 68.4%                  |
+| Q4 (more in hexane)  | [1.25, 4.55]     | −6.157     | −5.940       | 53.0%                  |
 
 ### Permeability Breakdown (cutoff: PAMPA > −6)
 

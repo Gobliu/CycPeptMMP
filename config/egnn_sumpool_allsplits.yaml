@@ -46,7 +46,7 @@ head:
   d_hidden: 64
   dropout: 0.3
 paths:
-  cache_file: data/full_hexane+water_noH.pt
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_aux.pt
   csv_path: data/CycPeptMPDB-4D.csv
   load_checkpoint: null
   log_dir: experiments/

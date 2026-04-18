@@ -6,7 +6,8 @@ EnsemFormer's preprocessing converts cyclic peptide trajectory data into cached 
 representations for GNN training. The pipeline runs in two phases:
 
 1. **Offline preprocessing** (`scripts/preprocess_trajectories.py`) — run once, produces `.pt` cache files
-2. **Training-time loading** (`src/mol_dataset.py`) — loads cache, subsamples conformers, pads batches
+2. **Training-time loading** (`src/mol_loader.py` + `src/mol_dataset.py`) — `MolLoader` loads the cache
+   and subsamples conformers; `conformer_collate_fn` pads variable-size batches
 
 ```
 Raw Data (CSV + trajectory PDBs)
@@ -15,7 +16,7 @@ Raw Data (CSV + trajectory PDBs)
   [preprocess_trajectories.py]  ──►  cache_traj_{env}_{noH|withH}.pt
                                           │
                                           ▼
-                              [ConformerEnsembleDataModule]
+                                   [MolLoader]
                                           │
                                           ▼
                                Padded batch tensors → Model
@@ -149,17 +150,19 @@ Two cache variants are produced per env combination:
 
 ### Conformer Subsampling
 
-The cache stores **all** trajectory frames. At training time, `ConformerEnsembleDataModule`
-subsamples based on config:
+The cache stores **all** trajectory frames. At training time, `MolLoader`
+(`src/mol_loader.py`) subsamples based on config:
 
-| Parameter | Default | Effect |
-|-----------|---------|--------|
-| `env` | `[water]` | Which environment(s) to use from the cache |
-| `n_conformers` | 10 | Uniformly sample N frames **per env** via `np.linspace(0, total-1, N)` |
-| `rep_frame_only` | false | If true, keep only the representative frame (single conformer) per env |
+| Parameter | Effect |
+|-----------|--------|
+| `env` | Which environment(s) to use from the cache — e.g. `[water]`, `[hexane]`, `[water, hexane]`. If omitted, all envs in the cache are used. |
+| `total_conformers` | Total conformers per molecule across all selected envs |
+| `conformers_per_env` | Conformers sampled from each env. Must satisfy `total_conformers == conformers_per_env * len(env)` |
+| `rep_frame_only` | If true, keep only the representative frame (single conformer) per env — overrides the counts above |
 
-`n_conformers` is applied per-env: with `env: [water, hexane]` and `n_conformers: 10`,
-each env contributes 10 conformers for a total of 20 per molecule.
+Sampling is uniform over trajectory frames via `np.linspace(0, total-1, N)`.
+
+Example: `env: [water, hexane]`, `total_conformers: 10`, `conformers_per_env: 5` → 5 water + 5 hexane frames per molecule.
 
 This lets you experiment with different conformer counts and env combinations without
 re-running preprocessing.
@@ -191,18 +194,20 @@ Where B = batch size, C_max = max conformers in batch, A_max = max atoms in batc
 
 ```yaml
 paths:
-  data_dir: data/
-  csv_file: CycPeptMPDB-4D.csv
-  traj_dir: /path/to/CycPeptMPDB_4D     # trajectory database root
-  cache_file: data/cache_traj_water_noH.pt
+  csv_path: data/CycPeptMPDB-4D.csv     # full path to CSV
+  traj_dir: /path/to/CycPeptMPDB_4D     # trajectory database root (preprocessing only)
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH.pt
 
 data:
-  target_col: PAMPA               # CSV column to predict
-  env: [water]                    # environment(s): [water], [hexane], [water, hexane]
-  n_conformers: 10                # frames per env per molecule at train time
-  rep_frame_only: false           # single frame mode
-  remove_h: true                  # strip hydrogens
+  target_col: PAMPA                 # CSV column to predict
+  env: [water, hexane]              # environment(s): [water], [hexane], [water, hexane]
+  total_conformers: 10              # total conformers per molecule across all envs
+  conformers_per_env: 5             # must satisfy total = per_env * len(env)
+  rep_frame_only: false             # if true, single-conformer (rep-frame) mode
 ```
+
+`remove_h` is a preprocessing flag (see `scripts/preprocess_trajectories.py`), not a
+training-time config key — both `noH` and `withH` caches are built in one preprocessing run.
 
 ---
 
@@ -211,8 +216,9 @@ data:
 1. **Two-phase design** — Trajectory parsing is slow (PDB I/O + RDKit). Caching all frames once
    avoids repeated work across training runs.
 
-2. **Store all frames, subsample later** — The cache holds every trajectory frame. `n_conformers`
-   is a training-time knob, enabling quick experimentation without re-preprocessing.
+2. **Store all frames, subsample later** — The cache holds every trajectory frame. Conformer
+   counts are training-time knobs (`total_conformers` / `conformers_per_env`), enabling quick
+   experimentation without re-preprocessing.
 
 3. **Dual hydrogen variants** — Both noH and withH caches are produced. EGNN/CPMP typically use
    noH (fewer atoms, faster); withH is available if needed.

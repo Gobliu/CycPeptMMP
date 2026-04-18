@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.distributed as dist
-from torch.utils.data import DataLoader, Dataset, DistributedSampler
+from torch.utils.data import DataLoader, Dataset, DistributedSampler, WeightedRandomSampler
 
 from src.mol_dataset import MolItem, MolList, conformer_collate_fn
 from src.utils import get_local_rank
@@ -90,6 +90,8 @@ class MolLoader:
         split: int | str | None = 0,
         batch_size: int = 32,
         num_workers: int = 4,
+        balanced_sampling: str = "none",
+        bin_counts_file: str | pathlib.Path | None = None,
     ):
         self._csv_path = pathlib.Path(csv_path)
         self._cache_file = pathlib.Path(cache_file) if cache_file else None
@@ -111,6 +113,21 @@ class MolLoader:
         self._n_conformers: int | None = None
         self._rep_frame_only = rep_frame_only
         self._split = split
+
+        self._balanced_sampling = balanced_sampling
+        self._bin_counts_file = pathlib.Path(bin_counts_file) if bin_counts_file else None
+        self._train_weights: torch.Tensor | None = None
+        if balanced_sampling != "none":
+            if balanced_sampling not in ("sqrt", "inverse"):
+                raise ValueError(
+                    f"balanced_sampling must be 'none', 'sqrt', or 'inverse', "
+                    f"got {balanced_sampling!r}"
+                )
+            if self._bin_counts_file is None or not self._bin_counts_file.exists():
+                raise FileNotFoundError(
+                    f"balanced_sampling={balanced_sampling!r} requires an existing "
+                    f"bin_counts_file, got {bin_counts_file!r}"
+                )
 
         self._d_atom: int | None = None
         self._dataloader_kwargs = {
@@ -227,6 +244,50 @@ class MolLoader:
             f"Split sizes — train: {len(self.ds_train)}, "
             f"val: {len(self.ds_val)}, test: {len(self.ds_test)}"
         )
+
+        if self._balanced_sampling != "none":
+            self._train_weights = self._compute_balanced_weights(train_mols)
+
+    def _compute_balanced_weights(self, train_mols) -> torch.Tensor:
+        """Per-train-sample weights for WeightedRandomSampler.
+
+        Weight scheme (applied per-bin, then broadcast to samples):
+            "sqrt"    : w_b = 1 / sqrt(count_b)
+            "inverse" : w_b = 1 / count_b
+        """
+        assert self._bin_counts_file is not None
+        bin_data = torch.load(self._bin_counts_file, weights_only=False)
+        bin_per_id: dict = bin_data["bin_per_peptide"]
+        counts = bin_data["counts_array"].to(torch.float64)  # (n_bins,)
+
+        if self._balanced_sampling == "sqrt":
+            bin_weights = 1.0 / counts.sqrt()
+        else:  # "inverse"
+            bin_weights = 1.0 / counts
+        bin_weights = bin_weights / bin_weights.sum()  # normalize — cosmetic
+
+        weights = torch.empty(len(train_mols), dtype=torch.float64)
+        for i, mol in enumerate(train_mols):
+            mid = str(mol.CycPeptMPDB_ID)
+            if mid not in bin_per_id:
+                raise KeyError(
+                    f"Molecule '{mid}' not found in bin_counts_file "
+                    f"{self._bin_counts_file}. Re-run the binning script."
+                )
+            weights[i] = bin_weights[bin_per_id[mid]]
+
+        per_bin_effective = {
+            bin_data["bin_labels"][b]: int((torch.tensor(
+                [bin_per_id[str(m.CycPeptMPDB_ID)] for m in train_mols]
+            ) == b).sum())
+            for b in range(len(counts))
+        }
+        logging.info(
+            f"Balanced sampling ({self._balanced_sampling}): "
+            f"train bin counts = {per_bin_effective}  "
+            f"bin weights = {[f'{w:.4f}' for w in bin_weights.tolist()]}"
+        )
+        return weights
 
     def _transform_label(self, raw: float) -> float:
         """Clip to [LABEL_MIN, LABEL_MAX] and linearly scale to [-1, 1]."""
@@ -365,6 +426,22 @@ class MolLoader:
         return raw.astype(np.float32)
 
     def train_dataloader(self) -> DataLoader:
+        if self._train_weights is not None:
+            # Weighted random sampling for bin-imbalanced labels. Disables
+            # shuffle (sampler controls order). DDP + weighted sampling not
+            # supported yet — falls back to standard path if distributed.
+            if dist.is_initialized():
+                raise NotImplementedError(
+                    "balanced_sampling is not yet compatible with DDP."
+                )
+            sampler = WeightedRandomSampler(
+                weights=self._train_weights,
+                num_samples=len(self.ds_train),
+                replacement=True,
+            )
+            return DataLoader(
+                self.ds_train, sampler=sampler, **self._dataloader_kwargs,
+            )
         return _get_dataloader(self.ds_train, shuffle=True, **self._dataloader_kwargs)
 
     def val_dataloader(self) -> DataLoader:

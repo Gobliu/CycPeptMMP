@@ -1,0 +1,87 @@
+# PaiNN ensemble baseline WITHOUT BatchNorm (ablation).
+# Identical to experiments/painn/run_painn_ensemble_2env_split0/config.yaml
+# except: gnn.pre_transformer_bn=false, gnn.post_pool_bn=false.
+# Tests whether BN is still load-bearing for PaiNN, which already produces
+# non-collapsed features (intra ~0.63, inter ~0.05 under old methodology).
+
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D
+  log_dir: experiments/
+  load_checkpoint: null
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_aux.pt   # 7aux cache, matches baseline
+
+data:
+  target_col: PAMPA
+  env:
+  - hexane
+  - water
+  rep_frame_only: false
+  total_conformers: 50
+  conformers_per_env: 25
+  split: 0
+  batch_size: 8
+  num_workers: 4
+  seed: 42
+
+gnn:
+  type: painn
+  mode: ensemble
+  use_bond_type: false
+  pre_transformer_bn: false     # BN before transformer DISABLED
+  post_pool_bn: false           # BN after pooling DISABLED
+  painn:
+    hidden_nf: 128
+    n_layers: 3
+    n_rbf: 20
+    cutoff: 5.0
+
+conformer_transformer:
+  d_model: 128
+  n_heads: 4
+  n_layers: 2
+  dropout: 0.1
+  pooling: cls
+
+head:
+  d_hidden: 64
+  dropout: 0.27
+
+auxiliary:
+  features:
+  - npsa
+  - psa
+  - hb
+  - da_pairs
+  - epb
+  - vdwaals
+  - g_solv
+  weights:
+    npsa: 0.0
+    psa: 0.1
+    hb: 0.1
+    da_pairs: 0.1
+    epb: 0.1
+    vdwaals: 0.1
+    g_solv: 0.1
+  head:
+    d_hidden: 128
+    dropout: 0.1
+
+training:
+  loss: l1
+  epochs: 200
+  learning_rate: 5.0e-4
+  weight_decay: 1.7e-4
+  amp: false
+  accumulate_grad_batches: 1
+  gradient_clip: null
+  eval_interval: 1
+  patience: 100
+  delta: 1.0e-4
+  scheduler:
+    type: cosine
+    factor: 0.5
+    patience: 20
+    min_lr: 1.0e-6
+  version: painn_ensemble_2env_nobn_split0

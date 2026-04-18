@@ -5,24 +5,25 @@ All stored under `Data/CycPeptMPDB_4D/` with the structure `{env}_{descriptor}_i
 
 ## Overview
 
-| Descriptor | Folders                           | File suffix     | Frames | Envs           |
-|------------|-----------------------------------|-----------------|--------|----------------|
-| SASA       | `{env}_sasa_iframe`               | (none)          | 100    | hexane, water  |
-| HB         | `{env}_hb_iframe`                 | `_hb.xvg`       | 100    | hexane, water  |
-| MM-PBSA    | `{env}_mmpbsa_iframe`             | `_100frames.dat`, `_avg.dat` | 100 | hexane, water |
+| Descriptor | Folders               | File suffix                      | Frames | Envs          |
+|------------|-----------------------|----------------------------------|--------|---------------|
+| SASA       | `{env}_sasa_iframe`   | `_sasa.dat`                      | 100    | hexane, water |
+| HB         | `{env}_hb_iframe`     | `_hb.dat`                        | 100    | hexane, water |
+| MM-PBSA    | `{env}_mmpbsa_iframe` | `_mmpbsa.dat`, `_mmpbsa_avg.dat` | 100    | hexane, water |
 
 Total: 5,160 molecules × 2 environments × 3 descriptors.
 
 ### Filename Convention
 
-`{year}_{author}_{CycPeptMPDB_ID}-{Structurally_Unique_ID}[suffix]`
+`{year}_{author}_{CycPeptMPDB_ID}_{descriptor}.dat`
 
 Examples:
-- `2020_Townsend_3393-hexa_879` (SASA)
-- `2021_Kelly_6423_hb.xvg` (HB)
-- `2020_Townsend_2852-hexa_338_100frames.dat` (MM-PBSA)
+- `2015_Wang_1045_sasa.dat`
+- `2015_Wang_1045_hb.dat`
+- `2015_Wang_1045_mmpbsa.dat`
+- `2015_Wang_1045_mmpbsa_avg.dat`
 
-The `CycPeptMPDB_ID` can be extracted via regex: split on `_` twice, then match leading digits from the third part.
+`CycPeptMPDB_ID` is the third underscore-separated field.
 
 ---
 
@@ -66,7 +67,7 @@ Predict **SASA** and **PSA** per frame (2 targets). NPSA = SASA − PSA, so it i
 
 ### Format
 
-GROMACS `gmx hbond` output (`.xvg`), no header, 100 rows per file.
+GROMACS `gmx hbond` output saved with a `.dat` extension, no header, 100 rows per file.
 
 | Column | Meaning                                    | Value range            |
 |--------|--------------------------------------------|------------------------|
@@ -108,7 +109,7 @@ Predict **col 2 (HB count)** per frame. Col 3 (pairs within cutoff) is not meani
 
 Two file types per molecule per environment:
 
-**`_100frames.dat`** — CSV with 2 header lines + 100 data rows.
+**`_mmpbsa.dat`** — CSV with 2 header lines + 100 data rows.
 
 | Column     | Meaning                         |
 |------------|---------------------------------|
@@ -130,7 +131,7 @@ Two file types per molecule per environment:
 | G solv     | Solvation free energy           |
 | TOTAL      | G gas + G solv                  |
 
-**`_avg.dat`** — Single-line summary: molecule ID, mean energy, std error, std error / sqrt(n).
+**`_mmpbsa_avg.dat`** — Single-line summary: molecule ID, mean energy, std error, std error / sqrt(n).
 
 ### Radii Note
 

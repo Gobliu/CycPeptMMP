@@ -13,12 +13,12 @@ Conformers → shared 3D GNN → per-conformer embeddings → set encoder → pr
 ```
 
 ## Datasets
-| Dataset | Molecules | Conformers | Avg Heavy Atoms | Tasks |
-|---|---|---|---|---|
-| Drugs-75K | 75,099 | 558,002 | 30.56 | IP, EA, electronegativity |
-| Kraken | 1,552 | 21,287 | 23.70 | Sterimol B5/L, buried B5/L |
-| EE | 872 reactions | ~29K | 59.32 | Enantiomeric excess |
-| BDE | 5,915 reactions | ~114K | 29-32 | Bond dissociation energy |
+| Dataset   | Molecules       | Conformers | Avg Heavy Atoms | Tasks                      |
+|-----------|-----------------|------------|-----------------|----------------------------|
+| Drugs-75K | 75,099          | 558,002    | 30.56           | IP, EA, electronegativity  |
+| Kraken    | 1,552           | 21,287     | 23.70           | Sterimol B5/L, buried B5/L |
+| EE        | 872 reactions   | ~29K       | 59.32           | Enantiomeric excess        |
+| BDE       | 5,915 reactions | ~114K      | 29-32           | Bond dissociation energy   |
 
 ## Backbones tested
 SchNet, DimeNet++, GemNet, PaiNN, ClofNet, LEFTNet

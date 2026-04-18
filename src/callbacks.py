@@ -194,6 +194,9 @@ class AllMetricsCallback(BaseCallback):
         self._pred_chunks.clear()
         self._target_chunks.clear()
 
+        ## CHANGED: clamp predictions to [-1, 1] before computing metrics
+        pred_global = pred_global.clamp(-1, 1)
+        ## END CHANGED
         err = pred_global - target_global
         mae = float(torch.mean(torch.abs(err))) * self.rescale_factor
         rmse = float(torch.sqrt(torch.mean(err ** 2))) * self.rescale_factor

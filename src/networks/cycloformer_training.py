@@ -30,13 +30,39 @@ class CycloFormerTrainingMixin:
         )
 
     def configure_optimizers(self, config: dict):
-        """Instantiate AdamW optimizer and LR scheduler from config."""
+        """Instantiate AdamW optimizer and LR scheduler from config.
+
+        Discriminative LR is triggered automatically when
+        ``paths.pretrained_checkpoint`` is set: the backbone uses
+        0.1 x learning_rate, the rest uses learning_rate. Rationale:
+        pretrained backbone features should drift gently, while freshly-
+        initialized transformer + heads need full-speed training.
+        """
         tc = config["training"]
-        self.optimizer = torch.optim.AdamW(
-            self.model.parameters(),
-            lr=tc["learning_rate"],
-            weight_decay=tc["weight_decay"],
-        )
+        lr = tc["learning_rate"]
+        wd = tc["weight_decay"]
+        # Discriminative LR: default on when pretrained_checkpoint is set
+        # (backbone at 0.1 * learning_rate). Explicit `backbone_lr_scale` in
+        # config overrides the default — e.g., 1.0 disables the discrimination.
+        default_scale = 0.1 if config["paths"].get("pretrained_checkpoint") else 1.0
+        backbone_scale = tc.get("backbone_lr_scale", default_scale)
+        if backbone_scale != 1.0:
+            backbone_params = list(self.model.backbone.parameters())
+            other_params = [
+                p for n, p in self.model.named_parameters()
+                if not n.startswith("backbone.")
+            ]
+            self.optimizer = torch.optim.AdamW(
+                [
+                    {"params": backbone_params, "lr": lr * backbone_scale},
+                    {"params": other_params, "lr": lr},
+                ],
+                weight_decay=wd,
+            )
+        else:
+            self.optimizer = torch.optim.AdamW(
+                self.model.parameters(), lr=lr, weight_decay=wd,
+            )
 
         sched_cfg = tc.get("scheduler") or {}
         sched_type = sched_cfg.get("type", "cosine")
@@ -118,7 +144,8 @@ class CycloFormerTrainingMixin:
                 target = batch["target"]
                 main_loss = self.loss_fn(pred.flatten(), target.flatten())
                 aux_loss, aux_per_feat = self._compute_aux_loss(out, batch)
-                loss = (main_loss + aux_loss) / args.accumulate_grad_batches
+                main_w = getattr(args, "main_loss_weight", 1.0)
+                loss = (main_w * main_loss + aux_loss) / args.accumulate_grad_batches
 
             loss_acc += loss.detach()
             for k, v in aux_per_feat.items():
@@ -170,7 +197,8 @@ class CycloFormerTrainingMixin:
 
                 main_loss = self.loss_fn(pred.flatten(), target.flatten())
                 aux_loss, aux_per_feat = self._compute_aux_loss(out, batch)
-                loss = (main_loss + aux_loss) / args.accumulate_grad_batches
+                main_w = getattr(args, "main_loss_weight", 1.0)
+                loss = (main_w * main_loss + aux_loss) / args.accumulate_grad_batches
 
             loss_acc += loss.detach()
             for k, v in aux_per_feat.items():

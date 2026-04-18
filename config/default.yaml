@@ -8,7 +8,7 @@ paths:
   traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D   # root of CycPeptMPDB_4D (cycpeptmpdb mode)
   log_dir: experiments/            # base directory for run outputs
   load_checkpoint: null            # path to .pth file to resume from
-  cache_file: null                 # REQUIRED: e.g. data/full_hexane+water_noH.pt (from preprocess_trajectories.py)
+  cache_file: null                 # REQUIRED: e.g. data/CycPeptMPDB-4D_hexane+water_noH_aux.pt (from preprocess_trajectories.py)
 
 # Data
 data:

@@ -1,0 +1,44 @@
+# DMPNN 2D baseline for CycPeptMPDB-4D.
+# Trained standalone via scripts/train_2d.py. Does not use 3D conformer data,
+# conformer transformer, or aux prediction — topology-only.
+
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt
+  log_dir: experiments/dmpnn/
+
+data:
+  target_col: PAMPA
+  env: [hexane]              # any env; only used to pull the rep frame. DMPNN ignores coords.
+  rep_frame_only: true       # single "conformer" per peptide — DMPNN is 2D so this is irrelevant but keeps the cache loader happy
+  total_conformers: 1
+  conformers_per_env: 1
+  split: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  batch_size: 50
+  num_workers: 4
+  seed: 42
+  balanced_sampling: none    # set to "sqrt" or "inverse" to use bin-balanced sampling
+  bin_counts_file: data/pampa_bin_counts.pt
+
+model:
+  type: dmpnn
+  dmpnn:
+    n_bond_types: 5          # one-hot over bond_type values 0..4 (0 = no bond; 1/2/4 are used)
+    d_hidden: 300
+    depth: 3
+    dropout: 0.2
+    d_out: 300
+
+head:
+  d_hidden: 128
+  dropout: 0.1
+
+training:
+  loss: l1
+  epochs: 500
+  learning_rate: 5.0e-4
+  weight_decay: 1.0e-4
+  min_lr: 1.0e-6
+  patience: 50
+  delta: 1.0e-4
+  version: dmpnn_baseline

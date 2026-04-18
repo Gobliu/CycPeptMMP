@@ -3,7 +3,7 @@ paths:
   traj_dir: /home/liuw/GitHub/Data/CycPeptMPDB_4D
   log_dir: experiments/
   load_checkpoint: null
-  cache_file: data/full_hexane+water_noH.pt
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_aux.pt
 data:
   target_col: PAMPA
   env:

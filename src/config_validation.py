@@ -22,6 +22,13 @@ def validate_training_config(config: dict) -> None:
     _validate_head(head_cfg)
     _validate_training(training_cfg)
 
+    if data_cfg["rep_frame_only"] and gnn_cfg["mode"] == "standalone":
+        if _n_envs(data_cfg["env"]) != 1:
+            raise ValueError(
+                "rep_frame_only=True with standalone mode requires exactly 1 env "
+                f"(1 frame per peptide), got env={data_cfg['env']}."
+            )
+
 
 def _validate_paths(paths_cfg: dict) -> None:
     _require_string(paths_cfg, "csv_path", "config['paths']")
@@ -29,9 +36,16 @@ def _validate_paths(paths_cfg: dict) -> None:
     _require_optional_string(paths_cfg, "load_checkpoint", "config['paths']")
     _require_optional_string(paths_cfg, "cache_file", "config['paths']")
     _require_optional_string(paths_cfg, "traj_dir", "config['paths']")
+    if "pretrained_checkpoint" in paths_cfg:
+        _require_optional_string(paths_cfg, "pretrained_checkpoint", "config['paths']")
     if not paths_cfg.get("cache_file") and not paths_cfg.get("traj_dir"):
         raise ValueError(
             "config['paths'] must provide either 'cache_file' or 'traj_dir'."
+        )
+    if paths_cfg.get("load_checkpoint") and paths_cfg.get("pretrained_checkpoint"):
+        raise ValueError(
+            "config['paths']: set only one of 'load_checkpoint' (full resume) "
+            "or 'pretrained_checkpoint' (backbone warm-start), not both."
         )
 
 
@@ -83,10 +97,31 @@ def _validate_data(data_cfg: dict) -> None:
             "config['data'] must provide total_conformers and conformers_per_env together."
         )
 
-    _require_int_or_string(data_cfg, "split", "config['data']")
+    # split can be int, string (e.g. "wuxi"), or a non-empty list of int/string.
+    split_val = data_cfg["split"]
+    if isinstance(split_val, list):
+        if not split_val:
+            raise ValueError("config['data']['split'] is an empty list.")
+        for i, s in enumerate(split_val):
+            if isinstance(s, bool) or not isinstance(s, (int, str)):
+                raise TypeError(
+                    f"config['data']['split'][{i}] must be int or str, "
+                    f"got {s!r} ({type(s).__name__})."
+                )
+            if isinstance(s, int) and s < 0:
+                raise ValueError(
+                    f"config['data']['split'][{i}] must be >= 0, got {s!r}."
+                )
+    else:
+        _require_int_or_string(data_cfg, "split", "config['data']")
     _require_int(data_cfg, "batch_size", "config['data']", minimum=1)
     _require_int(data_cfg, "num_workers", "config['data']", minimum=0)
     _require_int(data_cfg, "seed", "config['data']", minimum=0)
+    if "balanced_sampling" in data_cfg and data_cfg["balanced_sampling"] not in (None, "none"):
+        _require_choice(
+            data_cfg, "balanced_sampling", "config['data']", ("none", "sqrt", "inverse"),
+        )
+        _require_string(data_cfg, "bin_counts_file", "config['data']")
 
 
 def _n_envs(env_value) -> int:
@@ -167,7 +202,23 @@ def _validate_head(head_cfg: dict) -> None:
 
 
 def _validate_training(training_cfg: dict) -> None:
-    _require_choice(training_cfg, "loss", "config['training']", ("l1", "mse"))
+    _require_choice(training_cfg, "loss", "config['training']", ("l1", "mse", "tanh_l1", "censored_asym_l1"))
+    if "main_loss_weight" in training_cfg:
+        _require_nonnegative_number(training_cfg, "main_loss_weight", "config['training']")
+    if "backbone_freeze_epochs" in training_cfg:
+        _require_int(training_cfg, "backbone_freeze_epochs", "config['training']", minimum=0)
+    if "backbone_lr_scale" in training_cfg:
+        _require_positive_number(training_cfg, "backbone_lr_scale", "config['training']")
+    if training_cfg["loss"] == "censored_asym_l1":
+        closs_cfg = _require_mapping(training_cfg, "censored_loss", "config['training']")
+        _require_nonnegative_number(closs_cfg, "slope", "config['training']['censored_loss']")
+        _require_number(closs_cfg, "floor_val", "config['training']['censored_loss']")
+        _require_number(closs_cfg, "ceil_val", "config['training']['censored_loss']")
+        if closs_cfg["floor_val"] >= closs_cfg["ceil_val"]:
+            raise ValueError(
+                f"config['training']['censored_loss']: floor_val "
+                f"({closs_cfg['floor_val']}) must be < ceil_val ({closs_cfg['ceil_val']})."
+            )
     _require_int(training_cfg, "epochs", "config['training']", minimum=1)
     _require_positive_number(training_cfg, "learning_rate", "config['training']")
     _require_nonnegative_number(training_cfg, "weight_decay", "config['training']")

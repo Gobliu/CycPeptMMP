@@ -17,6 +17,52 @@ from src.networks.egnn_backbone import get_edges_batch
 from src.networks.cycloformer_training import CycloFormerTrainingMixin
 
 
+class CensoredAsymL1Loss(nn.Module):
+    """Censored asymmetric L1 loss for clipped regression targets.
+
+    For interior labels (floor_val < target < ceil_val): standard L1.
+    For floor-clipped (target == floor_val): asymmetric hinge centered at
+        floor_val; steep penalty above (slope 1), gentle below (slope = ``slope``).
+    For ceil-clipped (target == ceil_val): asymmetric hinge centered at
+        ceil_val; steep penalty below (slope 1), gentle above (slope = ``slope``).
+    """
+
+    def __init__(self, slope: float, floor_val: float, ceil_val: float):
+        super().__init__()
+        if floor_val >= ceil_val:
+            raise ValueError(f"floor_val ({floor_val}) must be < ceil_val ({ceil_val}).")
+        if slope < 0.0:
+            raise ValueError(f"slope must be non-negative, got {slope}.")
+        self.slope = slope
+        self.floor_val = floor_val
+        self.ceil_val = ceil_val
+
+    def forward(self, pred, target):
+        tmin = target.min().item()
+        tmax = target.max().item()
+        if tmin < self.floor_val - 1e-6 or tmax > self.ceil_val + 1e-6:
+            raise ValueError(
+                f"target outside [{self.floor_val}, {self.ceil_val}]: "
+                f"min={tmin}, max={tmax}"
+            )
+        floor_ref = target.new_tensor(self.floor_val)
+        ceil_ref = target.new_tensor(self.ceil_val)
+        floor_mask = torch.isclose(target, floor_ref, atol=1e-6).float()
+        ceil_mask = torch.isclose(target, ceil_ref, atol=1e-6).float()
+        interior_mask = 1.0 - floor_mask - ceil_mask
+
+        l1_interior = (pred - target).abs()
+        hinge_floor = torch.max(pred - self.floor_val, self.slope * (self.floor_val - pred))
+        hinge_ceil = torch.max(self.ceil_val - pred, self.slope * (pred - self.ceil_val))
+
+        loss = (
+            interior_mask * l1_interior
+            + floor_mask * hinge_floor
+            + ceil_mask * hinge_ceil
+        )
+        return loss.mean()
+
+
 class CycloFormerCore(nn.Module):
     """All trainable parameters and forward logic of CycloFormer in one nn.Module.
 
@@ -55,11 +101,11 @@ class CycloFormerCore(nn.Module):
         n_tf_layers: int,
         dropout: float,
         pooling: str,
+        head_output_activation: nn.Module,
         mode: str = "ensemble",
         use_bond_type: bool = False,
         head_d_hidden: int | None = None,
         head_dropout: float | None = None,
-        head_output_activation: str = "none",  ## NEW: output activation (none/tanh)
         post_pool_bn: bool = True,  ## NEW: toggle post-pool BatchNorm
         pre_transformer_bn: bool = True,  ## NEW: toggle pre-transformer BatchNorm
         aux_n_features: int = 0,
@@ -177,7 +223,7 @@ class CycloFormerCore(nn.Module):
             d_model,
             head_d_hidden if head_d_hidden is not None else d_model // 2,
             head_dropout if head_dropout is not None else dropout,
-            output_activation=head_output_activation,  ## CHANGED: pass through
+            output_activation=head_output_activation,
         )
 
         # Auxiliary per-conformer prediction head (predicts per-frame descriptors)
@@ -563,9 +609,13 @@ class CycloFormerModule(CycloFormerTrainingMixin):
     gnn_kwargs : dict
     """
 
+    ## Each entry returns (output_activation, loss_fn).
+    ## The activation is wired into MLPHead; the loss is used for training.
     _LOSS_MAP = {
-        "l1": nn.L1Loss,
-        "mse": nn.MSELoss,
+        "l1": (nn.Identity, nn.L1Loss),
+        "tanh_l1": (nn.Tanh, nn.L1Loss),
+        "mse": (nn.Identity, nn.MSELoss),
+        "censored_asym_l1": (nn.Identity, CensoredAsymL1Loss),
     }
 
     def __init__(
@@ -583,6 +633,9 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         mode: str = "ensemble",
         use_bond_type: bool = False,
         loss: str = "l1",
+        loss_slope: float | None = None,
+        loss_floor_val: float | None = None,
+        loss_ceil_val: float | None = None,
         head_d_hidden: int | None = None,
         head_dropout: float | None = None,
         aux_n_features: int = 0,
@@ -598,6 +651,11 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         self.lr_scheduler = None
         self.aux_weights = aux_weights
         self.aux_feature_names = aux_feature_names or []
+        if loss not in self._LOSS_MAP:
+            raise ValueError(
+                f"Unknown loss {loss!r}. Choose from {list(self._LOSS_MAP.keys())}."
+            )
+        act_cls, loss_cls = self._LOSS_MAP[loss]
         self.model = CycloFormerCore(
             gnn_type=gnn_type,
             d_atom=d_atom,
@@ -611,16 +669,25 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             use_bond_type=use_bond_type,
             head_d_hidden=head_d_hidden,
             head_dropout=head_dropout,
+            head_output_activation=act_cls(),
             aux_n_features=aux_n_features,
             aux_d_hidden=aux_d_hidden,
             aux_dropout=aux_dropout,
             **gnn_kwargs,
         )
-        if loss not in self._LOSS_MAP:
-            raise ValueError(
-                f"Unknown loss {loss!r}. Choose from {list(self._LOSS_MAP.keys())}."
+        if loss == "censored_asym_l1":
+            if loss_slope is None or loss_floor_val is None or loss_ceil_val is None:
+                raise ValueError(
+                    "loss='censored_asym_l1' requires loss_slope, loss_floor_val, "
+                    "and loss_ceil_val."
+                )
+            self.loss_fn = loss_cls(
+                slope=loss_slope,
+                floor_val=loss_floor_val,
+                ceil_val=loss_ceil_val,
             )
-        self.loss_fn = self._LOSS_MAP[loss]()
+        else:
+            self.loss_fn = loss_cls()
 
     @classmethod
     def from_config(cls, config: dict, d_atom: int, device, local_rank: int) -> "CycloFormerModule":
@@ -663,6 +730,9 @@ class CycloFormerModule(CycloFormerTrainingMixin):
         head_cfg = config.get("head", {})
         tc = config.get("training", {})
 
+        loss_name = tc.get("loss", "l1")
+        closs_cfg = tc.get("censored_loss", {}) if loss_name == "censored_asym_l1" else {}
+
         # Auxiliary task configuration
         aux_cfg = config.get("auxiliary", {})
         aux_weights_dict = aux_cfg.get("weights", {})
@@ -686,10 +756,12 @@ class CycloFormerModule(CycloFormerTrainingMixin):
             use_bond_type=gnn_cfg["use_bond_type"],
             post_pool_bn=gnn_cfg.get("post_pool_bn", True),  ## CHANGED: pass BN toggles
             pre_transformer_bn=gnn_cfg.get("pre_transformer_bn", True),  ## CHANGED
-            loss=tc.get("loss", "l1"),
+            loss=loss_name,
+            loss_slope=closs_cfg.get("slope"),
+            loss_floor_val=closs_cfg.get("floor_val"),
+            loss_ceil_val=closs_cfg.get("ceil_val"),
             head_d_hidden=head_cfg.get("d_hidden"),
             head_dropout=head_cfg.get("dropout"),
-            head_output_activation=head_cfg.get("output_activation", "none"),  ## CHANGED
             aux_n_features=aux_n_features,
             aux_d_hidden=aux_head_cfg.get("d_hidden", 128),
             aux_dropout=aux_head_cfg.get("dropout", 0.1),

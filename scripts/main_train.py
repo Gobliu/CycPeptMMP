@@ -112,6 +112,7 @@ def main():
     cfg_env = data_cfg["env"]
     env = cfg_env if isinstance(cfg_env, list) else [cfg_env]
 
+    _bin_counts = data_cfg.get("bin_counts_file")
     datamodule = MolLoader(
         csv_path=_REPO_ROOT / paths_cfg["csv_path"],
         cache_file=cache_file,
@@ -121,6 +122,8 @@ def main():
         split=data_cfg["split"],
         batch_size=data_cfg["batch_size"],
         num_workers=data_cfg["num_workers"],
+        balanced_sampling=data_cfg.get("balanced_sampling", "none") or "none",
+        bin_counts_file=_REPO_ROOT / _bin_counts if _bin_counts else None,
     )
 
     # ------------------------------------------------------------------
