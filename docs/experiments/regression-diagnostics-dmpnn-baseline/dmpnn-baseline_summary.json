@@ -1,0 +1,16 @@
+{
+  "tag": "dmpnn-baseline",
+  "predictions_csv": "experiments/dmpnn/dmpnn_baseline_splits_predictions.csv",
+  "n": 5160,
+  "var_true": 0.6057573035456965,
+  "var_pred": 0.30725898853545924,
+  "var_ratio_pred_over_true": 0.507231174493434,
+  "mae_raw_pampa": 0.3637091919312802,
+  "rmse_raw_pampa": 0.5578777591813645,
+  "pearson_r": 0.7051898375430885,
+  "r_squared": 0.49729270697404754,
+  "spearman_rho": 0.7395920742437342,
+  "residual_slope_vs_target": 0.4977626419455981,
+  "residual_intercept_vs_target": 2.8569972404087345,
+  "residual_slope_stderr": 0.0070310452466309965
+}
