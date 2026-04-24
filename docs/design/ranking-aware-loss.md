@@ -75,17 +75,30 @@ DMPNN outperforms every trivial baseline on every metric — the representation 
 
 ![baseline comparison](../../figures/dmpnn-baseline_baseline_comparison.png)
 
+**AUC-ROC is flat; AUPRC crashes as the threshold tightens** ([`auprc_thresholds.py`](../../scripts/regression_diagnostics/auprc_thresholds.py); n = 3,330). Treating the continuous prediction as a ranking score and scoring the binary "is this peptide permeable?" decision at three label thresholds:
+
+| Label threshold | Positive rate | AUPRC | AUC-ROC |
+|---|---:|---:|---:|
+| PAMPA > −6   (lax: "not impermeable") | 65% | 0.921 | 0.871 |
+| PAMPA > −5.5 (chemist-relevant) | 35% | **0.780** | 0.864 |
+| PAMPA > −5   (deployment tail) | 5% | **0.492** | 0.904 |
+
+AUC-ROC stays in a tight band (0.86–0.90) across the ladder — by that metric the model looks uniformly strong. AUPRC tells the real story: as the positive set tightens toward the peptides a chemist would actually pull off the shelf, precision at matched recall collapses. This is the classification view of the same P@5 = 0 failure, and it's why AUC-ROC should not be the headline number for this task.
+
+![AUPRC thresholds](../../figures/dmpnn-baseline_auprc_thresholds.png)
+
 **Summary.** Each diagnostic isolates a failure mode that plain L1 cannot fix on its own, and each points at a specific lever in §3:
 
 - Variance compression + residual slope +0.50 → a pairwise term with a non-zero margin is needed to push predictions apart.
 - Tail MAE dominates bulk MAE by 6× → tempered inverse-frequency reweighting on L1 is a natural orthogonal stack.
 - P@5 = 0 alongside ρ = 0.74 → global rank correlation does not supervise the small-K decision; pairwise loss does, and cross-quartile batch sampling gives it enough informative pairs spanning the range.
+- AUPRC drops from 0.92 → 0.49 as the threshold tightens while AUC-ROC stays flat → AUC-ROC is a poor proxy for deployment quality on this task; AUPRC at the chemist-relevant threshold (−5.5) is the right headline classification metric.
 - The model beats trivial baselines on every standard metric → we are not replacing the backbone; we are realigning the objective with the deployment decision.
 
 ### What the training objective should encourage
 
 1. Don't collapse to the mean.
-2. Get the tails right — especially the permeable tail (PAMPA > −6).
+2. Get the tails right — especially the permeable tail (PAMPA > −5.5, the chemist-validated "meaningfully permeable" threshold).
 3. Rank candidate peptides correctly — the ordering is what the downstream decision consumes.
 
 ### Metric vs loss — both need to change
@@ -94,13 +107,17 @@ An evaluation panel (tail-MAE, Spearman ρ, AUPRC at threshold, Precision@K) dia
 
 **Proposed evaluation panel** (every model judged on the same panel; demote global MAE from primary to sanity check):
 
-| Decision | Metric |
-|---|---|
-| Which peptide do I synthesize next? | Precision@K, Enrichment Factor at top-X% |
-| Is this peptide permeable or not? | AUPRC at PAMPA > −6 |
-| Does the model handle the tails? | MAE split by target bin; tail MAE for PAMPA ≤ −7.5 |
-| How good is the overall ranking? | Spearman ρ |
-| Does the model beat trivial baselines? | MAE vs "predict mean" and "cLogP + MW regression" |
+| Tier | Decision | Metric |
+|---|---|---|
+| **Primary** | Which peptide do I synthesize next? | **P@5, P@10, P@20** |
+| **Primary** | Are my top picks really permeable? | **AUPRC at PAMPA > −5.5** (chemist-validated: 36% positive) |
+| **Primary** | How much lift over random? | **Enrichment Factor at top 5%** |
+| Secondary | Are tail extremes also found? | AUPRC at PAMPA > −5 (6% positive, stress test) |
+| Secondary | Does the model handle the tails magnitude-wise? | MAE split by target bin; tail MAE on PAMPA ≥ −5.5 |
+| Secondary | How good is the overall ranking? | Spearman ρ |
+| Sanity check | Does the model beat trivial baselines? | MAE / ρ vs "predict mean" and "cLogP + MW regression" |
+| **Demote** | Global magnitude accuracy | MAE, RMSE, R² (average over the bulk; hide tail failures) |
+| **Avoid** | — | AUC-ROC at any threshold, AUPRC at PAMPA > −6 (both too lax to catch tail failures) |
 
 ---
 
