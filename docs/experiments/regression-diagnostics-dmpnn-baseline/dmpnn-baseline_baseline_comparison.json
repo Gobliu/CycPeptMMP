@@ -1,0 +1,60 @@
+{
+  "tag": "dmpnn-baseline",
+  "predictions_csv": "experiments/dmpnn/dmpnn_baseline_splits_predictions.csv",
+  "dataset_csv": "/home/liuw/GitHub/EnsemFormer/data/CycPeptMPDB-4D.csv",
+  "n_peptides": 3330,
+  "baselines": {
+    "model": {
+      "n": 3330,
+      "mae": 0.35969216661883596,
+      "rmse": 0.5490783199867237,
+      "r_squared": 0.5054225007410117,
+      "pearson_r": 0.7109307285108808,
+      "spearman_rho": 0.738150421942974,
+      "kendall_tau": 0.5549141975077233,
+      "var_ratio_pred_over_true": 0.5216866548986492,
+      "precision_at_10": 0.2,
+      "precision_at_50": 0.42,
+      "precision_at_100": 0.46
+    },
+    "predict-mean": {
+      "n": 3330,
+      "mae": 0.586247964861664,
+      "rmse": 0.7731183919621482,
+      "r_squared": 0.0004540829407645692,
+      "pearson_r": -0.02130922196525648,
+      "spearman_rho": -0.015392720385787324,
+      "kendall_tau": -0.010504343939141878,
+      "var_ratio_pred_over_true": 3.0042967901486568e-05,
+      "precision_at_10": 0.0,
+      "precision_at_50": 0.02,
+      "precision_at_100": 0.03
+    },
+    "predict-median": {
+      "n": 3330,
+      "mae": 0.5729687187187187,
+      "rmse": 0.789813003758425,
+      "r_squared": 0.0006432350622254656,
+      "pearson_r": -0.025362079217317052,
+      "spearman_rho": -0.0181270077589374,
+      "kendall_tau": -0.013433598922906692,
+      "var_ratio_pred_over_true": 4.9279402566965264e-05,
+      "precision_at_10": 0.0,
+      "precision_at_50": 0.0,
+      "precision_at_100": 0.03
+    },
+    "cLogP + MW": {
+      "n": 3330,
+      "mae": 0.5674127849787193,
+      "rmse": 0.7644701121849938,
+      "r_squared": 0.02199772492900315,
+      "pearson_r": 0.1483163002808631,
+      "spearman_rho": 0.28643904373986434,
+      "kendall_tau": 0.19905680291234698,
+      "var_ratio_pred_over_true": 0.023648984089927102,
+      "precision_at_10": 0.0,
+      "precision_at_50": 0.0,
+      "precision_at_100": 0.0
+    }
+  }
+}

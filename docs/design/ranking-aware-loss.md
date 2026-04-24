@@ -19,6 +19,69 @@ The scientific claim of the project is that **molecular dynamics information hel
 - That prediction style is useless for deployment: the actual question is **"which peptide should I synthesize next?"**, which is a **ranking** decision, not a magnitude decision.
 - Real chemical space is far more impermeable-skewed than CycPeptMPDB-4D. Absolute MAE on the benchmark test set is not a faithful proxy for deployment performance.
 
+### Empirical evidence from the DMPNN baseline
+
+The arguments above are conceptual. To confirm they manifest on CycPeptMPDB-4D, we ran four diagnostics on the DMPNN 2D baseline across all 10 random splits (5,160 test predictions; 3,330 unique peptides after per-peptide fold averaging). Scripts live under [`scripts/regression_diagnostics/`](../../scripts/regression_diagnostics/); numerical summaries in [`docs/experiments/regression-diagnostics-dmpnn-baseline/`](../experiments/regression-diagnostics-dmpnn-baseline/).
+
+**Variance compression and residual bias** ([`mean_collapse.py`](../../scripts/regression_diagnostics/mean_collapse.py); n = 5,160 raw predictions). The predicted PAMPA distribution is compressed: **Var(ŷ)/Var(y) = 0.51**. The residual-vs-target OLS slope is **+0.50**, meaning for every unit increase in true PAMPA the residual (y_true − y_pred) climbs by half a unit — the model systematically under-corrects away from the mean in both directions. This is the anti-mean-collapse axiom made concrete.
+
+![variance compression](../../figures/dmpnn-baseline_pampa_hist_overlay.png)
+
+![residual vs target](../../figures/dmpnn-baseline_residual_vs_target.png)
+
+**Error concentrates at the tails, with consistent direction** ([`tail_errors.py`](../../scripts/regression_diagnostics/tail_errors.py); n = 3,330). Binning by true PAMPA at width 0.5:
+
+| Bin | n | MAE | Mean signed error |
+|---|---:|---:|---:|
+| [−8, −7.5) | 214 | 1.334 | **−1.281** |
+| [−7.5, −7) | 86 | 0.556 | −0.490 |
+| [−7, −6.5) | 277 | 0.491 | −0.381 |
+| [−6.5, −6) | 578 | 0.316 | −0.169 |
+| [−6, −5.5) | 989 | **0.229** | +0.002 |
+| [−5.5, −5) | 993 | 0.258 | +0.203 |
+| [−5, −4.5) | 185 | 0.284 | +0.270 |
+| [−4.5, −4] | 8 | 1.342 | **+1.342** |
+
+MAE is 6× higher in the extreme bins than in the bulk. Mean signed error sweeps monotonically from **−1.28** (over-predicts permeability at the impermeable tail) to **+1.34** (under-predicts permeability at the permeable tail), crossing zero right in the bulk. The permeable tail — exactly where the deployment decision lives — is where both the magnitude and the direction of error are worst.
+
+![tail errors](../../figures/dmpnn-baseline_tail_errors.png)
+
+**Aggregate rank metrics look fine; small-K ranking is catastrophic** ([`ranking_metrics.py`](../../scripts/regression_diagnostics/ranking_metrics.py); n = 3,330). Spearman ρ = 0.74 and Kendall τ = 0.56 are respectable. But the deployment question — "which K peptides do I synthesize next?" — at small K:
+
+| K | Precision@K | Random (= K/n) | Lift |
+|---:|---:|---:|---:|
+| 5 | **0.000** | 0.002 | 0× |
+| 10 | 0.200 | 0.003 | 67× |
+| 20 | 0.250 | 0.006 | 42× |
+| 50 | 0.420 | 0.015 | 28× |
+| 100 | 0.460 | 0.030 | 15× |
+
+Of the 5 predicted-best peptides, **zero** are in the true top 5. Enrichment Factor at top 5% is 10× — a number that sounds great in aggregate — yet the first few candidates a chemist would actually pull off the shelf are not the right ones. A global scalar like ρ does not specially weight small-K mistakes; that is where a pairwise objective earns its keep.
+
+![precision at K](../../figures/dmpnn-baseline_precision_at_k.png)
+
+![rank scatter](../../figures/dmpnn-baseline_rank_scatter.png)
+
+**The failure is not "the model is trivial"** ([`baseline_comparison.py`](../../scripts/regression_diagnostics/baseline_comparison.py); n = 3,330). The same 10-fold CV, four predictors:
+
+| Baseline | MAE | R² | Spearman ρ | Var(ŷ)/Var(y) |
+|---|---:|---:|---:|---:|
+| DMPNN (model) | **0.36** | **0.51** | **0.74** | 0.52 |
+| predict-mean | 0.59 | 0.00 | −0.02 | 0.00 |
+| predict-median | 0.57 | 0.00 | −0.02 | 0.00 |
+| cLogP + MW linreg | 0.57 | 0.02 | 0.29 | 0.02 |
+
+DMPNN outperforms every trivial baseline on every metric — the representation is learning a real signal, and the MAE / R² / ρ comparison is doing its discriminative job here. The problem is not that metrics fail to distinguish a useful model from a trivial one; it is that a useful model under plain L1 still leaves P@5 = 0 on the table. The *objective* is what needs to change, not the backbone.
+
+![baseline comparison](../../figures/dmpnn-baseline_baseline_comparison.png)
+
+**Summary.** Each diagnostic isolates a failure mode that plain L1 cannot fix on its own, and each points at a specific lever in §3:
+
+- Variance compression + residual slope +0.50 → a pairwise term with a non-zero margin is needed to push predictions apart.
+- Tail MAE dominates bulk MAE by 6× → tempered inverse-frequency reweighting on L1 is a natural orthogonal stack.
+- P@5 = 0 alongside ρ = 0.74 → global rank correlation does not supervise the small-K decision; pairwise loss does, and cross-quartile batch sampling gives it enough informative pairs spanning the range.
+- The model beats trivial baselines on every standard metric → we are not replacing the backbone; we are realigning the objective with the deployment decision.
+
 ### What the training objective should encourage
 
 1. Don't collapse to the mean.
