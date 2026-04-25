@@ -12,7 +12,7 @@ from src.mol_dataset import (
 from src.mol_loader import MolLoader
 
 
-def _make_molecule(n_conformers=3, n_atoms=5, d_atom=25, label=0.5, CycPeptMPDB_ID="test_0"):
+def _make_molecule(n_conformers=3, n_atoms=5, d_atom=25, label=0.5, label_cls=0.5, CycPeptMPDB_ID="test_0"):
     nf  = np.random.randn(n_atoms, d_atom).astype(np.float32)
     adj = np.eye(n_atoms, dtype=np.float32)
     bt  = np.zeros((n_atoms, n_atoms), dtype=np.int8)
@@ -23,7 +23,7 @@ def _make_molecule(n_conformers=3, n_atoms=5, d_atom=25, label=0.5, CycPeptMPDB_
         )
         for _ in range(n_conformers)
     ]
-    return MolItem(nf, adj, bt, conformers, label, CycPeptMPDB_ID)
+    return MolItem(nf, adj, bt, conformers, label, label_cls, CycPeptMPDB_ID)
 
 
 def test_molecule_n_conformers():

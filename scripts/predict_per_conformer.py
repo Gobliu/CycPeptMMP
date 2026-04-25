@@ -54,6 +54,7 @@ def predict_per_conformer(molecules, module, inverse_fn, device):
                     bond_types=mol.bond_types,
                     conformers=[mol.conformers[j]],
                     label=mol.y,
+                    label_cls=mol.y_cls,
                     CycPeptMPDB_ID=mol.CycPeptMPDB_ID,
                 )
                 for j in range(n_conf)
@@ -99,6 +100,7 @@ def load_molecules(config):
         rep_frame_idxs = m.get("rep_frame_idxs")
         confs, _ = loader_dummy._select_env_conformers(m["envs"], selected_envs, rep_frame_idxs)
         label = loader_dummy._transform_label(m["label"])
+        label_cls = MolLoader._transform_label_cls(m["label"])
         molecules.append(
             MolItem(
                 node_feat=m["node_feat"],
@@ -106,6 +108,7 @@ def load_molecules(config):
                 bond_types=m["bond_types"],
                 conformers=confs,
                 label=label,
+                label_cls=label_cls,
                 CycPeptMPDB_ID=m["CycPeptMPDB_ID"],
             )
         )

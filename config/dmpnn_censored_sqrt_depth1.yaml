@@ -1,0 +1,49 @@
+# DMPNN 2D with censored asymmetric L1 loss during training, clamped L1 eval.
+# Comparison target: the post-hoc clamped eval on plain-L1 depth=1 runs
+# (mean MAE 0.1809). A well-behaved censored run should land below that.
+
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt
+  log_dir: experiments/dmpnn/
+
+data:
+  target_col: PAMPA
+  env: [hexane]
+  rep_frame_only: true
+  total_conformers: 1
+  conformers_per_env: 1
+  split: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  batch_size: 50
+  num_workers: 4
+  seed: 42
+  balanced_sampling: sqrt
+  bin_counts_file: data/pampa_bin_counts_bw0p5.pt
+
+model:
+  type: dmpnn
+  dmpnn:
+    n_bond_types: 5
+    d_hidden: 300
+    depth: 1                  # matches the null-result depth from plain-L1
+    dropout: 0.2
+    d_out: 300
+
+head:
+  d_hidden: 128
+  dropout: 0.1
+
+training:
+  loss: censored_asym_l1
+  censored_loss:
+    slope: 0.1                # gentle pull for predictions outside [-1, 1] on clamped samples
+    floor_val: -1.0
+    ceil_val: 1.0
+  clamp_eval: [-1.0, 1.0]     # clamp predictions to [-1, 1] at val/test metric computation
+  epochs: 500
+  learning_rate: 5.0e-4
+  weight_decay: 1.0e-4
+  min_lr: 1.0e-6
+  patience: 50
+  delta: 1.0e-4
+  version: dmpnn_censored_sqrt_depth1

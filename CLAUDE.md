@@ -72,9 +72,13 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/lr-scheduler-comparison.md`
 - `docs/experiments/rmsd-script.md`
 - `docs/experiments/wuxi-comparison.md`
+- `docs/experiments/stereo-flip-pairs.md`
+- `docs/experiments/mcs-near-twin-pairs.md`
 
 ### Design
 - `docs/design/feature-fusion-design-discussion.md`
+- `docs/design/3d-gnn-backbone-comparison.md`
+- `docs/design/ranking-aware-loss.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

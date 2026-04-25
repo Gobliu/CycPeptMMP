@@ -35,7 +35,10 @@ class MolItem:
     conformers : list of (dist, coords) tuples
         Per-conformer data: dist (N_atoms, N_atoms), coords (N_atoms, 3).
     label : float
-        Regression target.
+        Regression target (scaled to [-1, 1]).
+    label_cls : float
+        Soft-binary classification target in [0, 1]. See
+        ``MolLoader._transform_label_cls`` for the piecewise definition.
     CycPeptMPDB_ID : str
         Unique molecule identifier from CycPeptMPDB.
     SMILES : str or None
@@ -53,6 +56,7 @@ class MolItem:
         bond_types: np.ndarray,
         conformers: list,
         label: float,
+        label_cls: float,
         CycPeptMPDB_ID: str,
         SMILES: str | None = None,
         Structurally_Unique_ID: str | None = None,
@@ -64,6 +68,7 @@ class MolItem:
         self.bond_types = bond_types
         self.conformers = conformers
         self.y = float(label)
+        self.y_cls = float(label_cls)
         self.CycPeptMPDB_ID = CycPeptMPDB_ID
         self.SMILES = SMILES
         self.Structurally_Unique_ID = Structurally_Unique_ID
@@ -110,7 +115,8 @@ def conformer_collate_fn(
         'dist'           : FloatTensor (B, N_conf_max, N_atoms_max, N_atoms_max)
         'coords'         : FloatTensor (B, N_conf_max, N_atoms_max, 3)
         'atom_mask'      : BoolTensor  (B, N_atoms_max) — True for real atoms
-        'target'         : FloatTensor (B, 1)
+        'target'         : FloatTensor (B, 1) — scaled regression target
+        'target_cls'     : FloatTensor (B, 1) — soft-binary classification target in [0, 1]
         'bond_type'      : LongTensor  (B, N_conf_max, N_atoms_max, N_atoms_max)  — if available
         'CycPeptMPDB_ID' : list[str]   (B,) — molecule identifiers
         'aux_target'     : FloatTensor (B, N_conf_max, N_aux) — if aux_targets present
@@ -130,6 +136,7 @@ def conformer_collate_fn(
     coords        = np.zeros((B, N_conf_max, N_atoms_max, 3), dtype=np.float32)
     atom_mask     = np.zeros((B, N_atoms_max), dtype=bool)
     targets       = np.zeros((B, 1), dtype=np.float32)
+    targets_cls   = np.zeros((B, 1), dtype=np.float32)
 
     n_conf_expected = batch[0].n_conformers
     for i, mol in enumerate(batch):
@@ -139,6 +146,7 @@ def conformer_collate_fn(
             f"expected {n_conf_expected}. Check n_conformers / env config."
         )
         targets[i, 0] = mol.y
+        targets_cls[i, 0] = mol.y_cls
         n_a = mol.node_feat.shape[0]
         atom_mask[i, :n_a] = True
 
@@ -166,6 +174,7 @@ def conformer_collate_fn(
         "coords":         torch.from_numpy(coords),
         "atom_mask":      torch.from_numpy(atom_mask),
         "target":         torch.from_numpy(targets),
+        "target_cls":     torch.from_numpy(targets_cls),
         "bond_type":      bond_type_t,
         "CycPeptMPDB_ID": [mol.CycPeptMPDB_ID for mol in batch],
     }

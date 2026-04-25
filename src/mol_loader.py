@@ -188,6 +188,7 @@ class MolLoader:
                 )
 
             label = self._transform_label(m["label"])
+            label_cls = self._transform_label_cls(m["label"])
             molecules.append(
                 MolItem(
                     node_feat=m["node_feat"],
@@ -195,6 +196,7 @@ class MolLoader:
                     bond_types=m["bond_types"],
                     conformers=confs,
                     label=label,
+                    label_cls=label_cls,
                     CycPeptMPDB_ID=m["CycPeptMPDB_ID"],
                     SMILES=m.get("SMILES"),
                     Structurally_Unique_ID=m.get("Structurally_Unique_ID"),
@@ -251,22 +253,23 @@ class MolLoader:
     def _compute_balanced_weights(self, train_mols) -> torch.Tensor:
         """Per-train-sample weights for WeightedRandomSampler.
 
-        Weight scheme (applied per-bin, then broadcast to samples):
-            "sqrt"    : w_b = 1 / sqrt(count_b)
-            "inverse" : w_b = 1 / count_b
+        Bin counts are taken from the TRAIN SUBSET only (not the global pool),
+        so weights correctly rebalance the actual training distribution. The
+        bin-assignment map (peptide ID -> bin index) is loaded from the pt
+        file, but the per-bin counts are computed fresh from ``train_mols``.
+
+        Weight scheme:
+            "sqrt"    : w_b = 1 / sqrt(train_count_b)
+            "inverse" : w_b = 1 / train_count_b
         """
         assert self._bin_counts_file is not None
         bin_data = torch.load(self._bin_counts_file, weights_only=False)
         bin_per_id: dict = bin_data["bin_per_peptide"]
-        counts = bin_data["counts_array"].to(torch.float64)  # (n_bins,)
+        bin_labels = bin_data["bin_labels"]
+        n_bins = len(bin_labels)
 
-        if self._balanced_sampling == "sqrt":
-            bin_weights = 1.0 / counts.sqrt()
-        else:  # "inverse"
-            bin_weights = 1.0 / counts
-        bin_weights = bin_weights / bin_weights.sum()  # normalize — cosmetic
-
-        weights = torch.empty(len(train_mols), dtype=torch.float64)
+        # Count train peptides per bin (not global).
+        train_bin_idx = torch.empty(len(train_mols), dtype=torch.long)
         for i, mol in enumerate(train_mols):
             mid = str(mol.CycPeptMPDB_ID)
             if mid not in bin_per_id:
@@ -274,17 +277,27 @@ class MolLoader:
                     f"Molecule '{mid}' not found in bin_counts_file "
                     f"{self._bin_counts_file}. Re-run the binning script."
                 )
-            weights[i] = bin_weights[bin_per_id[mid]]
+            train_bin_idx[i] = bin_per_id[mid]
+        train_counts = torch.bincount(train_bin_idx, minlength=n_bins).to(torch.float64)
 
-        per_bin_effective = {
-            bin_data["bin_labels"][b]: int((torch.tensor(
-                [bin_per_id[str(m.CycPeptMPDB_ID)] for m in train_mols]
-            ) == b).sum())
-            for b in range(len(counts))
-        }
+        if (train_counts == 0).any():
+            zero_bins = [bin_labels[b] for b in range(n_bins) if train_counts[b] == 0]
+            raise ValueError(
+                f"Train set has zero peptides in bin(s) {zero_bins}. "
+                "Balanced sampling needs every bin represented in train."
+            )
+
+        if self._balanced_sampling == "sqrt":
+            bin_weights = 1.0 / train_counts.sqrt()
+        else:  # "inverse"
+            bin_weights = 1.0 / train_counts
+        bin_weights = bin_weights / bin_weights.sum()  # normalize — cosmetic
+
+        weights = bin_weights[train_bin_idx]
+
         logging.info(
-            f"Balanced sampling ({self._balanced_sampling}): "
-            f"train bin counts = {per_bin_effective}  "
+            f"Balanced sampling ({self._balanced_sampling}) on TRAIN subset: "
+            f"train bin counts = {dict(zip(bin_labels, train_counts.long().tolist()))}  "
             f"bin weights = {[f'{w:.4f}' for w in bin_weights.tolist()]}"
         )
         return weights
@@ -301,6 +314,25 @@ class MolLoader:
         mid = (self.LABEL_MAX + self.LABEL_MIN) / 2.0
         half_range = (self.LABEL_MAX - self.LABEL_MIN) / 2.0
         return scaled * half_range + mid
+
+    @staticmethod
+    def _transform_label_cls(raw: float) -> float:
+        """Soft-binary classification label.
+
+        Piecewise in PAMPA units (raw):
+            raw <= -6.5           -> 0.0                    (confident impermeable)
+            -6.5 < raw < -5.5     -> raw/4 + 2  (∈ (0.375, 0.625))  (uncertain)
+            raw >= -5.5           -> 1.0                    (confident permeable)
+
+        The discontinuous jumps at the boundaries are intentional: values
+        outside the transition zone get hard 0/1 labels, while the uncertain
+        zone gets soft labels clamped toward 0.5.
+        """
+        if raw <= -6.5:
+            return 0.0
+        if raw >= -5.5:
+            return 1.0
+        return raw / 4.0 + 2.0
 
     def _resolve_n_conformers(self, selected_envs: list[str]) -> int | None:
         """Resolve legacy/new conformer-count settings to a per-env count."""

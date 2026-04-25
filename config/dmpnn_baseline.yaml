@@ -18,7 +18,7 @@ data:
   num_workers: 4
   seed: 42
   balanced_sampling: none    # set to "sqrt" or "inverse" to use bin-balanced sampling
-  bin_counts_file: data/pampa_bin_counts.pt
+  bin_counts_file: data/pampa_bin_counts_bw0p5.pt
 
 model:
   type: dmpnn
