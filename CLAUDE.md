@@ -78,6 +78,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/kelly-summary.md`
 - `docs/experiments/wang-summary.md`
 - `docs/experiments/naylor-summary.md`
+- `docs/experiments/furukawa-summary.md`
 
 ### Design
 - `docs/design/feature-fusion-design-discussion.md`
