@@ -18,6 +18,7 @@ jobsub.sh
 # Experiment outputs — track logs, ignore heavy files
 experiments/**/*.pth
 experiments/**/*.db
+experiments/**/*.ckpt
 archive/
 
 # Lock files
