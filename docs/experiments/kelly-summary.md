@@ -1,10 +1,8 @@
 # Kelly 2021 — dataset summary and pair enumeration
 
-A unified reference for everything we know about the Kelly subset of
-CycPeptMPDB and the pair sets we have built from it. For full technical
-detail on the name format and per-position encoding see
-[`kelly-name-decoding.md`](kelly-name-decoding.md). For the stereo-flip pair
-set see [`stereo-flip-pairs.md`](stereo-flip-pairs.md).
+A unified reference for the Kelly subset of CycPeptMPDB and the pair set
+we have built from it. For full technical detail on the name format and
+per-position encoding see [`kelly-name-decoding.md`](kelly-name-decoding.md).
 
 ## Source
 
@@ -16,22 +14,22 @@ set see [`stereo-flip-pairs.md`](stereo-flip-pairs.md).
   total.**
 
 PAMPA is measured under the same Lokey-lab protocol shared with Townsend,
-Naylor, and Furukawa subsets, so PAMPA values are directly comparable across
-those four sources.
+Naylor, Wang, and Furukawa subsets, so PAMPA values are directly
+comparable across all five sources.
 
 ## What the dataset contains
 
-The CycPeptMPDB Kelly entries cover four libraries:
+The CycPeptMPDB Kelly entries cover four library scaffolds:
 
 | library | count | scaffold variant |
 |---|---:|---|
-| L1 | 1,098 | sublibrary-controlled stereo at backbone positions 1, 2, 8, 9 |
+| L1 | 1,098 | sublibrary-controlled stereo at backbone positions 1, 2, 8, 9 (16 sub-libraries) |
 | L2 | 85 | fixed scaffold (`Ac-L-Pro` / `L-Thr` / **`D-MeLeu`** / `D-Pro` / `L-Leu`) |
 | L3 | 128 | same as L2 except position 3 is **`D-Leu`** (one less methyl) |
 | L4 | 85 | same as L2 except positions 1↔2 carry Thr/Pro instead of Pro/Thr |
 
-Library 5 (Kelly's residue-substitution library) appears in the paper SI but
-is **not** in CycPeptMPDB.
+Library 5 (Kelly's residue-substitution library) appears in the paper SI
+but is **not** in CycPeptMPDB.
 
 Per-position scaffold table (L1–L4):
 
@@ -47,99 +45,150 @@ Per-position scaffold table (L1–L4):
 | 8 | L/D-Leu (sublib) | D-Pro | D-Pro | D-Pro |
 | 9 | L/D-Pro (sublib) | L-Leu | L-Leu | L-Leu |
 
-L1 has Leu⁸/Pro⁹; L2–L4 have those swapped (Pro⁸/Leu⁹) — a different
-macrocyclic backbone, so L1 ↔ {L2,L3,L4} is never a 1-residue modification.
+In CycPeptMPDB the `Sequence` column is length 10 — the leading `ac-`
+encodes the N-terminal acetyl group as a separate monomer, then 9 backbone
+residues follow. **The position numbers above (1–9) are scaffold positions;
+the `position` column in `kelly_pairs.pkl` is 1-indexed into the 10-element
+Sequence (so scaffold position N corresponds to `position = N + 1`).**
 
-## Naming convention
+## HELM connectivity differs per library — no MCS needed
 
-Every Kelly entry's `Original_Name_in_Source_Literature` field is
-fully structured:
+Each library has its own lariat ester connectivity:
 
-```
-L<library>_<f0>.<f1>.<f2>.<f3>.<f4>[.<f5>]
-```
-
-- L1: 6 numeric fields. f0 = sublibrary index (1–16, encodes a 4-bit
-  L/D pattern at backbone positions 1, 2, 8, 9 — see `kelly-name-decoding.md`
-  for the bit mapping). f1–f4 = variable-position residues (positions 4–7).
-  f5 = tail (1–2, encoding not yet decoded).
-- L2/L3/L4: 5 numeric fields. f0–f3 = variable-position residues
-  (positions 4–7). f4 always equals 1.
-
-At each variable position, value `1`–`4` selects {L, D, L-Me, D-Me}-{Leu/Ala}.
-This makes every pair-discovery question a string-matching problem on the
-numeric fields — no RDKit, no SMILES join, no MCS.
-
-## Pair sets we have built
-
-All counts use `|ΔPAMPA| ≥ 0.3` (~ 1σ for the difference of two Lokey-lab
-PAMPA measurements).
-
-### D/L stereo flip pairs (Δheavy = 0)
-
-Enumerated independently via SMILES topology clustering, see
-[`stereo-flip-pairs.md`](stereo-flip-pairs.md). Stored in
-`/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl`.
-
-Within-library Hamming-1 1-flip pairs from name parsing exactly match the
-clustering-based 1-flip set (1,166 pairs, 100% match).
-
-### Methyl pairs (Δheavy = 1)
-
-Enumerated by name parsing in `scripts/compute_kelly_methyl_pairs.py`.
-Stored in `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_methyl_pairs.pkl`.
-
-| pair source | count |
-|---|---:|
-| within-library Hamming-1 (variable-position changes, all four libraries) | 1,191 |
-| cross-library L2 ↔ L3 (identical numeric suffix, scaffold methyl at position 3) | 19 |
-| **total** | **1,210** |
-
-Cross-library coverage is restricted to L2↔L3 because every other library
-combination differs at multiple scaffold positions:
-
-| pair | scaffold-position differences | classification |
+| library | HELM connectivity | side-chain donor → backbone acceptor |
 |---|---|---|
-| L2 ↔ L3 | pos 3 only (D-MeLeu / D-Leu) | 1-methyl modification ✓ |
-| L2 ↔ L4 | pos 1 + pos 2 (Pro/Thr swap) | 2-residue swap |
-| L3 ↔ L4 | pos 1, 2, 3 | 3-residue change |
-| L1 ↔ {L2,L3,L4} | backbone reordered (Leu⁸/Pro⁹ vs Pro⁸/Leu⁹) | not 1-mod |
+| L1 | `4:R3-10:R2` | Thr⁴ side-chain hydroxyl → backbone of position 10 (Pro/dPro) |
+| L2 | `3:R3-10:R2` | Thr³ side-chain → position 10 (dPro) |
+| L3 | `3:R3-10:R2` | same as L2 |
+| L4 | `2:R3-10:R2` | Thr² side-chain (positions 1/2 swapped) → position 10 (dPro) |
 
-Element-diff signatures are clean: all 2,031 within-library Δheavy=1 pairs
-are `('C', +1)` only, and all 49 L2↔L3 same-suffix pairs are `('C', −1)`
-only — confirming that single name-field changes that affect heavy-atom
-count are pure methylation events.
+The per-pair HELM connectivity check in `compute_kelly_pairs.py` therefore
+**automatically rejects** all cross-library Hamming-1 candidates except
+L2↔L3, since L1, L4 carry distinct connectivity strings. (In practice no
+candidate is even Hamming-1 across libraries with different connectivity
+— scaffolds differ at multiple positions — so the check rejects 0 pairs;
+it remains in place as a guard.)
+
+## Sub-library
+
+L1 has 16 sub-libraries from a 4-bit stereo encoding at sequence
+positions 2, 3, 9, 10 (= scaffold positions Pro¹, MeLeu², Leu⁸, Pro⁹).
+L2 / L3 / L4 have no further sub-library structure.
+
+The script encodes sub-library as:
+- L1: `L1/<seq[1]>/<seq[2]>/<seq[8]>/<seq[9]>` (16 distinct values, e.g. `L1/P/meL/L/dP`)
+- L2 / L3 / L4: just the library code (`L2`, `L3`, `L4`)
+
+19 unique sub-libraries total. The bit-pattern decoding (Pro¹/MeLeu²/Leu⁸/Pro⁹
+in binary) is documented in [`kelly-name-decoding.md`](kelly-name-decoding.md).
+
+## Pair enumeration
+
+Script: `scripts/compute_kelly_pairs.py`. Method (mirrors Furukawa /
+Townsend pipeline):
+
+1. Parse `Sequence` and `HELM` independently and confirm per-row monomer
+   agreement.
+2. Verify each library has a single, consistent HELM connectivity.
+3. Hamming-1 screen on the `Sequence` column.
+4. HELM connectivity verification per pair.
+5. Categorise via the 7-bucket taxonomy (`{D/L flip, methylation,
+   residue substitution}`; `n_changes ∈ {1, 2, 3}`).
+
+No `|pampa_diff|` filter is applied during enumeration; consumer code
+applies one with `df[df.pampa_diff.abs() >= ...]` if needed.
+
+## Why only 3 of 7 categories are populated
+
+Kelly's library design is **residue-locked** at every variable position:
+positions 4–6 are always Leu (in some D/L/Me state) and position 7 is
+always Ala. So a Hamming-1 pair can only differ in `{stereo, methyl}` at
+one position — residue identity at variable positions never changes.
+Sub-library positions (Pro¹/Pro⁹ in L1) are stereo-only by design, and
+the L2↔L3 cross-library difference at position 4 is also stereo+methyl
+(Me_dL ↔ dL: D stays, methyl removed) → **methylation alone**.
+
+Resulting taxonomy buckets:
+
+| n_changes | category | count |
+|---:|---|---:|
+| 1 | D/L flip | 2,208 |
+| 1 | methylation | 1,099 |
+| 1 | residue substitution | 0 (physically impossible) |
+| 2 | D/L flip + methylation | 981 |
+| 2 | D/L flip + residue substitution | 0 |
+| 2 | methylation + residue substitution | 0 |
+| 3 | D/L flip + methylation + residue substitution | 0 |
+| | **total** | **4,288** |
+
+## By library pair
+
+| library_i | library_j | pairs |
+|---|---|---:|
+| L1 | L1 | 3,449 |
+| L2 | L2 | 191 |
+| L3 | L2 | 49 |
+| L3 | L3 | 411 |
+| L4 | L4 | 188 |
+
+Only 49 cross-library pairs (all L2↔L3, all at scaffold position 3 =
+Sequence position 4 = methyl flip on the Me_dL ↔ dL scaffold). All other
+library combinations have either different HELM connectivity (blocked by
+construction) or scaffold differences at ≥3 positions (Hamming distance
+≥2, never enumerated).
+
+## Position breakdown
+
+Sequence position numbering (1 = `ac-`; 2–10 = scaffold positions 1–9):
+
+| category | seq pos 2 (Pro¹) | seq pos 3 (MeLeu²) | seq pos 4 (Thr/scaffold) | seq pos 5–8 (variable Leu/Ala) | seq pos 9 (Leu⁸) | seq pos 10 (Pro⁹) |
+|---|---:|---:|---:|---:|---:|---:|
+| D/L flip | 305 | 291 | 0 | 1,166 | 220 | 226 |
+| methylation | 0 | 0 | 49 | 1,050 | 0 | 0 |
+| D/L flip + methylation | 0 | 0 | 0 | 981 | 0 | 0 |
+
+The 49 methylation pairs at sequence position 4 are exactly the cross-library
+L2↔L3 scaffold-methyl pairs (D-MeLeu³ ↔ D-Leu³). Variable-position breakdowns
+(seq positions 5/6/7/8): D/L flip 296/286/284/300; methylation 272/271/270/237;
+D/L flip + methylation 269/254/245/213.
+
+## Cross-check against `stereo_diff_matrices.pkl`
+
+The new Sequence-based Hamming-1 enumeration recovers 1,166 D/L-flip
+pairs at variable positions (sequence positions 5–8) — **exact match**
+with `stereo_diff_matrices.pkl`'s within-library 1-flip count for Kelly.
+The remaining 1,042 D/L-flip pairs in `kelly_pairs.pkl` (seq positions
+2, 3, 9, 10) are sub-library bit flips — pairs of L1 peptides that
+differ in exactly one of the four sub-library-controlled stereo
+positions, which the old name-based methyl script excluded as
+"multi-flip stereoisomers" but the new script captures correctly because
+they are 1-position changes on the Sequence.
+
+The two enumeration methods (Sequence Hamming-1 here vs RDKit topology
+clustering in `stereo_diff_matrices.pkl`) are independent: their
+agreement on the 1,166 within-library variable-position D/L flips is a
+high-confidence cross-validation of both pipelines.
 
 ## Files
 
 | file | content |
 |---|---|
-| `scripts/compute_kelly_methyl_pairs.py` | builds the methyl-pair file (within-lib + cross-lib L2↔L3) |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_methyl_pairs.pkl` | 1,210 methyl pairs |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_methyl_pairs.log` | per-library counts and breakdowns |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | stereo-flip pair set (all sources, including Kelly) |
+| `scripts/compute_kelly_pairs.py` | Sequence-based enumeration with per-pair HELM verification |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.pkl` | 4,288 Kelly pairs (no PAMPA filter) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.log` | per-category, per-position, per-library, per-cotest counts |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | RDKit-topology stereo-flip pair set across all sources — independent cross-check |
 | `docs/experiments/kelly-name-decoding.md` | full technical detail on name format and pair-categorisation rules |
-| `docs/experiments/stereo-flip-pairs.md` | stereo-flip pair enumeration |
 
-## Known gaps / open items
+## Out of scope
 
-- **L1 field 5 (tail, values 1–2) is not decoded.** Likely encodes the lariat
-  ester Pro stereo or the N-terminal acetylation state, but not yet pinned
-  down. Pairs differing only in this field are currently excluded from the
-  methyl-pair set.
-- **`kelly_methyl_pairs.pkl` does not split categories.** The 1,210 rows
-  mix three modification types:
-  - 1,050 within-library methyl-only (variable-position value pair `{1,3}` or `{2,4}`)
-  - 981 within-library flip + methylation combo (value pair `{1,4}` or `{2,3}`)
-  - 19 cross-library L2↔L3 scaffold methyl-only
-
-  A `category` column would let downstream analyses separate these.
-- **Library 5 is not in CycPeptMPDB.** Kelly's residue-substitution library
-  exists in the paper SI but not in our dataset. Out of scope until a row
-  source is found.
-
-## Out of scope for the 1-modification pair set
-
-- Multi-residue changes (Hamming ≥ 2 within library; L2↔L4 and L3↔L4 cross-library).
-- Multi-flip stereoisomers (L1 sublibrary swaps differing at 2+ bits).
-- L1 ↔ {L2,L3,L4} cross-library (backbone difference, not a 1-modification).
+- Cross-source pairs (Kelly ↔ Wang / Naylor / Furukawa / Townsend).
+- Multi-residue (Hamming ≥ 2) modifications.
+- Multi-bit sub-library swaps in L1 (Hamming ≥ 2 by construction).
+- Pairs differing at L1 field 5 (the tail field, values 1–2) — encoding
+  not yet decoded; pairs are excluded by the per-row Sequence/HELM check
+  if the two peptides differ at that position alone (the script will
+  raise on a Sequence/HELM mismatch).
+- L2↔L4, L3↔L4 cross-library (≥2 scaffold differences; blocked by both
+  Hamming distance and HELM connectivity).
+- L1↔{L2,L3,L4} cross-library (different macrocyclic backbone:
+  Leu⁸/Pro⁹ vs Pro⁸/Leu⁹; blocked by HELM connectivity).

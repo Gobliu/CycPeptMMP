@@ -178,5 +178,5 @@ If we can only afford one ablation, start with `--dropout 0.2
 - Multi-target training (jointly fitting PAMPA, MMPBSA, etc.).
 - Censored regression at the detection floor.
 - Pair-based training/evaluation — pair sets are in
-  `furukawa_pairs.pkl`, `kelly_methyl_pairs.pkl`, `naylor_pairs.pkl`,
+  `furukawa_pairs.pkl`, `kelly_pairs.pkl`, `naylor_pairs.pkl`,
   `wang_pairs.pkl`.

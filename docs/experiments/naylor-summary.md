@@ -67,20 +67,22 @@ Script: `scripts/compute_naylor_pairs.py`. Method:
 3. Categorise via the 7-bucket taxonomy
    (`{D/L flip, methylation, residue substitution}` ∈ which of the three
    independent properties changed).
-4. Filter by `|pampa_diff| ≥ 0.3`.
 
-| `n_changes` | category | raw | after `|ΔPAMPA| ≥ 0.3` |
-|---:|---|---:|---:|
-| 1 | residue substitution | 99 | 55 |
-| 2 | methylation + residue substitution | 5 | 2 |
-| | **all other categories** | 0 | 0 |
-| | **total** | **104** | **57** |
+No `|pampa_diff|` filter is applied during enumeration; consumer code
+applies one with `df[df.pampa_diff.abs() >= ...]` if needed.
+
+| `n_changes` | category | count |
+|---:|---|---:|
+| 1 | residue substitution | 99 |
+| 2 | methylation + residue substitution | 5 |
+| | **all other categories** | 0 |
+| | **total** | **104** |
 
 **Naylor is essentially a residue-substitution library.** Each scaffold
 family fixes the D/L state and N-methyl state at every position by design,
 so within-family variation is residue identity only. No `D/L flip` and no
-`methylation` (alone) pairs occur — all 57 kept pairs are residue
-substitutions, with 2 additionally adopting a methyl change at the same
+`methylation` (alone) pairs occur — all 104 pairs are residue
+substitutions, with 5 additionally adopting a methyl change at the same
 position.
 
 ## Files
@@ -88,7 +90,7 @@ position.
 | file | content |
 |---|---|
 | `scripts/compute_naylor_pairs.py` | Sequence-based enumeration with per-pair HELM verification |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.pkl` | 57 Naylor pairs (after `|ΔPAMPA| ≥ 0.3`) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.pkl` | 104 Naylor pairs (no PAMPA filter) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.log` | per-category, per-position, per-cotest counts |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources — Naylor contributes zero single-source clusters and only mixed Wang+Naylor cluster membership |
 
@@ -96,11 +98,12 @@ position.
 
 | position | residue substitution | methylation + residue substitution | total |
 |---:|---:|---:|---:|
-| 1 |  1 | 0 |  1 |
-| 2 | 23 | 2 | 25 |
-| 3 | 10 | 0 | 10 |
-| 4 |  3 | 0 |  3 |
-| 6 | 18 | 0 | 18 |
+| 1 |  2 | 0 |  2 |
+| 2 | 44 | 3 | 47 |
+| 3 | 20 | 0 | 20 |
+| 4 |  6 | 0 |  6 |
+| 5 |  0 | 2 |  2 |
+| 6 | 27 | 0 | 27 |
 
 Position 5 (always `dP`) and position 1 (almost always `L`) carry
 essentially no design variation. Modifications concentrate at positions 2,

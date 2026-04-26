@@ -97,33 +97,34 @@ Script: `scripts/compute_furukawa_pairs.py`. Method:
 4. Categorise via the 7-bucket taxonomy
    (`{D/L flip, methylation, residue substitution}` ∈ which of the three
    independent properties changed).
-5. Filter by `|pampa_diff| ≥ 0.3`.
 
-| `n_changes` | category | raw | after `|ΔPAMPA| ≥ 0.3` |
-|---:|---|---:|---:|
-| 1 | D/L flip | 486 | 229 |
-| 1 | methylation | 162 | 112 |
-| 1 | residue substitution | 5,298 | 3,961 |
-| 2 | D/L flip + methylation | 162 | 110 |
-| 2 | D/L flip + residue substitution | 198 | 156 |
-| 2 | methylation + residue substitution | 0 | 0 |
-| 3 | D/L flip + methylation + residue substitution | 0 | 0 |
-| | **total** | **6,306** | **4,568** |
+No `|pampa_diff|` filter is applied during enumeration; consumer code
+applies one with `df[df.pampa_diff.abs() >= ...]` if needed.
+
+| `n_changes` | category | count |
+|---:|---|---:|
+| 1 | D/L flip | 486 |
+| 1 | methylation | 162 |
+| 1 | residue substitution | 5,298 |
+| 2 | D/L flip + methylation | 162 |
+| 2 | D/L flip + residue substitution | 198 |
+| 2 | methylation + residue substitution | 0 |
+| 3 | D/L flip + methylation + residue substitution | 0 |
+| | **total** | **6,306** |
 
 Furukawa is dominated by **residue substitution** at the peptoid positions
-2 and 6 (3,296 of 3,961 1-step residue-sub pairs sit at one of these two
-positions). Methylation pairs occur exclusively at position 3 (Library 2
+2 and 6. Methylation pairs occur exclusively at position 3 (Library 2
 only), as designed.
 
-By library pair (after filter):
+By library pair:
 
 | library_i | library_j | pairs |
 |---|---|---:|
-| Library 1 | Library 1 | 3,157 |
-| Library 2 | Library 2 | 1,043 |
-| Library 2 | Library 1 | 368 |
+| Library 1 | Library 1 | 4,200 |
+| Library 2 | Library 2 | 1,584 |
+| Library 2 | Library 1 | 522 |
 
-The 368 cross-library pairs exist because the two libraries share three
+The 522 cross-library pairs exist because the two libraries share three
 peptoid codes at position 2 (`Mono38`, `cHexCH2_Gly`, `pentyl_Gly`),
 three at position 6 (`Mono1`, `Mono34`, `Et_Gly`), the residues `A`/`F`
 at position 1, the methylated state `meL` at position 3, and `dP` at
@@ -134,11 +135,11 @@ intersection can be Hamming-1 to a Library 2 row.
 
 | category | pos 1 | pos 2 | pos 3 | pos 5 | pos 6 |
 |---|---:|---:|---:|---:|---:|
-| D/L flip | 103 | 0 | 66 | 60 | 0 |
-| methylation | 0 | 0 | 112 | 0 | 0 |
-| residue substitution | 665 | 1,612 | 0 | 0 | 1,684 |
-| D/L flip + methylation | 0 | 0 | 110 | 0 | 0 |
-| D/L flip + residue substitution | 156 | 0 | 0 | 0 | 0 |
+| D/L flip | 162 | 0 | 162 | 162 | 0 |
+| methylation | 0 | 0 | 162 | 0 | 0 |
+| residue substitution | 798 | 2,250 | 0 | 0 | 2,250 |
+| D/L flip + methylation | 0 | 0 | 162 | 0 | 0 |
+| D/L flip + residue substitution | 198 | 0 | 0 | 0 | 0 |
 
 Position 4 (`Nle`) never changes.
 
@@ -147,9 +148,9 @@ Position 4 (`Nle`) never changes.
 | file | content |
 |---|---|
 | `scripts/compute_furukawa_pairs.py` | Sequence-based enumeration with per-pair HELM verification |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl` | 4,568 Furukawa pairs (after `|ΔPAMPA| ≥ 0.3`) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl` | 6,306 Furukawa pairs (no PAMPA filter) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.log` | per-category, per-position, per-library, per-cotest counts |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources, including a separate Furukawa stereo-flip set |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources via RDKit topology clustering — independent cross-check for D/L-flip pairs in this file |
 
 The 1-step `D/L flip` Furukawa pairs in `furukawa_pairs.pkl` overlap with
 the within-Furukawa stereo-flip pairs in `stereo_diff_matrices.pkl`. Kept

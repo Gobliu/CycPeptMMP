@@ -48,22 +48,26 @@ independent properties at the differing position changed: D/L
 stereochemistry, N-methylation, residue identity. Up to all three can
 change at the same position, so the full taxonomy has **7 categories**.
 
-| `n_changes` | category | raw | after `|ΔPAMPA| ≥ 0.3` |
-|---:|---|---:|---:|
-| 1 | D/L flip               | 4  | 4 |
-| 1 | methylation            | 20 | 8 |
-| 1 | residue substitution   | 10 | 5 |
-| 2 | D/L flip + methylation | 0  | 0 |
-| 2 | D/L flip + residue substitution | 1 | 1 |
-| 2 | methylation + residue substitution | 2 | 1 |
-| 3 | D/L flip + methylation + residue substitution | 0 | 0 |
-| | **total** | **37** | **19** |
+No `|pampa_diff|` filter is applied during enumeration; all Hamming-1
+pairs are kept. Consumer code can apply a threshold at use time with
+`df[df.pampa_diff.abs() >= ...]`.
 
-So 17 of the 19 kept pairs are clean 1-step modifications and 2 are 2-step
+| `n_changes` | category | count |
+|---:|---|---:|
+| 1 | D/L flip               | 4  |
+| 1 | methylation            | 20 |
+| 1 | residue substitution   | 10 |
+| 2 | D/L flip + methylation | 0  |
+| 2 | D/L flip + residue substitution | 1 |
+| 2 | methylation + residue substitution | 2 |
+| 3 | D/L flip + methylation + residue substitution | 0 |
+| | **total** | **37** |
+
+So 34 of the 37 pairs are clean 1-step modifications and 3 are 2-step
 (simultaneous residue swap plus another change). No 3-step pairs occur in
 Wang.
 
-Examples (one per non-empty category, after the PAMPA filter):
+Examples (one per non-empty category):
 
 - **D/L flip** — `Compound.46` vs `Compound.42`, position 4: `meL` ↔ `Me_dL` (same Leu, both N-methyl, D-stereo flips)
 - **methylation** — `Compound.62` vs `Compound.61`, position 2: `meT` ↔ `T`
@@ -79,7 +83,7 @@ not concentrated at a single position.
 | file | content |
 |---|---|
 | `scripts/compute_wang_pairs.py` | builds the Wang pair file from the `Sequence` column |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.pkl` | 19 Wang pairs (after `|ΔPAMPA| ≥ 0.3`) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.pkl` | 37 Wang pairs (no PAMPA filter) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.log` | per-category and per-position counts |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | stereo-flip pair set across all sources, including 3 within-Wang and a few mixed Wang+Naylor stereo pairs |
 

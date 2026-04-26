@@ -75,7 +75,7 @@ CSV_PATH = DATA_DIR / "CycPeptMPDB-4D.csv"
 OUT_PATH = DATA_DIR / "townsend_pairs.pkl"
 LOG_PATH = DATA_DIR / "townsend_pairs.log"
 
-PAMPA_DIFF_MIN = 0.3
+PAMPA_DIFF_MIN = 0.0  # no filter; consumer applies df[df.pampa_diff.abs() >= ...]
 SOURCE = "2020_Townsend"
 
 HEX_CONN = "1:R1-6:R2"

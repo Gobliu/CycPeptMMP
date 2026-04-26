@@ -173,18 +173,11 @@ Only L2 ↔ L3 is enumerated as a cross-library pair source.
 
 ## Files
 
-- Script: `scripts/compute_kelly_methyl_pairs.py`
-- Output (with `|ΔPAMPA| ≥ 0.3` filter): `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_methyl_pairs.pkl` (1,210 pairs total: 1,191 within-library + 19 cross-library L2↔L3)
+- Script: `scripts/compute_kelly_pairs.py` (Sequence-based Hamming-1, 7-bucket taxonomy; replaces the older `compute_kelly_methyl_pairs.py`)
+- Output (no PAMPA filter): `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.pkl` (4,288 pairs total: 4,239 within-library + 49 cross-library L2↔L3)
 
 ## TODO
 
-- **Split `kelly_methyl_pairs.pkl` into separate categories.** The current
-  file lumps the 1,050 "methyl-only" pairs together with the 981 "D/L flip
-  + methylation combo" pairs (both have Δheavy = 1). They are distinct
-  modifications and a model could perform differently on each — analyses
-  pooling them mask that. Add a `category` column with values
-  `methyl_only` and `flip_plus_methyl`, derived from the value pair at the
-  changed field.
 - **Decode L1 field 5 (tail, values 1–2).** Not yet pinned down. With the
   four sublibrary-controlled stereo positions already accounting for Pro¹,
   MeLeu², Leu⁸, Pro⁹, the remaining unverified DOFs are the lariat ester

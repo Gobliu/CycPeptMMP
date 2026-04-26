@@ -5,6 +5,19 @@ Peptides sharing the same 2D topology but differing in stereochemistry form
 is the **flip count**. 1-flip pairs (single L/D switch) are the cleanest test of
 whether a model captures stereochemistry on a fixed scaffold.
 
+## Role: independent cross-check for the per-source pair pipeline
+
+`stereo_diff_matrices.pkl` is built by RDKit topology clustering
+(`Chem.RemoveStereochemistry` + canonical SMILES) and is **independent** of
+the Sequence-based Hamming-1 pipeline that produces
+`<source>_pairs.pkl[category=='D/L flip']`. The two methods should agree
+on the set of 1-flip pairs (same data, different mechanism). Discrepancies
+flag edge cases worth investigating — Sequence/HELM parsing bugs, atom
+canonicalisation issues, or subtle stereo-center cases that one method
+catches and the other misses. Confirmed agreement (e.g. Kelly: 1,166
+within-library variable-position D/L flips match exactly between the two
+pipelines) gives high confidence in both.
+
 ## Data artifacts
 
 ### Topology clusters
