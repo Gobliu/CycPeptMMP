@@ -79,6 +79,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/wang-summary.md`
 - `docs/experiments/naylor-summary.md`
 - `docs/experiments/furukawa-summary.md`
+- `docs/experiments/townsend-summary.md`
 - `docs/experiments/chemprop-dmpnn-baseline.md`
 
 ### Design
