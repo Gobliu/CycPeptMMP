@@ -82,6 +82,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/townsend-summary.md`
 - `docs/experiments/dl-flip-effect.md`
 - `docs/experiments/chemprop-dmpnn-baseline.md`
+- `docs/experiments/random-pair-pampa-diff.md`
 
 ### Design
 - `docs/design/feature-fusion-design-discussion.md`
