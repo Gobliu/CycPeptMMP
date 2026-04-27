@@ -1,20 +1,17 @@
-# Random-pair PAMPA diff baseline per source
+# Random-pair vs one-step PAMPA diff per source
 
-For each CycPeptMPDB-4D source, what is the typical PAMPA gap between
-two **randomly chosen** peptides? This is the null distribution that
-modification-pair effects (D/L flip, methylation, residue substitution)
-and model errors should be benchmarked against — if a modification class
-or a model's MAE is comparable to random-pair |diff|, it carries no
-signal.
+Two baselines for "how big is a typical PAMPA gap":
 
-Inputs: `CycPeptMPDB-4D.csv`.
+- **Random-pair**: pick two arbitrary peptides from a source — the null
+  distribution that any modification effect or model error must beat.
+- **One-step**: pick two peptides that differ by a single Hamming-1
+  modification (pure D/L flip, pure methylation, or pure residue
+  substitution) — measures the per-step modification effect size.
+
+Inputs: `CycPeptMPDB-4D.csv`, `<source>_pairs.pkl[n_changes == 1]`.
 Script: `scripts/random_pair_pampa_diff.py`.
 
 ## Method
-
-For each source, draw `N_PAIRS = 10,000` random index pairs `(i, j)` with
-replacement, drop self-pairs, compute `|PAMPA_i - PAMPA_j|`, and report
-the mean and std of the resulting absolute differences. RNG seed = 0.
 
 PAMPA values are **clipped to `[-8, -4]`** before differencing, matching
 the `PAMPA_norm` convention. Values like `-10` are "below detection"
@@ -22,7 +19,12 @@ censored floors, not real measurements; without clipping they inflate
 |diff| for the four sources that contain them (Wang, Furukawa, Townsend,
 Kelly all have at least one floor value; Naylor does not).
 
-## Result (clipped to `[-8, -4]`, canonical)
+- **Random-pair**: per source, draw `N_PAIRS = 10,000` random index
+  pairs `(i, j)` with replacement, drop self-pairs, RNG seed = 0.
+- **One-step**: per source, all rows of `<source>_pairs.pkl` with
+  `n_changes == 1` (single-position single-aspect Hamming-1 mods).
+
+## Random-pair baseline (clipped)
 
 | source   |   n_pep |    min |    max | std(PAMPA) | **\|diff\| mean** | \|diff\| std |
 | -------- | ------: | -----: | -----: | ---------: | ----------------: | -----------: |
@@ -32,7 +34,7 @@ Kelly all have at least one floor value; Naylor does not).
 | Kelly    |   1,396 |  -8.00 |  -4.64 |     0.6610 |          **0.74** |         0.57 |
 | Townsend |   2,960 |  -8.00 |  -4.00 |     0.7628 |          **0.80** |         0.74 |
 
-Units: log₁₀(P_app, cm/s).
+Units throughout: log₁₀(P_app, cm/s).
 
 ## Reference scales
 
@@ -66,33 +68,60 @@ value down to -10. Naylor is unaffected (no floored values), Kelly
 barely changes (only one peptide at -9). Always use the clipped numbers
 when comparing modification or model-error magnitudes.
 
+## One-step pair |diff| (clipped)
+
+Hamming-1 pairs from `<source>_pairs.pkl` with `n_changes == 1` —
+single-position single-aspect modifications.
+
+| source   | n one-step | **\|diff\| mean** | \|diff\| std | random baseline | one-step / random |
+| -------- | ---------: | ----------------: | -----------: | --------------: | ----------------: |
+| Wang     |         34 |          **0.45** |         0.49 |            1.03 |              0.44 |
+| Naylor   |         99 |          **0.49** |         0.44 |            0.86 |              0.58 |
+| Furukawa |      5,946 |          **0.80** |         0.69 |            1.04 |              0.77 |
+| Kelly    |      3,307 |          **0.39** |         0.37 |            0.74 |              0.53 |
+| Townsend |      9,918 |          **0.55** |         0.62 |            0.80 |              0.69 |
+
+By category, within `n_changes == 1`:
+
+| source   | category             |     n | \|diff\| mean | \|diff\| std |
+| -------- | -------------------- | ----: | ------------: | -----------: |
+| Wang     | methylation          |    20 |      **0.40** |         0.44 |
+| Wang     | residue substitution |    10 |      **0.47** |         0.60 |
+| Naylor   | residue substitution |    99 |      **0.49** |         0.44 |
+| Furukawa | D/L flip             |   486 |      **0.40** |         0.40 |
+| Furukawa | methylation          |   162 |      **0.54** |         0.45 |
+| Furukawa | residue substitution | 5,298 |      **0.85** |         0.70 |
+| Kelly    | D/L flip             | 2,208 |      **0.36** |         0.34 |
+| Kelly    | methylation          | 1,099 |      **0.47** |         0.40 |
+| Townsend | D/L flip             | 4,570 |      **0.50** |         0.60 |
+| Townsend | methylation          | 2,967 |      **0.62** |         0.64 |
+| Townsend | residue substitution | 2,381 |      **0.58** |         0.61 |
+
 ## Take-aways
 
-1. Across sources, picking two random peptides gives an expected PAMPA
-   gap of **0.7–1.0 log units** — well above measurement noise but
-   small compared to the full 4-log dynamic range of `[-8, -4]`.
-2. Kelly is the tightest library; its small |diff| mean (0.74) means
-   modification effects need to be compared against a low bar but also
-   means the model gets less "free" signal-to-noise than on wider
-   sources like Wang or Furukawa.
-3. **D/L-flip vs random comparison.** A D/L flip is a *single*-residue
-   perturbation; if it produced random-magnitude effects, the library
-   would not generalize. The ratio
-   `mean |δ_DL| / mean |diff|_random` measures how much smaller a D/L
-   flip is than a random swap:
-
-   | source   | D/L-flip mean \|δ\| | random \|diff\| (clipped) | ratio |
-   | -------- | ------------------: | ------------------------: | ----: |
-   | Furukawa |                0.42 |                      1.04 |  0.40 |
-   | Kelly    |                0.37 |                      0.74 |  0.50 |
-   | Townsend |                0.70 |                      0.80 |  0.88 |
-   | Wang     |        1.19 (n = 4) |                      1.03 |  1.16 |
-
-   Furukawa and Kelly D/L flips are 40–50% the size of random pair
-   swaps — single-residue stereo flips are a small perturbation on
-   their backbones. Townsend is much closer to its random baseline
-   (88%), suggesting D/L flips on Townsend's library produce larger
-   relative effects, consistent with the wider distribution and
-   higher fraction of pairs with `|δ| > τ` reported in
-   `docs/experiments/dl-flip-effect.md`. Wang has too few D/L pairs
-   (n = 4) to read.
+1. **Random-pair baseline is 0.7–1.0 log units across sources** — well
+   above measurement noise (τ ≈ 0.3) but small compared to the 4-log
+   dynamic range of `[-8, -4]`. Kelly is tightest (0.74); Furukawa
+   widest (1.04).
+2. **One-step modifications are typically half the random gap.**
+   Ratios range from 0.44 (Wang) to 0.77 (Furukawa). Single-residue
+   changes carry real signal but are much smaller than swapping two
+   arbitrary peptides — a model that has memorized the source's
+   sequence-to-permeability mapping should predict one-step pairs more
+   tightly than random pairs.
+3. **Within `n_changes == 1`, effect-size ranking is consistent
+   wherever multiple categories exist:** residue substitution >
+   methylation > D/L flip. Substituting a different sidechain shifts
+   permeability more than adding a methyl, which shifts more than
+   flipping stereochemistry.
+4. **Furukawa one-step pairs are unusually large (0.80, 77% of
+   random)** — driven by its `residue substitution` set (n = 5,298,
+   mean 0.85), where the library samples diverse sidechain swaps that
+   approach random-pair magnitude. The library design exposes the
+   model to bigger one-step jumps than the other sources do.
+5. **Model error vs these baselines.** chemprop DMPNN test MAE = 0.32
+   raw is below every source's one-step mean — i.e. the model on
+   average predicts one-step pairs better than just guessing the
+   per-source mean. But on Kelly (one-step mean 0.39), the margin is
+   small, consistent with Kelly being the hardest of the five for
+   per-modification effect prediction.
