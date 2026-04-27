@@ -139,13 +139,140 @@ positions 1–9 correspond to sequence positions 2–10.
 | `scripts/dl_flip_effect_signs.py` | analysis script (parameterised by `TAU`) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/dl_flip_effect_signs.log` | full tabular output |
 
+## Model agreement (chemprop DMPNN baseline)
+
+How often does the chemprop 2.x baseline (model card:
+[`chemprop-dmpnn-baseline.md`](chemprop-dmpnn-baseline.md))
+predict the same 3-way bucket as ground truth, on the same pairs?
+
+**Setup.** For each pure D/L-flip pair where both peptides are in the
+test set of the same stratified split (`cotest`), look up the chemprop
+PAMPA_norm prediction for both, then bucket both true and predicted
+δ in PAMPA_norm space. Threshold harmonisation: ground truth uses
+τ_raw = 0.3; PAMPA_norm scales raw by 0.5 in the unclipped range, so
+**τ_norm = 0.15** is the matched cutoff.
+
+**Sample.** 765 (pair, split) observations across 4 sources
+(732 unique pairs; ~10% of pairs are cotest in two splits and contribute
+two rows). Naylor: 0 (no D/L flips by design). Wang: 1 (too few to
+break out).
+
+Distributions of δ (PAMPA_norm units):
+
+| | mean | median | std | \|mean\| |
+|---|---:|---:|---:|---:|
+| true | +0.0066 | +0.0050 | 0.345 | **0.213** |
+| pred | +0.0063 | +0.0010 | 0.150 | **0.111** |
+
+The model regresses toward zero: predicted \|δ\| is roughly half of true
+\|δ\|. Means are equal — no systematic bias.
+
+### Overall confusion matrix (n = 765)
+
+|              | pred = positive | pred = hard | pred = negative | total |
+|---|---:|---:|---:|---:|
+| **true = positive** | **62** | 116 | 1 | 179 |
+| **true = hard** | 44 | **355** | 47 | 446 |
+| **true = negative** | 9 | 92 | **39** | 140 |
+| **total** | 115 | 563 | 87 | 765 |
+
+Headline metrics:
+
+- **3-way bucket accuracy**: 456 / 765 = **59.6 %**.
+- **Sign accuracy when both committed**: 101 / 111 = **91.0 %**.
+
+  This metric uses only the four corner cells of the confusion matrix —
+  pairs where both sides committed to a non-hard bucket:
+
+  |              | pred = positive | pred = negative |
+  |---|---:|---:|
+  | **true = positive** | **62** ✓ | 1 ✗ |
+  | **true = negative** | 9 ✗ | **39** ✓ |
+
+  101 = 62 + 39 (directions agree); 111 = sum of the four cells.
+
+  In words: **when chemprop commits to a direction (predicted \|δ\| >
+  0.15) AND ground truth is clearly directional (true \|δ\| > 0.15),
+  the model gets the sign right 91 % of the time.** This isolates "when
+  both have a real opinion, do they agree?" from the noisier question
+  "does the model speak up at all?"
+
+  The 654 excluded pairs split:
+  - **563** the model said "hard" (\|pred δ\| ≤ 0.15) — declined to
+    commit. The largest category by far.
+  - **91** the model committed but truth was hard (44 pred-positive +
+    47 pred-negative against true=hard) — pred called a direction but
+    the actual difference was within noise.
+
+  The 10 disagreements skew 9-vs-1 toward false-positive (pred says
+  D→L raises PAMPA, truth says it lowers) — a small over-confidence in
+  the D→L-helps direction.
+- **Pearson r on continuous δ**: +0.343.
+- **MAE on δ**: 0.200 (PAMPA_norm units).
+
+Most of the 3-way accuracy comes from agreeing that hard cases are hard
+(355 / 446 = 80 % of true-hard cases get pred = hard). When truth is
+positive, the model commits correctly only 35 % of the time (62 / 179);
+when truth is negative, 28 % (39 / 140). The rest get parked in "hard"
+because the model's predicted magnitude is too small to clear ±0.15.
+
+### By source
+
+| source | n | unique pairs | 3-way acc | sign acc (both committed) | Pearson r | MAE |
+|---|---:|---:|---:|---:|---:|---:|
+| Furukawa | 50 | 49 | 0.720 | 16/16 = **1.000** | +0.708 | 0.124 |
+| Kelly | 222 | 211 | 0.635 | 31/34 = 0.912 | +0.530 | 0.146 |
+| Townsend | 492 | 471 | 0.567 | 54/61 = 0.885 | +0.263 | 0.232 |
+| Wang | 1 | 1 | — | — | — | — |
+
+Furukawa is the cleanest — only one library scaffold, perfect sign
+agreement on the 16 committed pairs. Townsend is the largest and the
+hardest — most diverse vocabulary (peptoids, β-homo-Phe), lowest
+correlation, highest MAE.
+
+### By residue family at the flipping position
+
+| family | n | 3-way acc | sign acc (both committed) | Pearson r | MAE |
+|---|---:|---:|---:|---:|---:|
+| A (Ala) | 53 | 0.679 | 6/6 = **1.000** | +0.294 | 0.154 |
+| NMe-A | 75 | 0.693 | 7/8 = 0.875 | +0.245 | 0.207 |
+| L (Leu) | 190 | 0.605 | 43/46 = 0.935 | +0.517 | 0.210 |
+| NMe-L | 198 | 0.596 | 16/17 = 0.941 | +0.318 | 0.163 |
+| P (Pro) | 244 | 0.545 | 27/32 = 0.844 | +0.235 | 0.231 |
+
+Pro flips are hardest — lowest 3-way accuracy and lowest sign accuracy.
+Pro has no backbone NH donor, so its stereo effect on permeability is
+small in magnitude (mean \|true δ\| ≈ 0.06 in raw PAMPA from the
+ground-truth section, the lowest of any family), and the model has the
+least signal to work with.
+
+### Takeaways for the model
+
+1. **The model captures direction, not magnitude.** When chemprop
+   commits to a direction (predicted \|δ\| > 0.15), it gets the sign
+   right ~91 % of the time. But it commits on only 14 % of pairs (111 /
+   765); the other 86 % get a "hard" prediction.
+2. **Predicted magnitudes are systematically half of true magnitudes**
+   (\|mean δ\|: 0.111 pred vs 0.213 true). Classic regression-to-mean
+   for a model trained with MAE loss on a noisy target — the model
+   under-commits to extreme values.
+3. **Per-source pattern matches data difficulty.** Furukawa (one
+   scaffold, fewest residue types) → sign acc 100 %. Townsend (largest,
+   most diverse vocabulary) → sign acc 89 %, Pearson r 0.26. The
+   regression-to-mean effect is uniform across sources.
+4. **Pro flips are the model's weakest category** — small ground-truth
+   signal, smallest committed predictions, lowest sign accuracy.
+   N-methylation flattens the effect on both sides (Pro has no NH;
+   NMe-Leu / NMe-Ala remove the donor) — these are also where the model
+   has the least to learn.
+
 ## Out of scope (future sections)
 
-- **Model agreement**: do chemprop / EnsemFormer predictions land in the
-  same 3-way bucket as ground truth? Per-pair predictions are already
-  available in `/home/liuw/GitHub/Data/CycPeptMPDB_4D/dl_flip_pair_predictions.pkl`.
-- **Threshold sensitivity** (τ = 0.2 vs 0.5).
-- **Decomposition by sub-library / library**.
+- **Threshold sensitivity** (τ = 0.10 vs 0.20).
+- **Decomposition by sub-library / library / position**.
 - **Multi-property pairs** (D/L flip + methylation, D/L flip + residue
   substitution, etc.) — same 3-way analysis on the other 6 buckets of
   the taxonomy.
+- **Other models** — once CycloFormer / EGNN / SE3T baselines are run
+  on the same test sets, add their `dl_flip_pair_predictions.pkl`
+  outputs and compare directly.
