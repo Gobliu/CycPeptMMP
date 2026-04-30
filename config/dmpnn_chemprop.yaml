@@ -1,0 +1,60 @@
+# DMPNN 2D baseline matching chemprop 2.x as closely as we can:
+#   - 14-d bond features (chemprop layout, computed in our cache patch)
+#   - norm aggregation (sum / 100)
+#   - FFN head: hidden=300, no dropout (matches chemprop's RegressionFFN with
+#     ffn_num_layers=1, ffn_hidden_dim=300, dropout=0.0)
+#   - Noam-like LR schedule: linear warmup 1e-4 → 1e-3 over 2 epochs, then
+#     exponential decay → 1e-4 over the remaining epochs
+#   - Same depth (3), batch size (50), MAE loss
+# Trained via scripts/train_2d.py.
+
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_9aux_bondfeat.pt
+  log_dir: experiments/dmpnn/
+
+data:
+  target_col: PAMPA
+  env: [hexane]
+  rep_frame_only: true
+  total_conformers: 1
+  conformers_per_env: 1
+  split: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  batch_size: 50
+  num_workers: 4
+  seed: 42
+  balanced_sampling: none
+  bin_counts_file: data/pampa_bin_counts_bw0p5.pt
+
+model:
+  type: dmpnn
+  dmpnn:
+    d_bond_feat: 14
+    d_hidden: 300
+    depth: 2                  # = 2 MP iterations in our `range(depth)` convention.
+                              # Chemprop's `depth=3` does `range(1, depth)` = 2 iterations,
+                              # so this matches their effective MP depth.
+    dropout: 0.0              # strict match to chemprop's CLI baseline (which uses 0.0).
+                              # Their doc flags this as causing overfit drift, but we replicate
+                              # exactly here; adding regularization is a separate experiment.
+    d_out: 300
+    aggregation_norm: 100.0   # chemprop NormAggregation default
+
+head:
+  d_hidden: 300               # was 128; matches chemprop ffn_hidden_dim
+  dropout: 0.0                # was 0.1; matches chemprop default
+
+training:
+  loss: l1
+  epochs: 500
+  learning_rate: 1.0e-4       # ignored by noam scheduler (overwritten by init_lr below)
+  weight_decay: 1.0e-4
+  patience: 50
+  delta: 1.0e-4
+  scheduler:
+    type: noam
+    init_lr:  1.0e-4          # warmup starts here
+    max_lr:   1.0e-3          # peak LR after warmup
+    final_lr: 1.0e-4          # asymptote of exponential decay
+    warmup_epochs: 2
+  version: dmpnn_chemprop

@@ -151,11 +151,12 @@ def run_one_split(cfg: dict) -> tuple[list[dict], dict[str, pd.DataFrame]]:
 
     backbone = DMPNN(
         d_atom=loader.d_atom,
-        n_bond_types=int(dmpnn_cfg["n_bond_types"]),
+        d_bond_feat=int(dmpnn_cfg["d_bond_feat"]),
         d_hidden=int(dmpnn_cfg["d_hidden"]),
         depth=int(dmpnn_cfg["depth"]),
         dropout=float(dmpnn_cfg["dropout"]),
         d_out=int(dmpnn_cfg["d_out"]),
+        aggregation_norm=float(dmpnn_cfg["aggregation_norm"]),
     ).to(device)
     head_reg = DMPNNHead(
         d_in=int(dmpnn_cfg["d_out"]),
@@ -185,9 +186,35 @@ def run_one_split(cfg: dict) -> tuple[list[dict], dict[str, pd.DataFrame]]:
         weight_decay=float(tc["weight_decay"]),
     )
     epochs = int(tc["epochs"])
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-        optimizer, T_max=epochs, eta_min=float(tc.get("min_lr", 1e-6)),
-    )
+    batches_per_epoch = len(train_dl)
+    total_steps = epochs * batches_per_epoch
+    sched_cfg = tc.get("scheduler", {"type": "cosine"})
+    sched_type = sched_cfg.get("type", "cosine")
+    if sched_type == "cosine":
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=total_steps, eta_min=float(tc.get("min_lr", 1e-6)),
+        )
+    elif sched_type == "noam":
+        # Linear warmup from init_lr → max_lr, then exponential decay → final_lr.
+        # Mirrors chemprop's `build_NoamLike_LRSched` (chemprop/schedulers.py).
+        init_lr_v  = float(sched_cfg["init_lr"])
+        max_lr_v   = float(sched_cfg["max_lr"])
+        final_lr_v = float(sched_cfg["final_lr"])
+        warmup_steps   = int(sched_cfg["warmup_epochs"]) * batches_per_epoch
+        cooldown_steps = total_steps - warmup_steps
+        for pg in optimizer.param_groups:
+            pg["lr"] = init_lr_v
+        def _lr_lambda(step: int) -> float:
+            if step < warmup_steps:
+                warmup_factor = (max_lr_v - init_lr_v) / warmup_steps
+                return step * warmup_factor / init_lr_v + 1.0
+            if step < warmup_steps + cooldown_steps:
+                cooldown_factor = (final_lr_v / max_lr_v) ** (1.0 / cooldown_steps)
+                return (max_lr_v * (cooldown_factor ** (step - warmup_steps))) / init_lr_v
+            return final_lr_v / init_lr_v
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, _lr_lambda)
+    else:
+        raise ValueError(f"Unknown training.scheduler.type: {sched_type!r}")
     loss_name = tc.get("loss", "l1")
     if loss_name == "l1":
         criterion = nn.L1Loss()
@@ -243,12 +270,12 @@ def run_one_split(cfg: dict) -> tuple[list[dict], dict[str, pd.DataFrame]]:
         train_losses = run_epoch(
             model, train_dl, device, criterion, optimizer=optimizer, train=True,
             criterion_cls=criterion_cls, cls_weight=cls_weight,
+            scheduler=scheduler,
         )
         val_metrics = run_eval(
             model, val_dl, device, criterion,
             criterion_cls=criterion_cls, clamp_eval=clamp_eval,
         )
-        scheduler.step()
 
         val_mae = val_metrics["mae"]
         crit_vals = {"mae": val_mae}
@@ -368,10 +395,10 @@ class Model2D(nn.Module):
     def forward(self, batch: dict) -> dict[str, torch.Tensor]:
         # 2D cache keys duplicate topology across conformer dim; take the slice at N_conf=0.
         node_feat = batch["node_feat"][:, 0]    # (B, N, d_atom)
-        bond_type = batch["bond_type"][:, 0]    # (B, N, N)
+        bond_features = batch["bond_features"]  # (B, N, N, 14) — molecule-level, no conformer dim
         atom_mask = batch["atom_mask"]          # (B, N)
-        h = self.backbone(node_feat, bond_type, atom_mask)  # (B, d_out)
-        out = {"reg": self.head_reg(h)}                      # (B, 1)
+        h = self.backbone(node_feat, bond_features, atom_mask)  # (B, d_out)
+        out = {"reg": self.head_reg(h)}                          # (B, 1)
         if self.head_cls is not None:
             out["cls_logit"] = self.head_cls(h)              # (B, 1)
         return out
@@ -379,10 +406,12 @@ class Model2D(nn.Module):
 
 def run_epoch(
     model, loader, device, criterion, optimizer, train: bool,
-    criterion_cls=None, cls_weight: float = 0.0,
+    criterion_cls=None, cls_weight: float = 0.0, scheduler=None,
 ) -> dict[str, float]:
     """Returns per-epoch mean losses: {'reg': ..., 'cls': ..., 'total': ...}.
-    'cls' is present only when ``criterion_cls`` is provided."""
+    'cls' is present only when ``criterion_cls`` is provided. ``scheduler`` is
+    stepped per batch when ``train=True`` (cosine and noam are both per-step
+    schedules)."""
     model.train(train)
     n_batches = len(loader)
     sums = {"reg": 0.0, "total": 0.0}
@@ -405,6 +434,8 @@ def run_epoch(
                 optimizer.zero_grad(set_to_none=True)
                 loss_total.backward()
                 optimizer.step()
+                if scheduler is not None:
+                    scheduler.step()
             sums["reg"] += loss_reg.item() / n_batches
             sums["total"] += loss_total.item() / n_batches
     return sums

@@ -1,0 +1,49 @@
+# DMPNN 2D baseline with chemprop-style 14-dim bond features.
+# Same architecture and hyperparameters as config/dmpnn_baseline.yaml; the only
+# difference is the bond feature representation:
+#   - dmpnn_baseline.yaml: 5-d one-hot of bond_type (0..4)
+#   - this config:         14-d multi-hot (chemprop layout, see
+#                          src/featurization/bond_features.py)
+# Trained via scripts/train_2d.py. Evaluates whether richer bond featurization
+# alone closes the MAE gap to chemprop's CLI baseline (~0.159).
+
+paths:
+  csv_path: data/CycPeptMPDB-4D.csv
+  cache_file: data/CycPeptMPDB-4D_hexane+water_noH_9aux_bondfeat.pt
+  log_dir: experiments/dmpnn/
+
+data:
+  target_col: PAMPA
+  env: [hexane]              # any env; only used to pull the rep frame. DMPNN ignores coords.
+  rep_frame_only: true       # single "conformer" per peptide — DMPNN is 2D so this is irrelevant but keeps the cache loader happy
+  total_conformers: 1
+  conformers_per_env: 1
+  split: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  batch_size: 50
+  num_workers: 4
+  seed: 42
+  balanced_sampling: none
+  bin_counts_file: data/pampa_bin_counts_bw0p5.pt
+
+model:
+  type: dmpnn
+  dmpnn:
+    d_bond_feat: 14          # chemprop layout: null + 4 type + conjugated + in_ring + 7 stereo
+    d_hidden: 300
+    depth: 3
+    dropout: 0.2
+    d_out: 300
+
+head:
+  d_hidden: 128
+  dropout: 0.1
+
+training:
+  loss: l1
+  epochs: 500
+  learning_rate: 5.0e-4
+  weight_decay: 1.0e-4
+  min_lr: 1.0e-6
+  patience: 50
+  delta: 1.0e-4
+  version: dmpnn_bondfeat

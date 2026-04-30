@@ -7,9 +7,10 @@ directed bond lists; this version uses dense (B, N, N) tensors for
 straightforward batching over the existing MolLoader cache.
 
 Input comes directly from ``src.mol_dataset.conformer_collate_fn``:
-    node_feat  : (B, N_atoms, d_atom)   — per-atom features (topology-level slice)
-    bond_type  : (B, N_atoms, N_atoms)  — int64, 0 = no bond, >0 = bond type
-    atom_mask  : (B, N_atoms)           — True for real atoms
+    node_feat      : (B, N_atoms, d_atom)            — per-atom features
+    bond_features  : (B, N_atoms, N_atoms, d_bond)   — multi-hot bond features
+                     (chemprop 2.x layout, default 14-dim; null flag at slot 0)
+    atom_mask      : (B, N_atoms)                    — True for real atoms
 
 No global / fingerprint features (Morgan etc.) are used.
 """
@@ -36,9 +37,10 @@ class DMPNN(nn.Module):
     ----------
     d_atom : int
         Input atom feature dim (25 for our cache).
-    n_bond_types : int
-        Number of bond-type values to one-hot encode. Our cache has values
-        in {0, 1, 2, 4}; pass 5 to cover 0..4 inclusive.
+    d_bond_feat : int
+        Bond-feature dim from ``conformer_collate_fn['bond_features']``.
+        Chemprop 2.x default is 14 (slot 0 is the null flag, slots 1-13
+        encode bond type / conjugation / ring / stereo).
     d_hidden : int
         Internal hidden dim used through message passing.
     depth : int
@@ -47,43 +49,53 @@ class DMPNN(nn.Module):
         Applied to the message update and the readout MLP.
     d_out : int
         Output dim after atom-level readout and sum-pool to molecule.
+    aggregation_norm : float
+        Divisor for the molecule-level readout: ``sum(atom_emb) /
+        aggregation_norm``. ``1.0`` reproduces plain sum aggregation;
+        ``100.0`` matches chemprop 2.x's default ``NormAggregation`` (which
+        is ``sum/100``). For mean-style aggregation set to a float
+        approximating typical atom count (e.g. ``60.0`` for cyclic
+        peptides).
     """
 
     def __init__(
         self,
         d_atom: int,
-        n_bond_types: int,
+        d_bond_feat: int,
         d_hidden: int,
         depth: int,
         dropout: float,
         d_out: int,
+        aggregation_norm: float,
     ):
         super().__init__()
         self.depth = depth
-        self.n_bond_types = n_bond_types
-        self.W_i = nn.Linear(d_atom + n_bond_types, d_hidden, bias=False)
+        self.d_bond_feat = d_bond_feat
+        self.aggregation_norm = float(aggregation_norm)
+        self.W_i = nn.Linear(d_atom + d_bond_feat, d_hidden, bias=False)
         self.W_h = nn.Linear(d_hidden, d_hidden, bias=False)
         self.W_o = nn.Linear(d_atom + d_hidden, d_out)
         self.dropout = nn.Dropout(dropout)
 
     def forward(
         self,
-        node_feat: torch.Tensor,     # (B, N, d_atom)
-        bond_type: torch.Tensor,     # (B, N, N) long
-        atom_mask: torch.Tensor,     # (B, N) bool
+        node_feat: torch.Tensor,         # (B, N, d_atom)
+        bond_features: torch.Tensor,     # (B, N, N, d_bond_feat) float
+        atom_mask: torch.Tensor,         # (B, N) bool
     ) -> torch.Tensor:
         B, N, _ = node_feat.shape
 
-        # Edge mask: a directed bond is valid if bond_type > 0 AND both endpoints are real.
-        edge_mask = (bond_type > 0) & atom_mask.unsqueeze(-1) & atom_mask.unsqueeze(-2)
+        # Edge mask: a directed bond is valid if the null-flag is 0 (real bond)
+        # AND both endpoints are real atoms.
+        is_bond = bond_features[..., 0] == 0
+        edge_mask = is_bond & atom_mask.unsqueeze(-1) & atom_mask.unsqueeze(-2)
         em = edge_mask.unsqueeze(-1).to(node_feat.dtype)  # (B, N, N, 1)
 
-        # One-hot bond features.
-        bond_oh = F.one_hot(bond_type, num_classes=self.n_bond_types).to(node_feat.dtype)
+        bond_feat = bond_features.to(node_feat.dtype)
 
         # Initial directed-bond hidden: h^0_{i->j} = ReLU(W_i([atom_i, bond_ij])).
         atom_i = node_feat.unsqueeze(2).expand(-1, -1, N, -1)       # (B, N, N, d_atom)
-        f_ij = torch.cat([atom_i, bond_oh], dim=-1)                  # (B, N, N, d_atom + n_bond)
+        f_ij = torch.cat([atom_i, bond_feat], dim=-1)                # (B, N, N, d_atom + d_bond_feat)
         h0 = F.relu(self.W_i(f_ij)) * em                             # (B, N, N, d_hidden)
 
         # Message-passing loop.
@@ -108,8 +120,10 @@ class DMPNN(nn.Module):
         a = self.dropout(a)
         a = a * atom_mask.unsqueeze(-1).to(a.dtype)                    # zero padded atoms
 
-        # Molecule-level readout: sum over real atoms.
-        return a.sum(dim=1)                                            # (B, d_out)
+        # Molecule-level readout: sum over real atoms, divided by aggregation_norm.
+        # aggregation_norm = 1.0  ->  plain sum
+        # aggregation_norm = 100  ->  chemprop's NormAggregation default
+        return a.sum(dim=1) / self.aggregation_norm                    # (B, d_out)
 
 
 class DMPNNHead(nn.Module):

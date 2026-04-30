@@ -202,20 +202,21 @@ class MolLoader:
                     Structurally_Unique_ID=m.get("Structurally_Unique_ID"),
                     rep_frame_idxs=rep_frame_idxs,
                     aux_targets=aux_targets,
+                    bond_features=m.get("bond_features"),
                 )
             )
 
         if self._split is None:
             raise ValueError(
-                "data.split must be set to an integer index. "
-                "Run `python scripts/generate_splits.py` to generate split columns, "
-                "then set data.split: 0 (or another index) in your config."
+                "data.split must be set to an integer index 0..9. "
+                "The canonical CSV ships with 10 stratified splits "
+                "(strat_split_0 .. strat_split_9)."
             )
-        split_col = f"split_{self._split}"
+        split_col = f"strat_split_{self._split}"
         if split_col not in df.columns:
             raise ValueError(
                 f"Split column '{split_col}' not found in CSV '{self._csv_path}'. "
-                f"Run `python scripts/generate_splits.py` to generate it."
+                "Expected the canonical CSV with strat_split_{0..9} columns."
             )
         split_map = dict(zip(df["CycPeptMPDB_ID"].astype(str), df[split_col]))
         train_mols, val_mols, test_mols = [], [], []

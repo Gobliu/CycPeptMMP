@@ -47,6 +47,19 @@ class MolItem:
         Per-env representative frame indices, e.g. {"water": 42, "hexane": 17}.
     aux_targets : np.ndarray (N_conformers, N_aux_features) or None
         Per-conformer auxiliary regression targets (z-scored at load time).
+    source : str or None
+        Source label (e.g. "Townsend"). Used by MMP training for the
+        same-source pair mask in `L_pair` and per-source aggregation in val.
+    loss_weight : float
+        Per-peptide weight for the prevalence-weighted `L_pep_mse` term, set by
+        `MMPLoader` at loader init. Defaults to 1.0 (uniform) for non-MMP
+        consumers.
+    bond_features : np.ndarray (N_atoms, N_atoms, 14) or None
+        Multi-hot bond features matching chemprop 2.x's
+        ``MultiHotBondFeaturizer``. Computed from SMILES at ``MMPLoader``
+        init for the homemade DMPNN backbone (closes the bond-feature gap
+        to chemprop). ``None`` for non-MMP consumers, who keep using the
+        legacy 5-d one-hot from ``bond_types``.
     """
 
     def __init__(
@@ -62,6 +75,9 @@ class MolItem:
         Structurally_Unique_ID: str | None = None,
         rep_frame_idxs: dict | None = None,
         aux_targets: np.ndarray | None = None,
+        source: str | None = None,
+        loss_weight: float = 1.0,
+        bond_features: np.ndarray | None = None,
     ):
         self.node_feat = node_feat
         self.adj = adj
@@ -74,6 +90,9 @@ class MolItem:
         self.Structurally_Unique_ID = Structurally_Unique_ID
         self.rep_frame_idxs = rep_frame_idxs
         self.aux_targets = aux_targets
+        self.source = source
+        self.loss_weight = float(loss_weight)
+        self.bond_features = bond_features
 
     @property
     def n_conformers(self) -> int:
@@ -119,6 +138,11 @@ def conformer_collate_fn(
         'target_cls'     : FloatTensor (B, 1) — soft-binary classification target in [0, 1]
         'bond_type'      : LongTensor  (B, N_conf_max, N_atoms_max, N_atoms_max)  — if available
         'CycPeptMPDB_ID' : list[str]   (B,) — molecule identifiers
+        'source'         : list[str|None] (B,) — per-peptide source label (None if unset)
+        'loss_weight'    : FloatTensor (B,) — per-peptide weight for L_pep_mse (1.0 if unset)
+        'bond_features'  : FloatTensor (B, N_atoms_max, N_atoms_max, 14) — chemprop-style
+                           multi-hot bond features. Only present when every batch
+                           member has ``bond_features`` set (MMPLoader path).
         'aux_target'     : FloatTensor (B, N_conf_max, N_aux) — if aux_targets present
     """
     B = len(batch)
@@ -177,6 +201,10 @@ def conformer_collate_fn(
         "target_cls":     torch.from_numpy(targets_cls),
         "bond_type":      bond_type_t,
         "CycPeptMPDB_ID": [mol.CycPeptMPDB_ID for mol in batch],
+        "source":         [mol.source for mol in batch],
+        "loss_weight":    torch.tensor(
+                              [mol.loss_weight for mol in batch], dtype=torch.float32,
+                          ),
     }
 
     # Auxiliary per-conformer targets (if present)
@@ -186,6 +214,15 @@ def conformer_collate_fn(
         for i, mol in enumerate(batch):
             aux[i, :mol.aux_targets.shape[0], :] = mol.aux_targets
         result["aux_target"] = torch.from_numpy(aux)
+
+    # Bond features (MMPLoader path; chemprop-style 14-dim multi-hot)
+    if all(mol.bond_features is not None for mol in batch):
+        d_bond = batch[0].bond_features.shape[-1]
+        bf = np.zeros((B, N_atoms_max, N_atoms_max, d_bond), dtype=np.float32)
+        for i, mol in enumerate(batch):
+            n_a = mol.node_feat.shape[0]
+            bf[i, :n_a, :n_a, :] = mol.bond_features
+        result["bond_features"] = torch.from_numpy(bf)
 
     return result
 
