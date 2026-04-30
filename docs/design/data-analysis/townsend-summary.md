@@ -102,7 +102,7 @@ Script: `scripts/compute_townsend_pairs.py`. Method (mirrors
    matches impossible by construction).
 4. HELM verification per pair: paired peptides must share an identical
    HELM connectivity block.
-5. Categorise via the 7-bucket taxonomy (`{D/L flip, methylation,
+5. Categorise via the 7-category taxonomy (`{D/L flip, methylation,
    residue substitution}` — which of the three independent properties
    changed at the differing position).
 
@@ -198,11 +198,11 @@ substitutions), S7 (hep other) cover:
 - Residue substitutions: Ala→bHph, Leu→bHph, Leu→Bn_Gly, NMe-Leu→Bn_Gly
 - Methylation (buried in Table S6/S7 as `L/D-Leu to L/D-NMe-Leu`)
 
-These map onto the 1-step categories of the 7-bucket taxonomy, with
+These map onto the 1-step categories of the 7-category taxonomy, with
 the SI splitting them by residue identity rather than property.
 
 The SI does **not** report multi-property pairs (the 2-step and 3-step
-buckets). Our enumeration extends the SI by adding 7,373 multi-property
+categories). Our enumeration extends the SI by adding 7,373 multi-property
 pairs (2,458 hex 2-step + 623 hex 3-step + 4,040 hep 2-step + 1,152 hep
 3-step) on top of the 9,918 single-property pairs.
 

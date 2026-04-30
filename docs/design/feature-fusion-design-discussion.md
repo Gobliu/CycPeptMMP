@@ -9,10 +9,10 @@
 
 The PhiGenerator module needs to merge three input signals into a per-atom feature vector (phi):
 
-| Input | Shape | Description |
-|---|---|---|
-| Pairwise distance | `[B, N, N]` | Euclidean distance between all atom pairs |
-| Atom type embedding | `[N, E]` | Learnable vectors for H and O |
+| Input               | Shape       | Description                                                           |
+| ------------------- | ----------- | --------------------------------------------------------------------- |
+| Pairwise distance   | `[B, N, N]` | Euclidean distance between all atom pairs                             |
+| Atom type embedding | `[N, E]`    | Learnable vectors for H and O                                         |
 | Bond type embedding | `[N, N, E]` | Learnable vectors for directed bond types (H->O, O->H, H->H, no-bond) |
 
 ## The Proposed Approach (MolecularFeatureFusion, line 105)

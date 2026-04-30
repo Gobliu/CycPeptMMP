@@ -6,21 +6,21 @@ We need a backbone that distinguishes conformers of the same molecule — differ
 ## Backbones evaluated
 
 ### Implemented
-| Model | Year | Key mechanism | Conformer sensitivity | Params (hidden=128) | Dependencies |
-|---|---|---|---|---|---|
-| **EGNN** | 2021 | Scalar pairwise distance `\|\|x_i - x_j\|\|²` | Weak — scalar distances lose directional info | 624K | None |
-| **PaiNN** | 2021 | Direction vectors `r̂_ij` + equivariant vector features | Good — demonstrated on ferrocene | 994K | None |
+| Model     | Year | Key mechanism                                          | Conformer sensitivity                         | Params (hidden=128) | Dependencies |
+| --------- | ---- | ------------------------------------------------------ | --------------------------------------------- | ------------------- | ------------ |
+| **EGNN**  | 2021 | Scalar pairwise distance `\|\|x_i - x_j\|\|²`          | Weak — scalar distances lose directional info | 624K                | None         |
+| **PaiNN** | 2021 | Direction vectors `r̂_ij` + equivariant vector features | Good — demonstrated on ferrocene              | 994K                | None         |
 
 ### Considered but not implemented
-| Model | Year | Key mechanism | Conformer sensitivity | Complexity | Dependencies |
-|---|---|---|---|---|---|
-| **ComENet** | 2022 | Distance + angle + azimuth + **torsion** (4-atom) | Best — completeness guarantee | ~400 lines | PyG, torch_scatter, sympy |
-| **GemNet-T** | 2021 | Quadruplet message passing with torsion angles | Strong | ~2,800 lines across 9 files | torch_scatter |
-| **MACE** | 2022-23 | Multi-body messages (3+ atom correlations) via symmetric contractions | Strong — higher-order than pairwise | Medium | None (pure PyTorch possible) |
-| **ViSNet** | 2023 | PaiNN successor with angular information | Strong — direct PaiNN extension | Medium | Unknown |
-| **EquiformerV2** | 2023 | Equivariant transformer with SO(3) irreps | SOTA on OC20 | Heavy | e3nn |
-| **TensorNet** | 2023 | Cartesian tensor message passing | Competitive, very fast | Medium | None |
-| **LEFTNet** | 2023 | Local equivariant frame + substructure encoding | Strong (tested in MARCEL) | Medium | Unknown |
+| Model            | Year    | Key mechanism                                                         | Conformer sensitivity               | Complexity                  | Dependencies                 |
+| ---------------- | ------- | --------------------------------------------------------------------- | ----------------------------------- | --------------------------- | ---------------------------- |
+| **ComENet**      | 2022    | Distance + angle + azimuth + **torsion** (4-atom)                     | Best — completeness guarantee       | ~400 lines                  | PyG, torch_scatter, sympy    |
+| **GemNet-T**     | 2021    | Quadruplet message passing with torsion angles                        | Strong                              | ~2,800 lines across 9 files | torch_scatter                |
+| **MACE**         | 2022-23 | Multi-body messages (3+ atom correlations) via symmetric contractions | Strong — higher-order than pairwise | Medium                      | None (pure PyTorch possible) |
+| **ViSNet**       | 2023    | PaiNN successor with angular information                              | Strong — direct PaiNN extension     | Medium                      | Unknown                      |
+| **EquiformerV2** | 2023    | Equivariant transformer with SO(3) irreps                             | SOTA on OC20                        | Heavy                       | e3nn                         |
+| **TensorNet**    | 2023    | Cartesian tensor message passing                                      | Competitive, very fast              | Medium                      | None                         |
+| **LEFTNet**      | 2023    | Local equivariant frame + substructure encoding                       | Strong (tested in MARCEL)           | Medium                      | Unknown                      |
 
 ## Key design choices
 

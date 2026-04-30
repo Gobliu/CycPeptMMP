@@ -55,11 +55,11 @@ Two one-sided ReLU hinges for the tails + one L2 pin for the middle. `O(B)` per 
 
 Natural bucket edges (commit deliberately — the split drives loss dynamics):
 
-| Bucket | Label edge | Count | Share |
-|---|---|---:|---:|
-| Positive | `y > −5` | ~304 | 6% |
-| Fence | `−6 ≤ y ≤ −5` | ~3078 | 60% |
-| Negative | `y < −6` | ~1778 | 34% |
+| Bucket   | Label edge    | Count | Share |
+| -------- | ------------- | ----: | ----: |
+| Positive | `y > −5`      |  ~304 |    6% |
+| Fence    | `−6 ≤ y ≤ −5` | ~3078 |   60% |
+| Negative | `y < −6`      | ~1778 |   34% |
 
 (counts from `data/pampa_bin_counts_bw0p5.pt`, ~5160 peptides total)
 
@@ -103,15 +103,15 @@ using an unlabeled peptide set (ChEMBL subset). Semi-supervised; makes the distr
 
 ## 5. Comparison to pairwise ranking (`ranking-aware-loss.md`)
 
-| | Pairwise ranking | Fence-sphere |
-|---|---|---|
-| Complexity | `O(B²)` pairs | `O(B)` per sample |
-| Batch sampler | Quartile-stratified required | None |
-| Signal | Full within-batch ordering | 3-bucket classification at sphere |
-| Reference | Other samples in batch | Fixed sphere radius (1) |
-| Intra-bucket ranking | Preserved | Lost (unless L1 top-up added) |
-| Selection-bias prior | Not addressed | Implicit via R^d init geometry |
-| Novelty | Pairwise ranking well-established in molecular ML | Selection-bias geometry is new for this domain |
+|                      | Pairwise ranking                                  | Fence-sphere                                   |
+| -------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| Complexity           | `O(B²)` pairs                                     | `O(B)` per sample                              |
+| Batch sampler        | Quartile-stratified required                      | None                                           |
+| Signal               | Full within-batch ordering                        | 3-bucket classification at sphere              |
+| Reference            | Other samples in batch                            | Fixed sphere radius (1)                        |
+| Intra-bucket ranking | Preserved                                         | Lost (unless L1 top-up added)                  |
+| Selection-bias prior | Not addressed                                     | Implicit via R^d init geometry                 |
+| Novelty              | Pairwise ranking well-established in molecular ML | Selection-bias geometry is new for this domain |
 
 ---
 
@@ -158,11 +158,11 @@ If Fence-sphere wins, the paper's natural center of gravity shifts from "MD help
 
 ### Step 2 — Decision criteria
 
-| Result | Action |
-|---|---|
-| Fence beats L1 on Spearman / Precision@K | Approach has general merit → continue |
-| Fence helps 4D *more* than 2D | Helps the scientific claim → escalate |
-| Neither | Pivot. Consider pairwise ranking, tail-focused evaluation, or scaffold split |
+| Result                                   | Action                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| Fence beats L1 on Spearman / Precision@K | Approach has general merit → continue                                        |
+| Fence helps 4D *more* than 2D            | Helps the scientific claim → escalate                                        |
+| Neither                                  | Pivot. Consider pairwise ranking, tail-focused evaluation, or scaffold split |
 
 Judge on **ranking metrics, not MAE**. MAE is expected to degrade under a classification-flavored loss; ranking is what should improve.
 

@@ -21,29 +21,29 @@ comparable across all five sources.
 
 The CycPeptMPDB Kelly entries cover four library scaffolds:
 
-| library | count | scaffold variant |
-|---|---:|---|
-| L1 | 1,098 | sublibrary-controlled stereo at backbone positions 1, 2, 8, 9 (16 sub-libraries) |
-| L2 | 85 | fixed scaffold (`Ac-L-Pro` / `L-Thr` / **`D-MeLeu`** / `D-Pro` / `L-Leu`) |
-| L3 | 128 | same as L2 except position 3 is **`D-Leu`** (one less methyl) |
-| L4 | 85 | same as L2 except positions 1↔2 carry Thr/Pro instead of Pro/Thr |
+| library | count | scaffold variant                                                                 |
+| ------- | ----: | -------------------------------------------------------------------------------- |
+| L1      | 1,098 | sublibrary-controlled stereo at backbone positions 1, 2, 8, 9 (16 sub-libraries) |
+| L2      |    85 | fixed scaffold (`Ac-L-Pro` / `L-Thr` / **`D-MeLeu`** / `D-Pro` / `L-Leu`)        |
+| L3      |   128 | same as L2 except position 3 is **`D-Leu`** (one less methyl)                    |
+| L4      |    85 | same as L2 except positions 1↔2 carry Thr/Pro instead of Pro/Thr                 |
 
 Library 5 (Kelly's residue-substitution library) appears in the paper SI
 but is **not** in CycPeptMPDB.
 
 Per-position scaffold table (L1–L4):
 
-| position | L1 | L2 | L3 | L4 |
-|---|---|---|---|---|
-| 1 | L/D-Pro (sublib) | Ac-L-Pro | Ac-L-Pro | **Ac-L-Thr** |
-| 2 | L/D-MeLeu (sublib) | L-Thr | L-Thr | **L-Pro** |
-| 3 | L-Thr | D-MeLeu | **D-Leu** | D-MeLeu |
-| 4 | variable Leu | variable Leu | variable Leu | variable Leu |
-| 5 | variable Leu | variable Leu | variable Leu | variable Leu |
-| 6 | variable Leu | variable Leu | variable Leu | variable Leu |
-| 7 | variable Ala | variable Ala | variable Ala | variable Ala |
-| 8 | L/D-Leu (sublib) | D-Pro | D-Pro | D-Pro |
-| 9 | L/D-Pro (sublib) | L-Leu | L-Leu | L-Leu |
+| position | L1                 | L2           | L3           | L4           |
+| -------- | ------------------ | ------------ | ------------ | ------------ |
+| 1        | L/D-Pro (sublib)   | Ac-L-Pro     | Ac-L-Pro     | **Ac-L-Thr** |
+| 2        | L/D-MeLeu (sublib) | L-Thr        | L-Thr        | **L-Pro**    |
+| 3        | L-Thr              | D-MeLeu      | **D-Leu**    | D-MeLeu      |
+| 4        | variable Leu       | variable Leu | variable Leu | variable Leu |
+| 5        | variable Leu       | variable Leu | variable Leu | variable Leu |
+| 6        | variable Leu       | variable Leu | variable Leu | variable Leu |
+| 7        | variable Ala       | variable Ala | variable Ala | variable Ala |
+| 8        | L/D-Leu (sublib)   | D-Pro        | D-Pro        | D-Pro        |
+| 9        | L/D-Pro (sublib)   | L-Leu        | L-Leu        | L-Leu        |
 
 In CycPeptMPDB the `Sequence` column is length 10 — the leading `ac-`
 encodes the N-terminal acetyl group as a separate monomer, then 9 backbone
@@ -55,12 +55,12 @@ Sequence (so scaffold position N corresponds to `position = N + 1`).**
 
 Each library has its own lariat ester connectivity:
 
-| library | HELM connectivity | side-chain donor → backbone acceptor |
-|---|---|---|
-| L1 | `4:R3-10:R2` | Thr⁴ side-chain hydroxyl → backbone of position 10 (Pro/dPro) |
-| L2 | `3:R3-10:R2` | Thr³ side-chain → position 10 (dPro) |
-| L3 | `3:R3-10:R2` | same as L2 |
-| L4 | `2:R3-10:R2` | Thr² side-chain (positions 1/2 swapped) → position 10 (dPro) |
+| library | HELM connectivity | side-chain donor → backbone acceptor                          |
+| ------- | ----------------- | ------------------------------------------------------------- |
+| L1      | `4:R3-10:R2`      | Thr⁴ side-chain hydroxyl → backbone of position 10 (Pro/dPro) |
+| L2      | `3:R3-10:R2`      | Thr³ side-chain → position 10 (dPro)                          |
+| L3      | `3:R3-10:R2`      | same as L2                                                    |
+| L4      | `2:R3-10:R2`      | Thr² side-chain (positions 1/2 swapped) → position 10 (dPro)  |
 
 The per-pair HELM connectivity check in `compute_kelly_pairs.py` therefore
 **automatically rejects** all cross-library Hamming-1 candidates except
@@ -92,7 +92,7 @@ Townsend pipeline):
 2. Verify each library has a single, consistent HELM connectivity.
 3. Hamming-1 screen on the `Sequence` column.
 4. HELM connectivity verification per pair.
-5. Categorise via the 7-bucket taxonomy (`{D/L flip, methylation,
+5. Categorise via the 7-category taxonomy (`{D/L flip, methylation,
    residue substitution}`; `n_changes ∈ {1, 2, 3}`).
 
 No `|pampa_diff|` filter is applied during enumeration; consumer code
@@ -108,28 +108,28 @@ Sub-library positions (Pro¹/Pro⁹ in L1) are stereo-only by design, and
 the L2↔L3 cross-library difference at position 4 is also stereo+methyl
 (Me_dL ↔ dL: D stays, methyl removed) → **methylation alone**.
 
-Resulting taxonomy buckets:
+Resulting taxonomy categories:
 
-| n_changes | category | count |
-|---:|---|---:|
-| 1 | D/L flip | 2,208 |
-| 1 | methylation | 1,099 |
-| 1 | residue substitution | 0 (physically impossible) |
-| 2 | D/L flip + methylation | 981 |
-| 2 | D/L flip + residue substitution | 0 |
-| 2 | methylation + residue substitution | 0 |
-| 3 | D/L flip + methylation + residue substitution | 0 |
-| | **total** | **4,288** |
+| n_changes | category                                      |                     count |
+| --------: | --------------------------------------------- | ------------------------: |
+|         1 | D/L flip                                      |                     2,208 |
+|         1 | methylation                                   |                     1,099 |
+|         1 | residue substitution                          | 0 (physically impossible) |
+|         2 | D/L flip + methylation                        |                       981 |
+|         2 | D/L flip + residue substitution               |                         0 |
+|         2 | methylation + residue substitution            |                         0 |
+|         3 | D/L flip + methylation + residue substitution |                         0 |
+|           | **total**                                     |                 **4,288** |
 
 ## By library pair
 
 | library_i | library_j | pairs |
-|---|---|---:|
-| L1 | L1 | 3,449 |
-| L2 | L2 | 191 |
-| L3 | L2 | 49 |
-| L3 | L3 | 411 |
-| L4 | L4 | 188 |
+| --------- | --------- | ----: |
+| L1        | L1        | 3,449 |
+| L2        | L2        |   191 |
+| L3        | L2        |    49 |
+| L3        | L3        |   411 |
+| L4        | L4        |   188 |
 
 Only 49 cross-library pairs (all L2↔L3, all at scaffold position 3 =
 Sequence position 4 = methyl flip on the Me_dL ↔ dL scaffold). All other
@@ -141,11 +141,11 @@ construction) or scaffold differences at ≥3 positions (Hamming distance
 
 Sequence position numbering (1 = `ac-`; 2–10 = scaffold positions 1–9):
 
-| category | seq pos 2 (Pro¹) | seq pos 3 (MeLeu²) | seq pos 4 (Thr/scaffold) | seq pos 5–8 (variable Leu/Ala) | seq pos 9 (Leu⁸) | seq pos 10 (Pro⁹) |
-|---|---:|---:|---:|---:|---:|---:|
-| D/L flip | 305 | 291 | 0 | 1,166 | 220 | 226 |
-| methylation | 0 | 0 | 49 | 1,050 | 0 | 0 |
-| D/L flip + methylation | 0 | 0 | 0 | 981 | 0 | 0 |
+| category               | seq pos 2 (Pro¹) | seq pos 3 (MeLeu²) | seq pos 4 (Thr/scaffold) | seq pos 5–8 (variable Leu/Ala) | seq pos 9 (Leu⁸) | seq pos 10 (Pro⁹) |
+| ---------------------- | ---------------: | -----------------: | -----------------------: | -----------------------------: | ---------------: | ----------------: |
+| D/L flip               |              305 |                291 |                        0 |                          1,166 |              220 |               226 |
+| methylation            |                0 |                  0 |                       49 |                          1,050 |                0 |                 0 |
+| D/L flip + methylation |                0 |                  0 |                        0 |                            981 |                0 |                 0 |
 
 The 49 methylation pairs at sequence position 4 are exactly the cross-library
 L2↔L3 scaffold-methyl pairs (D-MeLeu³ ↔ D-Leu³). Variable-position breakdowns
@@ -171,13 +171,13 @@ high-confidence cross-validation of both pipelines.
 
 ## Files
 
-| file | content |
-|---|---|
-| `scripts/compute_kelly_pairs.py` | Sequence-based enumeration with per-pair HELM verification |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.pkl` | 4,288 Kelly pairs (no PAMPA filter) |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.log` | per-category, per-position, per-library, per-cotest counts |
+| file                                                             | content                                                                          |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `scripts/compute_kelly_pairs.py`                                 | Sequence-based enumeration with per-pair HELM verification                       |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.pkl`          | 4,288 Kelly pairs (no PAMPA filter)                                              |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pairs.log`          | per-category, per-position, per-library, per-cotest counts                       |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | RDKit-topology stereo-flip pair set across all sources — independent cross-check |
-| `docs/experiments/kelly-name-decoding.md` | full technical detail on name format and pair-categorisation rules |
+| `docs/experiments/kelly-name-decoding.md`                        | full technical detail on name format and pair-categorisation rules               |
 
 ## Out of scope
 

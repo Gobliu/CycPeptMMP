@@ -31,16 +31,16 @@ The arguments above are conceptual. To confirm they manifest on CycPeptMPDB-4D, 
 
 **Error concentrates at the tails, with consistent direction** ([`tail_errors.py`](../../scripts/regression_diagnostics/tail_errors.py); n = 3,330). Binning by true PAMPA at width 0.5:
 
-| Bin | n | MAE | Mean signed error |
-|---|---:|---:|---:|
-| [−8, −7.5) | 214 | 1.334 | **−1.281** |
-| [−7.5, −7) | 86 | 0.556 | −0.490 |
-| [−7, −6.5) | 277 | 0.491 | −0.381 |
-| [−6.5, −6) | 578 | 0.316 | −0.169 |
-| [−6, −5.5) | 989 | **0.229** | +0.002 |
-| [−5.5, −5) | 993 | 0.258 | +0.203 |
-| [−5, −4.5) | 185 | 0.284 | +0.270 |
-| [−4.5, −4] | 8 | 1.342 | **+1.342** |
+| Bin        |    n |       MAE | Mean signed error |
+| ---------- | ---: | --------: | ----------------: |
+| [−8, −7.5) |  214 |     1.334 |        **−1.281** |
+| [−7.5, −7) |   86 |     0.556 |            −0.490 |
+| [−7, −6.5) |  277 |     0.491 |            −0.381 |
+| [−6.5, −6) |  578 |     0.316 |            −0.169 |
+| [−6, −5.5) |  989 | **0.229** |            +0.002 |
+| [−5.5, −5) |  993 |     0.258 |            +0.203 |
+| [−5, −4.5) |  185 |     0.284 |            +0.270 |
+| [−4.5, −4] |    8 |     1.342 |        **+1.342** |
 
 MAE is 6× higher in the extreme bins than in the bulk. Mean signed error sweeps monotonically from **−1.28** (over-predicts permeability at the impermeable tail) to **+1.34** (under-predicts permeability at the permeable tail), crossing zero right in the bulk. The permeable tail — exactly where the deployment decision lives — is where both the magnitude and the direction of error are worst.
 
@@ -48,13 +48,13 @@ MAE is 6× higher in the extreme bins than in the bulk. Mean signed error sweeps
 
 **Aggregate rank metrics look fine; small-K ranking is catastrophic** ([`ranking_metrics.py`](../../scripts/regression_diagnostics/ranking_metrics.py); n = 3,330). Spearman ρ = 0.74 and Kendall τ = 0.56 are respectable. But the deployment question — "which K peptides do I synthesize next?" — at small K:
 
-| K | Precision@K | Random (= K/n) | Lift |
-|---:|---:|---:|---:|
-| 5 | **0.000** | 0.002 | 0× |
-| 10 | 0.200 | 0.003 | 67× |
-| 20 | 0.250 | 0.006 | 42× |
-| 50 | 0.420 | 0.015 | 28× |
-| 100 | 0.460 | 0.030 | 15× |
+|    K | Precision@K | Random (= K/n) | Lift |
+| ---: | ----------: | -------------: | ---: |
+|    5 |   **0.000** |          0.002 |   0× |
+|   10 |       0.200 |          0.003 |  67× |
+|   20 |       0.250 |          0.006 |  42× |
+|   50 |       0.420 |          0.015 |  28× |
+|  100 |       0.460 |          0.030 |  15× |
 
 Of the 5 predicted-best peptides, **zero** are in the true top 5. Enrichment Factor at top 5% is 10× — a number that sounds great in aggregate — yet the first few candidates a chemist would actually pull off the shelf are not the right ones. A global scalar like ρ does not specially weight small-K mistakes; that is where a pairwise objective earns its keep.
 
@@ -64,12 +64,12 @@ Of the 5 predicted-best peptides, **zero** are in the true top 5. Enrichment Fac
 
 **The failure is not "the model is trivial"** ([`baseline_comparison.py`](../../scripts/regression_diagnostics/baseline_comparison.py); n = 3,330). The same 10-fold CV, four predictors:
 
-| Baseline | MAE | R² | Spearman ρ | Var(ŷ)/Var(y) |
-|---|---:|---:|---:|---:|
-| DMPNN (model) | **0.36** | **0.51** | **0.74** | 0.52 |
-| predict-mean | 0.59 | 0.00 | −0.02 | 0.00 |
-| predict-median | 0.57 | 0.00 | −0.02 | 0.00 |
-| cLogP + MW linreg | 0.57 | 0.02 | 0.29 | 0.02 |
+| Baseline          |      MAE |       R² | Spearman ρ | Var(ŷ)/Var(y) |
+| ----------------- | -------: | -------: | ---------: | ------------: |
+| DMPNN (model)     | **0.36** | **0.51** |   **0.74** |          0.52 |
+| predict-mean      |     0.59 |     0.00 |      −0.02 |          0.00 |
+| predict-median    |     0.57 |     0.00 |      −0.02 |          0.00 |
+| cLogP + MW linreg |     0.57 |     0.02 |       0.29 |          0.02 |
 
 DMPNN outperforms every trivial baseline on every metric — the representation is learning a real signal, and the MAE / R² / ρ comparison is doing its discriminative job here. The problem is not that metrics fail to distinguish a useful model from a trivial one; it is that a useful model under plain L1 still leaves P@5 = 0 on the table. The *objective* is what needs to change, not the backbone.
 
@@ -77,11 +77,11 @@ DMPNN outperforms every trivial baseline on every metric — the representation 
 
 **AUC-ROC is flat; AUPRC crashes as the threshold tightens** ([`auprc_thresholds.py`](../../scripts/regression_diagnostics/auprc_thresholds.py); n = 3,330). Treating the continuous prediction as a ranking score and scoring the binary "is this peptide permeable?" decision at three label thresholds:
 
-| Label threshold | Positive rate | AUPRC | AUC-ROC |
-|---|---:|---:|---:|
-| PAMPA > −6   (lax: "not impermeable") | 65% | 0.921 | 0.871 |
-| PAMPA > −5.5 (chemist-relevant) | 35% | **0.780** | 0.864 |
-| PAMPA > −5   (deployment tail) | 5% | **0.492** | 0.904 |
+| Label threshold                       | Positive rate |     AUPRC | AUC-ROC |
+| ------------------------------------- | ------------: | --------: | ------: |
+| PAMPA > −6   (lax: "not impermeable") |           65% |     0.921 |   0.871 |
+| PAMPA > −5.5 (chemist-relevant)       |           35% | **0.780** |   0.864 |
+| PAMPA > −5   (deployment tail)        |            5% | **0.492** |   0.904 |
 
 AUC-ROC stays in a tight band (0.86–0.90) across the ladder — by that metric the model looks uniformly strong. AUPRC tells the real story: as the positive set tightens toward the peptides a chemist would actually pull off the shelf, precision at matched recall collapses. This is the classification view of the same P@5 = 0 failure, and it's why AUC-ROC should not be the headline number for this task.
 
@@ -107,17 +107,17 @@ An evaluation panel (tail-MAE, Spearman ρ, AUPRC at threshold, Precision@K) dia
 
 **Proposed evaluation panel** (every model judged on the same panel; demote global MAE from primary to sanity check):
 
-| Tier | Decision | Metric |
-|---|---|---|
-| **Primary** | Which peptide do I synthesize next? | **P@5, P@10, P@20** |
-| **Primary** | Are my top picks really permeable? | **AUPRC at PAMPA > −5.5** (chemist-validated: 36% positive) |
-| **Primary** | How much lift over random? | **Enrichment Factor at top 5%** |
-| Secondary | Are tail extremes also found? | AUPRC at PAMPA > −5 (6% positive, stress test) |
-| Secondary | Does the model handle the tails magnitude-wise? | MAE split by target bin; tail MAE on PAMPA ≥ −5.5 |
-| Secondary | How good is the overall ranking? | Spearman ρ |
-| Sanity check | Does the model beat trivial baselines? | MAE / ρ vs "predict mean" and "cLogP + MW regression" |
-| **Demote** | Global magnitude accuracy | MAE, RMSE, R² (average over the bulk; hide tail failures) |
-| **Avoid** | — | AUC-ROC at any threshold, AUPRC at PAMPA > −6 (both too lax to catch tail failures) |
+| Tier         | Decision                                        | Metric                                                                              |
+| ------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Primary**  | Which peptide do I synthesize next?             | **P@5, P@10, P@20**                                                                 |
+| **Primary**  | Are my top picks really permeable?              | **AUPRC at PAMPA > −5.5** (chemist-validated: 36% positive)                         |
+| **Primary**  | How much lift over random?                      | **Enrichment Factor at top 5%**                                                     |
+| Secondary    | Are tail extremes also found?                   | AUPRC at PAMPA > −5 (6% positive, stress test)                                      |
+| Secondary    | Does the model handle the tails magnitude-wise? | MAE split by target bin; tail MAE on PAMPA ≥ −5.5                                   |
+| Secondary    | How good is the overall ranking?                | Spearman ρ                                                                          |
+| Sanity check | Does the model beat trivial baselines?          | MAE / ρ vs "predict mean" and "cLogP + MW regression"                               |
+| **Demote**   | Global magnitude accuracy                       | MAE, RMSE, R² (average over the bulk; hide tail failures)                           |
+| **Avoid**    | —                                               | AUC-ROC at any threshold, AUPRC at PAMPA > −6 (both too lax to catch tail failures) |
 
 ---
 
@@ -142,11 +142,11 @@ L_total = L1(y, ŷ) + λ · mean_{(i,j): y_i > y_j} max(0, margin − (ŷ_i − 
 
 ### Decomposition of responsibilities
 
-| Piece | Job |
-|---|---|
-| Ranking loss | Counter mean-collapse via ordering pressure + margin-driven spread |
-| L1 loss | Anchor predictions to correct magnitudes |
-| Quartile-stratified sampling (see below) | Give the ranking loss informative cross-quartile pairs |
+| Piece                                    | Job                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------ |
+| Ranking loss                             | Counter mean-collapse via ordering pressure + margin-driven spread |
+| L1 loss                                  | Anchor predictions to correct magnitudes                           |
+| Quartile-stratified sampling (see below) | Give the ranking loss informative cross-quartile pairs             |
 
 Each piece has exactly one job. The sampling strategy is *not* reshaping the L1 training distribution — the ranking term already does the anti-mean-collapse work. This separation keeps the paper story clean: we don't have to argue about rebalancing, calibration mismatch, or effective distribution — only about gradient quality for the ranking term.
 
@@ -158,12 +158,12 @@ The pairwise ranking term needs pairs with meaningful value separation to produc
 
 Quartile edges computed from the training-set PAMPA counts (see `data/pampa_bin_counts_bw0p5.pt`, ~4128 train peptides):
 
-| Quartile | PAMPA range | Count |
-|---|---|---:|
-| Q1 (bottom 25%) | ≤ −6.28 | ~1032 |
-| Q2 | (−6.28, −5.74] | ~1032 |
-| Q3 | (−5.74, −5.32] | ~1032 |
-| Q4 (top 25%) | > −5.32 | ~1032 |
+| Quartile        | PAMPA range    | Count |
+| --------------- | -------------- | ----: |
+| Q1 (bottom 25%) | ≤ −6.28        | ~1032 |
+| Q2              | (−6.28, −5.74] | ~1032 |
+| Q3              | (−5.74, −5.32] | ~1032 |
+| Q4 (top 25%)    | > −5.32        | ~1032 |
 
 At bs=8 with 2 per quartile, 516 batches/epoch:
 
@@ -174,16 +174,16 @@ At bs=8 with 2 per quartile, 516 batches/epoch:
 
 The full PAMPA distribution (bandwidth 0.5, raw PAMPA) from `pampa_bin_counts_bw0p5.pt`:
 
-| Bin | Count |
-|---|---:|
-| [−8, −7.5) | 336 |
-| [−7.5, −7) | 140 |
-| [−7, −6.5) | 405 |
-| [−6.5, −6) | 897 |
+| Bin            |    Count |
+| -------------- | -------: |
+| [−8, −7.5)     |      336 |
+| [−7.5, −7)     |      140 |
+| [−7, −6.5)     |      405 |
+| [−6.5, −6)     |      897 |
 | **[−6, −5.5)** | **1546** |
 | **[−5.5, −5)** | **1532** |
-| [−5, −4.5) | 287 |
-| **[−4.5, −4]** | **17** |
+| [−5, −4.5)     |      287 |
+| **[−4.5, −4]** |   **17** |
 
 Largest/smallest = 1546/17 = 91×. "1 sample per bin × 8 bins" at bs=8 would force the 17-peptide bin to be drawn ~30× per peptide per epoch — straight into memorization. The permeable tail that matters most for deployment would be the first thing the model overfits.
 

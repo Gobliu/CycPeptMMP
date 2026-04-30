@@ -8,13 +8,13 @@ Session date: 2026-04-24. How the source structure of `data/CycPeptMPDB-4D.csv` 
 
 Per-source counts and PAMPA statistics from the 4D subset:
 
-| Source | n | % | PAMPA mean | PAMPA std | PAMPA range |
-|---|---:|---:|---:|---:|---|
-| 2020_Townsend | 2960 | 57.4% | −5.97 | 1.19 | [−10.0, −4.0] |
-| 2021_Kelly | 1396 | 27.1% | −5.92 | 0.69 | [−9.0, −4.6] |
-| 2016_Furukawa | 688 | 13.3% | −6.11 | 1.09 | [−10.0, −4.8] |
-| 2015_Wang | 62 | 1.2% | −7.14 | 1.35 | [−10.0, −5.4] |
-| 2018_Naylor | 54 | 1.0% | −5.71 | 0.81 | [−7.9, −4.9] |
+| Source        |    n |     % | PAMPA mean | PAMPA std | PAMPA range   |
+| ------------- | ---: | ----: | ---------: | --------: | ------------- |
+| 2020_Townsend | 2960 | 57.4% |      −5.97 |      1.19 | [−10.0, −4.0] |
+| 2021_Kelly    | 1396 | 27.1% |      −5.92 |      0.69 | [−9.0, −4.6]  |
+| 2016_Furukawa |  688 | 13.3% |      −6.11 |      1.09 | [−10.0, −4.8] |
+| 2015_Wang     |   62 |  1.2% |      −7.14 |      1.35 | [−10.0, −5.4] |
+| 2018_Naylor   |   54 |  1.0% |      −5.71 |      0.81 | [−7.9, −4.9]  |
 
 **Peptides shared across sources: 2** (out of 5140 structurally-unique peptides across 5160 rows).
 
@@ -30,11 +30,11 @@ Three structural facts drop out:
 
 The paper's variability numbers (Liu et al. 2025, *J Cheminformatics*, Table 1):
 
-| Variability type | Value | n | Source of estimate |
-|---|---:|---:|---|
-| Intra-record (PAMPA) | 0.098 ± 0.107 | 688 | Furukawa peptides — **in 4D.csv** |
-| Intra-report (PAMPA) | 0.206 ± 0.191 | 21 | Furukawa 2016 — **in 4D.csv** |
-| Inter-report (PAMPA) | 0.867 ± 0.631 | 19 | Full CycPeptMPDB — **not in 4D.csv overlap** |
+| Variability type     |         Value |    n | Source of estimate                           |
+| -------------------- | ------------: | ---: | -------------------------------------------- |
+| Intra-record (PAMPA) | 0.098 ± 0.107 |  688 | Furukawa peptides — **in 4D.csv**            |
+| Intra-report (PAMPA) | 0.206 ± 0.191 |   21 | Furukawa 2016 — **in 4D.csv**                |
+| Inter-report (PAMPA) | 0.867 ± 0.631 |   19 | Full CycPeptMPDB — **not in 4D.csv overlap** |
 
 Consequence:
 
@@ -93,13 +93,13 @@ For small sources, prefer **ranking-robust metrics over magnitude metrics**:
 
 With 5 sources and no cross-source overlap, random split and scaffold split both leak source identity into training. LOSO holds an entire source out. Not all 5 folds are useful, though — training-data loss confounds the generalization signal when the held-out source is large.
 
-| Fold | Train size | Test size | Useful? |
-|---|---:|---:|---|
-| LOSO-Furukawa | 4472 | 688 | **Primary** — largest clean LOSO, calibrated noise floor |
-| LOSO-Wang | 5098 | 62 | Diversity probe — small N, no calibrated floor |
-| LOSO-Naylor | 5106 | 54 | Diversity probe — small N, no calibrated floor |
-| LOSO-Townsend | 2200 | 2960 | No — loses 57% training; test set larger than remaining training set |
-| LOSO-Kelly | 3764 | 1396 | No — loses 27% training; same concern at smaller scale |
+| Fold          | Train size | Test size | Useful?                                                              |
+| ------------- | ---------: | --------: | -------------------------------------------------------------------- |
+| LOSO-Furukawa |       4472 |       688 | **Primary** — largest clean LOSO, calibrated noise floor             |
+| LOSO-Wang     |       5098 |        62 | Diversity probe — small N, no calibrated floor                       |
+| LOSO-Naylor   |       5106 |        54 | Diversity probe — small N, no calibrated floor                       |
+| LOSO-Townsend |       2200 |      2960 | No — loses 57% training; test set larger than remaining training set |
+| LOSO-Kelly    |       3764 |      1396 | No — loses 27% training; same concern at smaller scale               |
 
 ### LOSO-Furukawa as the primary generalization test
 

@@ -22,14 +22,14 @@ Wang/Naylor/Townsend/Kelly.
 The hexameric scaffold has fixed positions and variable positions. Position
 4 is `Nle` and position 3 (Library 1) or Library-2-determined Leu³.
 
-| HELM pos | role | Library 1 | Library 2 |
-|---|---|---|---|
-| 1 | R¹ peptide | L, A, F, Nal (all L) | A, dA, F, dF |
-| 2 | R² peptoid | 10 peptoids (A11–A20) | 3 peptoids (A12, A14, A15) |
-| 3 | Leu³ | meL (fixed) | L, dL, meL, Me_dL |
-| 4 | Nle⁴ | Nle (fixed) | Nle (fixed) |
-| 5 | Pro⁵ | dP (fixed) | P, dP |
-| 6 | R⁶ peptoid | 10 peptoids (A01–A10) | 3 peptoids (A01, A04, A08) |
+| HELM pos | role       | Library 1             | Library 2                  |
+| -------- | ---------- | --------------------- | -------------------------- |
+| 1        | R¹ peptide | L, A, F, Nal (all L)  | A, dA, F, dF               |
+| 2        | R² peptoid | 10 peptoids (A11–A20) | 3 peptoids (A12, A14, A15) |
+| 3        | Leu³       | meL (fixed)           | L, dL, meL, Me_dL          |
+| 4        | Nle⁴       | Nle (fixed)           | Nle (fixed)                |
+| 5        | Pro⁵       | dP (fixed)            | P, dP                      |
+| 6        | R⁶ peptoid | 10 peptoids (A01–A10) | 3 peptoids (A01, A04, A08) |
 
 **Library 1** (400 rows, 10 sub-libraries 1.1–1.10): the sub-library is
 defined by R⁶ (1.1 = A01, 1.2 = A02, …, 1.10 = A10). Within each
@@ -94,23 +94,23 @@ Script: `scripts/compute_furukawa_pairs.py`. Method:
 2. Hamming-1 screen on the residue list (across both libraries).
 3. HELM verification per pair: paired peptides must share an identical
    HELM connectivity block.
-4. Categorise via the 7-bucket taxonomy
+4. Categorise via the 7-category taxonomy
    (`{D/L flip, methylation, residue substitution}` ∈ which of the three
    independent properties changed).
 
 No `|pampa_diff|` filter is applied during enumeration; consumer code
 applies one with `df[df.pampa_diff.abs() >= ...]` if needed.
 
-| `n_changes` | category | count |
-|---:|---|---:|
-| 1 | D/L flip | 486 |
-| 1 | methylation | 162 |
-| 1 | residue substitution | 5,298 |
-| 2 | D/L flip + methylation | 162 |
-| 2 | D/L flip + residue substitution | 198 |
-| 2 | methylation + residue substitution | 0 |
-| 3 | D/L flip + methylation + residue substitution | 0 |
-| | **total** | **6,306** |
+| `n_changes` | category                                      |     count |
+| ----------: | --------------------------------------------- | --------: |
+|           1 | D/L flip                                      |       486 |
+|           1 | methylation                                   |       162 |
+|           1 | residue substitution                          |     5,298 |
+|           2 | D/L flip + methylation                        |       162 |
+|           2 | D/L flip + residue substitution               |       198 |
+|           2 | methylation + residue substitution            |         0 |
+|           3 | D/L flip + methylation + residue substitution |         0 |
+|             | **total**                                     | **6,306** |
 
 Furukawa is dominated by **residue substitution** at the peptoid positions
 2 and 6. Methylation pairs occur exclusively at position 3 (Library 2
@@ -119,10 +119,10 @@ only), as designed.
 By library pair:
 
 | library_i | library_j | pairs |
-|---|---|---:|
+| --------- | --------- | ----: |
 | Library 1 | Library 1 | 4,200 |
 | Library 2 | Library 2 | 1,584 |
-| Library 2 | Library 1 | 522 |
+| Library 2 | Library 1 |   522 |
 
 The 522 cross-library pairs exist because the two libraries share three
 peptoid codes at position 2 (`Mono38`, `cHexCH2_Gly`, `pentyl_Gly`),
@@ -133,23 +133,23 @@ intersection can be Hamming-1 to a Library 2 row.
 
 ## Position breakdown
 
-| category | pos 1 | pos 2 | pos 3 | pos 5 | pos 6 |
-|---|---:|---:|---:|---:|---:|
-| D/L flip | 162 | 0 | 162 | 162 | 0 |
-| methylation | 0 | 0 | 162 | 0 | 0 |
-| residue substitution | 798 | 2,250 | 0 | 0 | 2,250 |
-| D/L flip + methylation | 0 | 0 | 162 | 0 | 0 |
-| D/L flip + residue substitution | 198 | 0 | 0 | 0 | 0 |
+| category                        | pos 1 | pos 2 | pos 3 | pos 5 | pos 6 |
+| ------------------------------- | ----: | ----: | ----: | ----: | ----: |
+| D/L flip                        |   162 |     0 |   162 |   162 |     0 |
+| methylation                     |     0 |     0 |   162 |     0 |     0 |
+| residue substitution            |   798 | 2,250 |     0 |     0 | 2,250 |
+| D/L flip + methylation          |     0 |     0 |   162 |     0 |     0 |
+| D/L flip + residue substitution |   198 |     0 |     0 |     0 |     0 |
 
 Position 4 (`Nle`) never changes.
 
 ## Files
 
-| file | content |
-|---|---|
-| `scripts/compute_furukawa_pairs.py` | Sequence-based enumeration with per-pair HELM verification |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl` | 6,306 Furukawa pairs (no PAMPA filter) |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.log` | per-category, per-position, per-library, per-cotest counts |
+| file                                                             | content                                                                                                                                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scripts/compute_furukawa_pairs.py`                              | Sequence-based enumeration with per-pair HELM verification                                                                                 |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl`       | 6,306 Furukawa pairs (no PAMPA filter)                                                                                                     |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.log`       | per-category, per-position, per-library, per-cotest counts                                                                                 |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources via RDKit topology clustering — independent cross-check for D/L-flip pairs in this file |
 
 The 1-step `D/L flip` Furukawa pairs in `furukawa_pairs.pkl` overlap with

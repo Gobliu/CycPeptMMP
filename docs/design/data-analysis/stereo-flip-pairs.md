@@ -59,24 +59,24 @@ with open("/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl", "rb"
 
 Source: run of `scripts/cluster_by_topology.py` on CycPeptMPDB-4D (5160 peptides).
 
-| Quantity | Value |
-|---|---|
-| Total peptides | 5160 |
-| Total clusters | 829 |
-| Singleton clusters | 484 |
-| Multi-member clusters | 345 |
-| Peptides in multi-member clusters | 4676 |
+| Quantity                          | Value |
+| --------------------------------- | ----- |
+| Total peptides                    | 5160  |
+| Total clusters                    | 829   |
+| Singleton clusters                | 484   |
+| Multi-member clusters             | 345   |
+| Peptides in multi-member clusters | 4676  |
 
 ## Flip-count statistics (multi-member clusters only)
 
 Source: run of `scripts/compute_stereo_diff_matrices.py`.
 
-| Quantity | Value |
-|---|---|
-| Multi-member clusters | 345 |
-| Total unordered pairs | 76151 |
-| Max flip count | 8 |
-| **1-flip pairs** | **7006** (mean \|ΔPAMPA\| = 0.585) |
+| Quantity              | Value                              |
+| --------------------- | ---------------------------------- |
+| Multi-member clusters | 345                                |
+| Total unordered pairs | 76151                              |
+| Max flip count        | 8                                  |
+| **1-flip pairs**      | **7006** (mean \|ΔPAMPA\| = 0.585) |
 
 Non-monotonic trend in mean |ΔPAMPA| vs flip count — peaks at 2–3 flips, then
 decreases — suggests stereochemistry effects are **not additive**, consistent
@@ -92,22 +92,22 @@ Baseline for interpreting signal size: intra-report PAMPA std ≈ 0.206
 
 **Per-source breakdown of single-source clusters:**
 
-| Source | Clusters | Peptides in clusters | 1-flip pairs |
-|---|---:|---:|---:|
-| 2020_Townsend | 242 | 2949 | 4307 |
-| 2021_Kelly | 58 | 1392 | 2208 |
-| 2016_Furukawa | 36 | 306 | 486 |
-| 2015_Wang | 7 | 20 | 3 |
-| **total (single-source)** | **343** | **4667** | **7004** |
+| Source                    | Clusters | Peptides in clusters | 1-flip pairs |
+| ------------------------- | -------: | -------------------: | -----------: |
+| 2020_Townsend             |      242 |                 2949 |         4307 |
+| 2021_Kelly                |       58 |                 1392 |         2208 |
+| 2016_Furukawa             |       36 |                  306 |          486 |
+| 2015_Wang                 |        7 |                   20 |            3 |
+| **total (single-source)** |  **343** |             **4667** |     **7004** |
 
 2018_Naylor has **zero** single-source multi-member clusters — all its stereoisomer neighbors are in the mixed clusters below.
 
 **Mixed-source clusters:**
 
 | cluster_id | N members | Source composition | 1-flip pairs |
-|---|---:|---|---:|
-| 192 | 7 | Wang: 6, Naylor: 1 | 2 |
-| 203 | 2 | Wang: 1, Naylor: 1 | 0 |
+| ---------- | --------: | ------------------ | -----------: |
+| 192        |         7 | Wang: 6, Naylor: 1 |            2 |
+| 203        |         2 | Wang: 1, Naylor: 1 |            0 |
 
 Pair-level: 76144 / 76151 (99.99%) same-source; 7005 / 7006 1-flip pairs same-source.
 
@@ -122,18 +122,18 @@ For each of the 10 `strat_split_*` columns in
 `/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv` (source × PAMPA-quartile
 stratified 80/10/10; see `scripts/prepare_splits.py`):
 
-| split | test–test | one-test / one-non-test | any-test involvement |
-|---|---:|---:|---:|
-| strat_split_0 | 75 | 1314 | 1389 |
-| strat_split_1 | 70 | 1278 | 1348 |
-| strat_split_2 | 83 | 1256 | 1339 |
-| strat_split_3 | 78 | 1241 | 1319 |
-| strat_split_4 | 69 | 1261 | 1330 |
-| strat_split_5 | 65 | 1228 | 1293 |
-| strat_split_6 | 78 | 1215 | 1293 |
-| strat_split_7 | 71 | 1251 | 1322 |
-| strat_split_8 | 72 | 1244 | 1316 |
-| strat_split_9 | 78 | 1217 | 1295 |
+| split         | test–test | one-test / one-non-test | any-test involvement |
+| ------------- | --------: | ----------------------: | -------------------: |
+| strat_split_0 |        75 |                    1314 |                 1389 |
+| strat_split_1 |        70 |                    1278 |                 1348 |
+| strat_split_2 |        83 |                    1256 |                 1339 |
+| strat_split_3 |        78 |                    1241 |                 1319 |
+| strat_split_4 |        69 |                    1261 |                 1330 |
+| strat_split_5 |        65 |                    1228 |                 1293 |
+| strat_split_6 |        78 |                    1215 |                 1293 |
+| strat_split_7 |        71 |                    1251 |                 1322 |
+| strat_split_8 |        72 |                    1244 |                 1316 |
+| strat_split_9 |        78 |                    1217 |                 1295 |
 
 - **test–test**: both peptides are in test. Mean ≈ 74 per split, matches the
   7006 × 0.1² ≈ 70 expectation for a 10% test fraction. These are the pairs

@@ -72,14 +72,6 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/lr-scheduler-comparison.md`
 - `docs/experiments/rmsd-script.md`
 - `docs/experiments/wuxi-comparison.md`
-- `docs/experiments/stereo-flip-pairs.md`
-- `docs/experiments/mcs-near-twin-pairs.md`
-- `docs/experiments/kelly-name-decoding.md`
-- `docs/experiments/kelly-summary.md`
-- `docs/experiments/wang-summary.md`
-- `docs/experiments/naylor-summary.md`
-- `docs/experiments/furukawa-summary.md`
-- `docs/experiments/townsend-summary.md`
 - `docs/experiments/dl-flip-effect.md`
 - `docs/experiments/chemprop-dmpnn-baseline.md`
 - `docs/experiments/random-pair-pampa-diff.md`
@@ -88,6 +80,19 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/design/feature-fusion-design-discussion.md`
 - `docs/design/3d-gnn-backbone-comparison.md`
 - `docs/design/ranking-aware-loss.md`
+- `docs/design/matched-molecular-pair-design.md`
+- `docs/design/matched-molecular-pair-validation.md`
+- `docs/design/noise-floor-derivation.md`
+
+#### Data Analysis
+- `docs/design/data-analysis/matched-molecular-pair-data-summary.md`
+- `docs/design/data-analysis/kelly-summary.md`
+- `docs/design/data-analysis/wang-summary.md`
+- `docs/design/data-analysis/naylor-summary.md`
+- `docs/design/data-analysis/furukawa-summary.md`
+- `docs/design/data-analysis/townsend-summary.md`
+- `docs/design/data-analysis/kelly-name-decoding.md`
+- `docs/design/data-analysis/stereo-flip-pairs.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

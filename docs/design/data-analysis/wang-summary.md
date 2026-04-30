@@ -26,14 +26,14 @@ from HELM into the `Sequence` column of `CycPeptMPDB-4D.csv`.
 
 Wang's HELM monomer-code conventions:
 
-| code form | meaning | examples |
-|---|---|---|
-| bare `<X>` | L-X (or non-standard residue X) | `L`, `T`, `F`, `Ala(indol-2-yl)` |
-| `d<X>` (capital X) | D-X | `dL`, `dP`, `dF`, `dAla(indol-2-yl)` |
-| `me<X>` | N-methyl-L-X | `meL`, `meT`, `meY` |
-| `Me_<X>` | N-methyl-L-X (multi-letter codes) | `Me_Ala(indol-2-yl)` |
-| `Me_d<X>` | N-methyl-D-X | `Me_dL`, `Me_dA` |
-| `Sar` | sarcosine = N-methyl-Gly | (special case) |
+| code form          | meaning                           | examples                             |
+| ------------------ | --------------------------------- | ------------------------------------ |
+| bare `<X>`         | L-X (or non-standard residue X)   | `L`, `T`, `F`, `Ala(indol-2-yl)`     |
+| `d<X>` (capital X) | D-X                               | `dL`, `dP`, `dF`, `dAla(indol-2-yl)` |
+| `me<X>`            | N-methyl-L-X                      | `meL`, `meT`, `meY`                  |
+| `Me_<X>`           | N-methyl-L-X (multi-letter codes) | `Me_Ala(indol-2-yl)`                 |
+| `Me_d<X>`          | N-methyl-D-X                      | `Me_dL`, `Me_dA`                     |
+| `Sar`              | sarcosine = N-methyl-Gly          | (special case)                       |
 
 Residue alphabet observed in Wang: standard amino acids
 (L/A/F/P/V/I/R/K/N/T/Y/G), their D forms, N-methyl variants,
@@ -52,16 +52,16 @@ No `|pampa_diff|` filter is applied during enumeration; all Hamming-1
 pairs are kept. Consumer code can apply a threshold at use time with
 `df[df.pampa_diff.abs() >= ...]`.
 
-| `n_changes` | category | count |
-|---:|---|---:|
-| 1 | D/L flip               | 4  |
-| 1 | methylation            | 20 |
-| 1 | residue substitution   | 10 |
-| 2 | D/L flip + methylation | 0  |
-| 2 | D/L flip + residue substitution | 1 |
-| 2 | methylation + residue substitution | 2 |
-| 3 | D/L flip + methylation + residue substitution | 0 |
-| | **total** | **37** |
+| `n_changes` | category                                      |  count |
+| ----------: | --------------------------------------------- | -----: |
+|           1 | D/L flip                                      |      4 |
+|           1 | methylation                                   |     20 |
+|           1 | residue substitution                          |     10 |
+|           2 | D/L flip + methylation                        |      0 |
+|           2 | D/L flip + residue substitution               |      1 |
+|           2 | methylation + residue substitution            |      2 |
+|           3 | D/L flip + methylation + residue substitution |      0 |
+|             | **total**                                     | **37** |
 
 So 34 of the 37 pairs are clean 1-step modifications and 3 are 2-step
 (simultaneous residue swap plus another change). No 3-step pairs occur in
@@ -80,11 +80,11 @@ not concentrated at a single position.
 
 ## Files
 
-| file | content |
-|---|---|
-| `scripts/compute_wang_pairs.py` | builds the Wang pair file from the `Sequence` column |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.pkl` | 37 Wang pairs (no PAMPA filter) |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.log` | per-category and per-position counts |
+| file                                                             | content                                                                                                   |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `scripts/compute_wang_pairs.py`                                  | builds the Wang pair file from the `Sequence` column                                                      |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.pkl`           | 37 Wang pairs (no PAMPA filter)                                                                           |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.log`           | per-category and per-position counts                                                                      |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | stereo-flip pair set across all sources, including 3 within-Wang and a few mixed Wang+Naylor stereo pairs |
 
 The 4 "D/L flip only" Wang rows in `wang_pairs.pkl` overlap with the
