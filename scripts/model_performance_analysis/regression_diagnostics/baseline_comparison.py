@@ -40,7 +40,7 @@ from scipy import stats
 from sklearn.linear_model import LinearRegression
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 FIG_DIR = REPO_ROOT / "figures"
 DOCS_ROOT = REPO_ROOT / "docs" / "experiments"
 DATASET_CSV = REPO_ROOT / "data" / "CycPeptMPDB-4D.csv"

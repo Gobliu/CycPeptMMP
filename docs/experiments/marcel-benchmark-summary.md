@@ -29,7 +29,7 @@ SchNet, DimeNet++, GemNet, PaiNN, ClofNet, LEFTNet
 Improves over single-conformer in 48/54 experiments.
 
 ### 2. Aggregation: DeepSets > Self-Attention > Mean
-- DeepSets (MLP → sum → MLP): best in 42/54 experiments
+- DeepSets (MLP -> sum -> MLP): best in 42/54 experiments
 - Self-attention: inconsistent, sometimes hurts
 - Mean pooling: weakest
 

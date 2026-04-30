@@ -8,7 +8,7 @@ We need a backbone that distinguishes conformers of the same molecule — differ
 ### Implemented
 | Model     | Year | Key mechanism                                          | Conformer sensitivity                         | Params (hidden=128) | Dependencies |
 | --------- | ---- | ------------------------------------------------------ | --------------------------------------------- | ------------------- | ------------ |
-| **EGNN**  | 2021 | Scalar pairwise distance `\|\|x_i - x_j\|\|²`          | Weak — scalar distances lose directional info | 624K                | None         |
+| **EGNN**  | 2021 | Scalar pairwise distance `\|\|x_i - x_j\|\|^2`          | Weak — scalar distances lose directional info | 624K                | None         |
 | **PaiNN** | 2021 | Direction vectors `r̂_ij` + equivariant vector features | Good — demonstrated on ferrocene              | 994K                | None         |
 
 ### Considered but not implemented
@@ -33,11 +33,11 @@ We need a backbone that distinguishes conformers of the same molecule — differ
 For conformer discrimination, torsion sensitivity matters most — backbone conformers differ primarily in dihedral angles.
 
 ### Torsion encoding without 4-body message passing
-ComENet's approach: for each edge (i,j), find nearest-neighbor reference atoms a and b, compute torsion angle τ(a,i,j,b), and attach as an edge feature. Message passing stays pairwise — torsion just enriches the edge.
+ComENet's approach: for each edge (i,j), find nearest-neighbor reference atoms a and b, compute torsion angle tau(a,i,j,b), and attach as an edge feature. Message passing stays pairwise — torsion just enriches the edge.
 
-This could be added to PaiNN's filter network: `filter = g(||r_ij||, θ, τ)` instead of `filter = g(||r_ij||)`. ~50 lines on top of current PaiNN, no new dependencies.
+This could be added to PaiNN's filter network: `filter = g(||r_ij||, theta, tau)` instead of `filter = g(||r_ij||)`. ~50 lines on top of current PaiNN, no new dependencies.
 
-### Computational cost (correlation order × angular momentum L)
+### Computational cost (correlation order x angular momentum L)
 For MACE:
 - correlation=2, L=0: ~SchNet cost (cheap)
 - correlation=2, L=1: ~PaiNN cost

@@ -45,7 +45,7 @@ import pandas as pd
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
 DATA_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 CSV_PATH = DATA_DIR / "CycPeptMPDB-4D.csv"
 EXP_DIR = REPO_ROOT / "experiments" / "chemprop" / "baseline"

@@ -17,7 +17,7 @@ At 50 epochs, lr=1e-4 no-scheduler slightly beats cosine on validation (0.196 vs
 
 ### Extended run (200 epochs)
 
-| LR | Scheduler | Best Valid MAE | Best Epoch | Test MAE | Test RMSE | Test Pearson | Test R² |
+| LR | Scheduler | Best Valid MAE | Best Epoch | Test MAE | Test RMSE | Test Pearson | Test R^2 |
 |----|-----------|---------------|-----------|----------|-----------|-------------|---------|
 | 5e-4 | Cosine | 0.1880 | ~136 | 0.1862 | 0.2790 | 0.6980 | 0.4796 |
 | 1e-4 | None | 0.1890 | ~66 | 0.2022 | 0.2949 | 0.6645 | 0.4186 |

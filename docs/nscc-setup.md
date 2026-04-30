@@ -16,8 +16,8 @@ followed by a conformer-level Transformer in ensemble mode.
 | Peak RAM             | ~38 GB  |
 | Time per epoch       | ~4–5 min |
 
-A GPU with **≥32 GB VRAM** is recommended (e.g. V100-32GB, A100-40GB/80GB).
-The cache file is **21 GB**, so the node needs **≥64 GB system RAM**.
+A GPU with **>=32 GB VRAM** is recommended (e.g. V100-32GB, A100-40GB/80GB).
+The cache file is **21 GB**, so the node needs **>=64 GB system RAM**.
 
 ---
 
@@ -262,5 +262,5 @@ Conformer Transformer: `d_model=128, n_heads=4, n_layers=2, pooling=cls`.
 | `DGLError: Device API cuda is not enabled` | CPU-only DGL from pip | Use conda install (step 2e) |
 | `FileNotFoundError: libgraphbolt_pytorch_*` | Graphbolt version mismatch | Apply the patch in step 2f |
 | OOM on GPU | batch_size too large for VRAM | Keep batch_size=4 for 32GB; try 8 on A100-80GB |
-| OOM on CPU/RAM | Cache file loading | Request ≥64 GB RAM in PBS |
+| OOM on CPU/RAM | Cache file loading | Request >=64 GB RAM in PBS |
 | `ModuleNotFoundError: torch_sparse` | Missing or version-mismatched | Reinstall with correct PyG wheel index (step 2d) |

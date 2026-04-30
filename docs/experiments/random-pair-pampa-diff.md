@@ -9,7 +9,7 @@ Two baselines for "how big is a typical PAMPA gap":
   substitution) — measures the per-step modification effect size.
 
 Inputs: `CycPeptMPDB-4D.csv`, `<source>_pairs.pkl[n_changes == 1]`.
-Script: `scripts/random_pair_pampa_diff.py`.
+Script: `scripts/data_analysis/random_pair_pampa_diff.py`.
 
 ## Method
 
@@ -38,23 +38,23 @@ Units throughout: log₁₀(P_app, cm/s).
 
 ## Reference scales
 
-- **Measurement noise**: τ ≈ 0.3 (1σ for the difference of two independent
-  Lokey-lab PAMPA measurements). Random-pair |diff| is **2.5–3.5× the
+- **Measurement noise**: tau ~ 0.3 (1sigma for the difference of two independent
+  Lokey-lab PAMPA measurements). Random-pair |diff| is **2.5–3.5x the
   noise floor** across all sources — there is real signal to learn.
 - **Model error** (chemprop DMPNN baseline): test MAE = 0.159 in
-  `PAMPA_norm` units = **0.32 raw**. That is ~½ of the random-pair mean
-  on Kelly/Townsend and ~⅓ on Wang/Furukawa, so the model captures the
+  `PAMPA_norm` units = **0.32 raw**. That is ~1/2 of the random-pair mean
+  on Kelly/Townsend and ~1/3 on Wang/Furukawa, so the model captures the
   bulk of the spread but is still far from measurement-precision
   prediction.
 
-Library tightness ranking: **Kelly < Townsend < Naylor < Wang ≈
+Library tightness ranking: **Kelly < Townsend < Naylor < Wang ~
 Furukawa**. Kelly is the narrowest, consistent with its scaffold-focused
 design (small set of N-methyl/stereo flips on a fixed backbone).
 Furukawa and Wang are widest because they sample more diverse chemotypes.
 
 ## Effect of clipping
 
-| source   | \|diff\| mean (clip) | \|diff\| mean (raw) | Δ from -10 floor |
+| source   | \|diff\| mean (clip) | \|diff\| mean (raw) | Delta from -10 floor |
 | -------- | -------------------: | ------------------: | ---------------: |
 | Wang     |                 1.03 |                1.48 |            +0.45 |
 | Naylor   |                 0.86 |                0.86 |             0.00 |
@@ -100,7 +100,7 @@ By category, within `n_changes == 1`:
 ## Take-aways
 
 1. **Random-pair baseline is 0.7–1.0 log units across sources** — well
-   above measurement noise (τ ≈ 0.3) but small compared to the 4-log
+   above measurement noise (tau ~ 0.3) but small compared to the 4-log
    dynamic range of `[-8, -4]`. Kelly is tightest (0.74); Furukawa
    widest (1.04).
 2. **One-step modifications are typically half the random gap.**

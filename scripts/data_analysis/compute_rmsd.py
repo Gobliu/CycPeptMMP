@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 # Atomic masses (a.m.u.) keyed by atomic number.

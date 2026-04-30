@@ -8,7 +8,7 @@ Handoff notes from 2026-04-17 session. Goal: close (or flip) the PaiNN-vs-DMPNN 
 
 ### Current numbers (split 0 test set, N=516)
 
-| Model | MAE | RMSE | R² | Pearson |
+| Model | MAE | RMSE | R^2 | Pearson |
 |---|---|---|---|---|
 | DMPNN (2D) | **0.1615** | 0.2515 | 0.577 | 0.764 |
 | PaiNN (3D) | 0.1865 | 0.2769 | 0.487 | 0.709 |
@@ -19,8 +19,8 @@ DMPNN predictions: `experiments/dmpnn/no_pretrain/random/regression/DMPNN_seed0.
 ### Key diagnostic findings
 
 - **Residual correlation = +0.77** between DMPNN and PaiNN errors. Models mostly see the same signal; fusion can't close the gap.
-- **Late fusion**: linear combo reduces MAE by only 0.6% (honest 5-fold CV), 1.5% (opt upper bound). Gap is architectural/signal, not fusion-fixable. See `scripts/late_fusion_2d_3d.py`.
-- **Error profile by target bin**: 4.8% of rows clamped at target=-1, MAE at clamp is ~4x interior (0.62 vs 0.14). But PaiNN is NOT disproportionately worse at clamps — 92% of the PaiNN-DMPNN gap lives in the interior. Censored loss can drop absolute MAE but won't close the gap. See `scripts/error_profile_by_target.py`.
+- **Late fusion**: linear combo reduces MAE by only 0.6% (honest 5-fold CV), 1.5% (opt upper bound). Gap is architectural/signal, not fusion-fixable. See `scripts/model_performance_analysis/late_fusion_2d_3d.py`.
+- **Error profile by target bin**: 4.8% of rows clamped at target=-1, MAE at clamp is ~4x interior (0.62 vs 0.14). But PaiNN is NOT disproportionately worse at clamps — 92% of the PaiNN-DMPNN gap lives in the interior. Censored loss can drop absolute MAE but won't close the gap. See `scripts/model_performance_analysis/error_profile_by_target.py`.
 
 ---
 
@@ -28,7 +28,7 @@ DMPNN predictions: `experiments/dmpnn/no_pretrain/random/regression/DMPNN_seed0.
 
 ### 2a. Censored loss hardening (`src/networks/cycloformer_model.py:20-60`)
 
-- Renamed cryptic `f1/f2/f3` → `l1_interior/hinge_floor/hinge_ceil`.
+- Renamed cryptic `f1/f2/f3` -> `l1_interior/hinge_floor/hinge_ceil`.
 - Explicit required args: `slope`, `floor_val`, `ceil_val` (no defaults; plumbed through config).
 - `torch.isclose` instead of exact `==` for clamp detection.
 - Fast-fail range check on targets.
@@ -49,8 +49,8 @@ R_g (Å)          = sqrt(λ_1 + λ_2 + λ_3)
 asphericity (Å²) = λ_3 - (λ_1 + λ_2) / 2
 ```
 
-- **Script**: `scripts/compute_shape_features.py` — vectorized per-molecule (1M conformers in ~3s). Output: `data/CycPeptMPDB-4D_shape_features.pt`.
-- **Merge script**: `scripts/merge_shape_features.py` — concatenates shape features into existing aux cache, converts Å → nm / Å² → nm² to match PSA/NPSA convention. Output: `data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt`.
+- **Script**: `scripts/data_analysis/compute_shape_features.py` — vectorized per-molecule (1M conformers in ~3s). Output: `data/CycPeptMPDB-4D_shape_features.pt`.
+- **Merge script**: `scripts/merge_shape_features.py` — concatenates shape features into existing aux cache, converts Å -> nm / Å^2 -> nm^2 to match PSA/NPSA convention. Output: `data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt`.
 
 **New cache schema** (9 features now):
 ```
@@ -59,19 +59,19 @@ aux_feature_names = [npsa, psa, hb, da_pairs, epb, vdwaals, g_solv, r_g, aspheri
 
 **Norm stats** (pooled over both envs):
 - r_g: mean 0.517 nm, std 0.041 nm
-- asphericity: mean 0.088 nm², std 0.041 nm²
+- asphericity: mean 0.088 nm^2, std 0.041 nm^2
 
 **Environment signal confirmed**: peptides are both **more compact AND more isotropic in hexane** than water (chameleonic-permeation hypothesis) — so these features are doing something the existing aux set wasn't.
 
-| env | R_g (nm) | asphericity (nm²) |
+| env | R_g (nm) | asphericity (nm^2) |
 |---|---|---|
-| hexane | 0.509 ± 0.039 | 0.0825 ± 0.039 |
-| water  | 0.524 ± 0.042 | 0.0942 ± 0.041 |
+| hexane | 0.509 +/- 0.039 | 0.0825 +/- 0.039 |
+| water  | 0.524 +/- 0.042 | 0.0942 +/- 0.041 |
 
 ### 2c. Other diagnostic scripts written
 
-- `scripts/late_fusion_2d_3d.py` — MAE-minimized linear / convex / simple-avg fusion + 5-fold CV
-- `scripts/error_profile_by_target.py` — MAE and signed bias binned by target
+- `scripts/model_performance_analysis/late_fusion_2d_3d.py` — MAE-minimized linear / convex / simple-avg fusion + 5-fold CV
+- `scripts/model_performance_analysis/error_profile_by_target.py` — MAE and signed bias binned by target
 - `figures/late_fusion_2d_3d.png`
 - `figures/error_profile_by_target.png`
 
@@ -82,8 +82,8 @@ aux_feature_names = [npsa, psa, hb, da_pairs, epb, vdwaals, g_solv, r_g, aspheri
 ### Approach: aux-target supervised pretraining (NOT coord denoising)
 
 Rationale:
-- Coord denoising teaches generic geometric prior (∇ log p(structure)) — not permeability-aligned.
-- Aux targets (PSA, NPSA, R_g, IMHB, desolvation ΔG) are **mechanistically aligned** with permeability determinants.
+- Coord denoising teaches generic geometric prior (nabla log p(structure)) — not permeability-aligned.
+- Aux targets (PSA, NPSA, R_g, IMHB, desolvation DeltaG) are **mechanistically aligned** with permeability determinants.
 - Aux labels already sitting in the 9aux cache — zero compute to generate.
 - Can scale later if/when more unlabeled peptides are added.
 
@@ -125,13 +125,13 @@ Keep backbone at current scale for the first pipeline. Scale up (`hidden_nf: 256
 - Fresh conformer transformer (1 layer) + PAMPA head.
 - Main loss enabled (L1 default; censored_asym_l1 optional as a later sweep).
 - Small aux loss weight (0.1-0.3) as regularizer; dropping aux entirely can cause backbone drift.
-- Backbone LR = 0.1× head LR, OR freeze backbone for first 10-20% of epochs then unfreeze.
+- Backbone LR = 0.1x head LR, OR freeze backbone for first 10-20% of epochs then unfreeze.
 
 ### Anti-patterns to avoid
 
 - **Don't** chase best aux-loss checkpoint. Pretrain quality = downstream MAE after fine-tune, not pretrain val loss.
 - **Don't** sweep pretrain HPs. Multiplicative compute cost, marginal gain.
-- **Do** a small 3×3 grid at fine-tune time: (3 pretrain checkpoints at epochs 100/150/200) × (3 fine-tune LRs). This is where HP effort actually pays.
+- **Do** a small 3x3 grid at fine-tune time: (3 pretrain checkpoints at epochs 100/150/200) x (3 fine-tune LRs). This is where HP effort actually pays.
 
 ---
 
@@ -141,8 +141,8 @@ Keep backbone at current scale for the first pipeline. Scale up (`hidden_nf: 256
 
 - Add field to YAML schema.
 - Multiply `main_loss` by this weight in both train and eval loops:
-  - `src/networks/cycloformer_training.py:121` → `loss = (args.main_loss_weight * main_loss + aux_loss) / args.accumulate_grad_batches`
-  - `src/networks/cycloformer_training.py:173` → same change
+  - `src/networks/cycloformer_training.py:121` -> `loss = (args.main_loss_weight * main_loss + aux_loss) / args.accumulate_grad_batches`
+  - `src/networks/cycloformer_training.py:173` -> same change
 - Validate in `_validate_training` in `src/config_validation.py`. Require nonnegative number; optional with default 1.0.
 
 ### 4b. `paths.pretrained_checkpoint` (separate from `load_checkpoint`)
@@ -167,7 +167,7 @@ Keep backbone at current scale for the first pipeline. Scale up (`hidden_nf: 256
 - `conformer_transformer.n_layers: 1`
 - `training.main_loss_weight: 1`
 - `paths.pretrained_checkpoint: experiments/painn/run_painn_pretrain_aux9_1tf_split0/best_epoch_ckpt.pth`
-- Possibly reduce `training.learning_rate` or set up discriminative LR (backbone 0.1× head) — needs a small sweep
+- Possibly reduce `training.learning_rate` or set up discriminative LR (backbone 0.1x head) — needs a small sweep
 - `training.version: painn_finetune_aux9_1tf_split0`
 
 ---
@@ -188,7 +188,7 @@ python scripts/main_train.py --config config/painn_pretrain_1tf.yaml
 python scripts/main_train.py --config config/painn_finetune_1tf.yaml
 
 # Evaluate on test
-python scripts/predict_test_set.py --run_dir experiments/painn/run_painn_finetune_aux9_1tf_split0
+python scripts/model_performance_analysis/predict_test_set.py --run_dir experiments/painn/run_painn_finetune_aux9_1tf_split0
 ```
 
 ---
@@ -207,9 +207,9 @@ If the pretrained PaiNN ties DMPNN: pipeline is working, worth scaling (more unl
 
 ## 7. Follow-up Decisions (later, not blocking)
 
-- **Backbone scale-up** (hidden_nf 128 → 256, n_layers 3 → 4+) — only after this pipeline confirms pretraining helps.
+- **Backbone scale-up** (hidden_nf 128 -> 256, n_layers 3 -> 4+) — only after this pipeline confirms pretraining helps.
 - **Censored loss at finetune** — will reduce absolute MAE (clamp rows contribute ~20% of error despite being 5% of data) but won't close the DMPNN gap.
-- **Unlabeled peptide generation** — the real scale-up. MCMC+minimization conformers. Compute aux descriptors on them (SASA/PSA/R_g/asph are few-line geometry computations). Add thermal noise augmentation to compensate for MCMC → MD distribution shift.
+- **Unlabeled peptide generation** — the real scale-up. MCMC+minimization conformers. Compute aux descriptors on them (SASA/PSA/R_g/asph are few-line geometry computations). Add thermal noise augmentation to compensate for MCMC -> MD distribution shift.
 - **1-layer transformer** vs 2-layer — once pretrained baseline is fixed, run a single ablation back to 2 layers to confirm the reduction didn't hurt.
 
 ---
@@ -222,9 +222,9 @@ If the pretrained PaiNN ties DMPNN: pipeline is working, worth scaling (more unl
 - `config/egnn_standalone_censored.yaml` — new `censored_loss` block
 
 **Created**
-- `scripts/late_fusion_2d_3d.py`
-- `scripts/error_profile_by_target.py`
-- `scripts/compute_shape_features.py`
+- `scripts/model_performance_analysis/late_fusion_2d_3d.py`
+- `scripts/model_performance_analysis/error_profile_by_target.py`
+- `scripts/data_analysis/compute_shape_features.py`
 - `scripts/merge_shape_features.py`
 - `data/CycPeptMPDB-4D_shape_features.pt` (intermediate; can be deleted after 9aux cache is verified)
 - `data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt` (the new cache; point all future PaiNN configs here)

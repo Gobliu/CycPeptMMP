@@ -2,7 +2,7 @@
 
 ## All Models on Split 0
 
-| Backbone                       | Type | Mode          | Test MAE    | Pearson r   | RMSE        | R²          |
+| Backbone                       | Type | Mode          | Test MAE    | Pearson r   | RMSE        | R^2          |
 |--------------------------------|------|---------------|-------------|-------------|-------------|-------------|
 | **DMPNN** (no pretrain)        | 2D   | —             | **0.162**   | **0.764**   | **0.252**   | **0.577**   |
 | **DMPNN** (Delaney pretrain)   | 2D   | —             | 0.174       | 0.750       | 0.259       | 0.551       |
@@ -10,7 +10,7 @@
 | **EGNN**                       | 4D   | ensemble 2env | 0.193       | 0.665       | 0.298       | 0.405       |
 | **GemNet**                     | 4D   | ensemble 2env | 0.205       | 0.648       | 0.303       | 0.388       |
 
-Target: Normalized PAMPA permeability (log-scale). Lower MAE is better. Higher Pearson r / R² is better.
+Target: Normalized PAMPA permeability (log-scale). Lower MAE is better. Higher Pearson r / R^2 is better.
 
 All 3D models use 50 conformers (25 per env, hexane + water), auxiliary tasks enabled, cosine LR scheduler.
 
@@ -68,9 +68,9 @@ Hypothesis: the model rarely predicts extreme values (-1.0 or 1.0) because L1 lo
 |---|---|---|---|
 | Test MAE | **0.186** | 0.247 | 0.217 |
 | Test Pearson r | **0.698** | 0.447 | 0.561 |
-| Test R² | **0.480** | -1.216 | 0.098 |
+| Test R^2 | **0.480** | -1.216 | 0.098 |
 
-Both censored variants are significantly worse. Without warmup, zeroing the loss for ~5% of samples from the start destabilizes training (R² = -1.2). With warmup (standard L1 for 50 epochs, then censored), the model is more stable but still degrades after the switch.
+Both censored variants are significantly worse. Without warmup, zeroing the loss for ~5% of samples from the start destabilizes training (R^2 = -1.2). With warmup (standard L1 for 50 epochs, then censored), the model is more stable but still degrades after the switch.
 
 Root cause: zeroing the gradient for censored samples lets their predictions drift to extreme values, which corrupts the shared backbone representation and hurts all predictions.
 
@@ -80,7 +80,7 @@ Also tried output clamping (hard clip to [-1, 1] after MLP head):
 |---|---|---|
 | Test MAE | **0.186** | 0.191 |
 | Test Pearson r | **0.698** | 0.658 |
-| Test R² | **0.480** | 0.400 |
+| Test R^2 | **0.480** | 0.400 |
 
 Clamp kills gradients for predictions outside [-1, 1], slightly hurting performance.
 

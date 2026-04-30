@@ -28,7 +28,7 @@ import pandas as pd
 import torch
 import yaml
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.mol_dataset import MolItem, conformer_collate_fn

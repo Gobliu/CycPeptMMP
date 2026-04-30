@@ -20,25 +20,25 @@ Wang/Naylor/Townsend/Kelly.
 ## Library structure (matches SI Schemes S1, S2)
 
 The hexameric scaffold has fixed positions and variable positions. Position
-4 is `Nle` and position 3 (Library 1) or Library-2-determined Leu³.
+4 is `Nle` and position 3 (Library 1) or Library-2-determined Leu^3.
 
 | HELM pos | role       | Library 1             | Library 2                  |
 | -------- | ---------- | --------------------- | -------------------------- |
 | 1        | R¹ peptide | L, A, F, Nal (all L)  | A, dA, F, dF               |
-| 2        | R² peptoid | 10 peptoids (A11–A20) | 3 peptoids (A12, A14, A15) |
-| 3        | Leu³       | meL (fixed)           | L, dL, meL, Me_dL          |
+| 2        | R^2 peptoid | 10 peptoids (A11–A20) | 3 peptoids (A12, A14, A15) |
+| 3        | Leu^3       | meL (fixed)           | L, dL, meL, Me_dL          |
 | 4        | Nle⁴       | Nle (fixed)           | Nle (fixed)                |
 | 5        | Pro⁵       | dP (fixed)            | P, dP                      |
 | 6        | R⁶ peptoid | 10 peptoids (A01–A10) | 3 peptoids (A01, A04, A08) |
 
 **Library 1** (400 rows, 10 sub-libraries 1.1–1.10): the sub-library is
 defined by R⁶ (1.1 = A01, 1.2 = A02, …, 1.10 = A10). Within each
-sub-library: 10 R² × 4 R¹ = 40 compounds, numbered 01–40.
+sub-library: 10 R^2 x 4 R¹ = 40 compounds, numbered 01–40.
 
 **Library 2** (288 rows, 8 sub-libraries 2.1–2.8): the sub-library encodes
-three stereo choices simultaneously — Leu³ stereo (L vs D), R¹ stereo
+three stereo choices simultaneously — Leu^3 stereo (L vs D), R¹ stereo
 (L vs D for Ala/Phe), Pro⁵ stereo (L vs D). Within each sub-library:
-3 R² × 2 (R¹ residue) × 2 (Leu³ X = Me/H) × 3 R⁶ = 36 compounds.
+3 R^2 x 2 (R¹ residue) x 2 (Leu^3 X = Me/H) x 3 R⁶ = 36 compounds.
 
 400 + 288 = **688**, exactly the CycPeptMPDB Furukawa row count.
 
@@ -46,7 +46,7 @@ three stereo choices simultaneously — Leu³ stereo (L vs D), R¹ stereo
 
 Library 1 names: `<sublib>.<cpd>` (e.g. `1.10-40`).
 Library 2 names: `<sublib>.<cpd><H|Me>` (e.g. `2.2-02H`, `2.2-02Me`). The
-trailing `H` / `Me` toggles the Leu³ N-methylation state.
+trailing `H` / `Me` toggles the Leu^3 N-methylation state.
 
 **Caveat — the compound number in Library 2 does NOT pair H and Me forms
 by construction.** `2.2-02H` and `2.2-02Me` look like a clean methyl flip,
@@ -82,20 +82,20 @@ either as `<group>_Gly` (e.g. `Bn_Gly`, `Et_Gly`, `iBu_Gly`, `Pr_Gly`,
 `Mono44`, `Mono45`. These map onto the SI Scheme codes A01–A20.
 
 Peptoids decode (via `decode_monomer`) as `(code, False, False)` — pure
-residue identity, no D/L (peptoid α-carbon is achiral here), no methyl.
+residue identity, no D/L (peptoid alpha-carbon is achiral here), no methyl.
 Peptoid changes therefore register as `residue substitution`.
 
 ## Pair enumeration
 
-Script: `scripts/compute_furukawa_pairs.py`. Method:
+Script: `scripts/data_analysis/compute_furukawa_pairs.py`. Method:
 
 1. Parse names into `library` and `sublib`; parse `Sequence` and `HELM`
    independently and confirm per-row monomer agreement.
 2. Hamming-1 screen on the residue list (across both libraries).
 3. HELM verification per pair: paired peptides must share an identical
    HELM connectivity block.
-4. Categorise via the 7-category taxonomy
-   (`{D/L flip, methylation, residue substitution}` ∈ which of the three
+4. Bin into the 7 categories
+   (`{D/L flip, methylation, residue substitution}` in which of the three
    independent properties changed).
 
 No `|pampa_diff|` filter is applied during enumeration; consumer code
@@ -147,7 +147,7 @@ Position 4 (`Nle`) never changes.
 
 | file                                                             | content                                                                                                                                    |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scripts/compute_furukawa_pairs.py`                              | Sequence-based enumeration with per-pair HELM verification                                                                                 |
+| `scripts/data_analysis/compute_furukawa_pairs.py`                              | Sequence-based enumeration with per-pair HELM verification                                                                                 |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl`       | 6,306 Furukawa pairs (no PAMPA filter)                                                                                                     |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.log`       | per-category, per-position, per-library, per-cotest counts                                                                                 |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources via RDKit topology clustering — independent cross-check for D/L-flip pairs in this file |
@@ -159,6 +159,6 @@ analysis.
 
 ## Out of scope
 
-- Cross-source pairs (Furukawa ↔ Wang / Naylor / Townsend / Kelly).
-- Multi-residue modifications (Hamming ≥ 2).
+- Cross-source pairs (Furukawa <-> Wang / Naylor / Townsend / Kelly).
+- Multi-residue modifications (Hamming >= 2).
 - Length variation (none — all 688 are length 6).

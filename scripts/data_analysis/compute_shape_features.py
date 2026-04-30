@@ -28,7 +28,7 @@ import time
 
 import torch
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CACHE_PATH = REPO_ROOT / "data" / "CycPeptMPDB-4D_hexane+water_noH_aux.pt"
 OUT_PATH = REPO_ROOT / "data" / "CycPeptMPDB-4D_shape_features.pt"
 

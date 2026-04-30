@@ -11,7 +11,7 @@ All stored under `Data/CycPeptMPDB_4D/` with the structure `{env}_{descriptor}_i
 | HB         | `{env}_hb_iframe`     | `_hb.dat`                        | 100    | hexane, water |
 | MM-PBSA    | `{env}_mmpbsa_iframe` | `_mmpbsa.dat`, `_mmpbsa_avg.dat` | 100    | hexane, water |
 
-Total: 5,160 molecules × 2 environments × 3 descriptors.
+Total: 5,160 molecules x 2 environments x 3 descriptors.
 
 ### Filename Convention
 
@@ -59,7 +59,7 @@ Averages of cols 2–4 across 100 frames were compared against `CycPeptMPDB-4D.c
 
 ### Auxiliary Task Recommendation
 
-Predict **SASA** and **PSA** per frame (2 targets). NPSA = SASA − PSA, so it is redundant.
+Predict **SASA** and **PSA** per frame (2 targets). NPSA = SASA - PSA, so it is redundant.
 
 ---
 
@@ -87,12 +87,12 @@ GROMACS `gmx hbond` output saved with a `.dat` extension, no header, 100 rows pe
 
 | Feature                    | Pearson r vs PAMPA |
 |----------------------------|--------------------|
-| Hexane HB mean             | −0.142             |
-| Water HB mean              | −0.114             |
-| Diff (hexane − water)      | −0.073             |
-| Hexane HB / monomer length | −0.152             |
+| Hexane HB mean             | -0.142             |
+| Water HB mean              | -0.114             |
+| Diff (hexane - water)      | -0.073             |
+| Hexane HB / monomer length | -0.152             |
 
-ROC-AUC for HB diff predicting permeability (PAMPA > −6): **0.435** — worse than random. High HB diff (chameleon signal) is a weak **anti-predictor** of permeability at the population level, driven by size confound (large Lariats dominate the high-diff tail).
+ROC-AUC for HB diff predicting permeability (PAMPA > -6): **0.435** — worse than random. High HB diff (chameleon signal) is a weak **anti-predictor** of permeability at the population level, driven by size confound (large Lariats dominate the high-diff tail).
 
 Full analysis with outlier tables: [`hydrogen-bond-analysis.md`](hydrogen-bond-analysis.md)
 ROC and enrichment plot: [`hb_diff_permeability_roc.png`](hb_diff_permeability_roc.png)
@@ -153,7 +153,7 @@ The full energy decomposition provides rich per-frame targets. Most relevant com
 All per-frame descriptors are saved in `data/per_frame_descriptors.pt` (43.8 MB).
 
 - **5,101 molecules** with complete data across all 3 descriptors in both environments
-- **7 features × 100 frames × 2 environments** per molecule
+- **7 features x 100 frames x 2 environments** per molecule
 - Keyed by `CycPeptMPDB_ID` string for joining with the conformer cache
 - `metadata` key documents each feature name, unit, and description
 
@@ -161,8 +161,8 @@ All per-frame descriptors are saved in `data/per_frame_descriptors.pt` (43.8 MB)
 
 | Key        | Description                                                    |
 |------------|----------------------------------------------------------------|
-| `sasa`     | Solvent-Accessible Surface Area (nm²)                          |
-| `psa`      | Polar Surface Area (nm²)                                       |
+| `sasa`     | Solvent-Accessible Surface Area (nm^2)                          |
+| `psa`      | Polar Surface Area (nm^2)                                       |
 | `hb`       | Intramolecular hydrogen bond count                             |
 | `da_pairs` | Intramolecular donor-acceptor pairs within distance cutoff     |
 | `epb`      | Poisson-Boltzmann electrostatic solvation energy (kcal/mol)    |
@@ -203,7 +203,7 @@ Consecutive frames from the same trajectory should not jump wildly. Verified by 
 | VDWAALS  | 3.344           | 18.336             | 17.573             |
 | G solv   | 1.922           | 13.379             | 24.506             |
 
-No dramatic discontinuities. Molecules flagged at >5σ are just low-variance cases where a normal fluctuation exceeds the threshold.
+No dramatic discontinuities. Molecules flagged at >5sigma are just low-variance cases where a normal fluctuation exceeds the threshold.
 
 ---
 
@@ -224,9 +224,9 @@ Coefficient of variation (CV = std/mean) measures whether features vary enough a
 
 ### Why SASA has low CV but PSA does not
 
-NPSA dominates SASA (~85% of total surface area). PSA is small in absolute terms but varies more in relative terms. Since SASA = NPSA + PSA, the PSA fluctuations are diluted by the large NPSA base. NPSA and PSA are **not** anti-correlated (median r ≈ 0) — they vary independently.
+NPSA dominates SASA (~85% of total surface area). PSA is small in absolute terms but varies more in relative terms. Since SASA = NPSA + PSA, the PSA fluctuations are diluted by the large NPSA base. NPSA and PSA are **not** anti-correlated (median r ~ 0) — they vary independently.
 
-Swapping SASA → NPSA does not help (same low CV). PSA is the only surface area feature with meaningful relative variation.
+Swapping SASA -> NPSA does not help (same low CV). PSA is the only surface area feature with meaningful relative variation.
 
 ---
 

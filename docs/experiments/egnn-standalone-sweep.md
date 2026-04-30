@@ -31,7 +31,7 @@ Optuna DB: `experiments/optuna_egnn.db` (study: `egnn_standalone_v2`)
 
 ## Best params: with bond type
 
-Grid search over n_layers × batch_size (12 runs, 200 epochs, patience 30).
+Grid search over n_layers x batch_size (12 runs, 200 epochs, patience 30).
 
 | Param         | Value  |
 | ------------- | ------ |
@@ -57,7 +57,7 @@ Config: `config/bond_L2_bs32.yaml`
 | 6      | collapsed | 0.193     | 0.199     |
 | 8      | collapsed | collapsed | collapsed |
 
-"Collapsed" = model predicts near-constant values (R²≈0, Pearson≈0).
+"Collapsed" = model predicts near-constant values (R^2~0, Pearson~0).
 
 ## All-splits comparison
 
@@ -114,7 +114,7 @@ The earlier comparison (nobond bs=8 vs bond bs=32) confounded batch size with bo
 ## Key findings
 
 1. **attention=True** is critical — every winning trial used it.
-2. **Bond type helps slightly at equal batch size** (p=0.021 for MAE). But causes training collapse at ≥4 layers, limiting it to 2-layer models.
+2. **Bond type helps slightly at equal batch size** (p=0.021 for MAE). But causes training collapse at >=4 layers, limiting it to 2-layer models.
 3. **hidden_nf=128** is the sweet spot. 64 slightly worse, 256/512 no better.
 4. **Batch size matters.** bs=8 significantly outperforms bs=32 (p=0.001, +0.018 MAE). The effect is larger than bond type.
 5. **n_layers** without bond type: 3-6 all work similarly. With bond type: only 2 is stable.

@@ -10,11 +10,11 @@ Self-contained implementation adapted from SchNetPack (Apache-2.0), no external 
 - PaiNN does NOT capture torsion angles explicitly (ComENet does, via atom quadruplets)
 
 ## Architecture
-- Input: 25-dim one-hot atom features → `nn.Linear(25, hidden)` (replaces original `nn.Embedding(100, hidden)` for atomic numbers)
+- Input: 25-dim one-hot atom features -> `nn.Linear(25, hidden)` (replaces original `nn.Embedding(100, hidden)` for atomic numbers)
 - Message block (`PaiNNInteraction`): inter-atomic scalar + vector updates using direction vectors
 - Update block (`PaiNNMixing`): intra-atomic scalar-vector mixing
-- Output: per-atom scalar embeddings → sum pooling → conformer token
-- Same interface as EGNN: `(h_flat, x_flat, edges)` → `(N_atoms, hidden_nf)`
+- Output: per-atom scalar embeddings -> sum pooling -> conformer token
+- Same interface as EGNN: `(h_flat, x_flat, edges)` -> `(N_atoms, hidden_nf)`
 
 ## Files
 - `src/networks/painn_backbone.py` — self-contained backbone

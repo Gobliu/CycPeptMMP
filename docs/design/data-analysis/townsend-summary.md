@@ -30,35 +30,35 @@ the SI tables (Y = kept-separate amine, X = pool, Pro = kept-separate
 stereo, L-Phe = fixed).
 
 **Hexamer library** (1,041 rows; 12 sub-libraries; 150 theoretical
-compounds each = 5 × 6 × 5; HELM connectivity `1:R1-6:R2`):
+compounds each = 5 x 6 x 5; HELM connectivity `1:R1-6:R2`):
 
 | pos | label | role | options |
 |---:|---|---|---|
 | 1 | Y¹ | kept-separate amine | 6: A, dA, meA, Me_dA, bHph, Pr_Gly |
-| 2 | X² | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
-| 3 | X³ | pool | 6: L, dL, meL, Me_dL, Bn_Gly, bHph |
+| 2 | X^2 | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
+| 3 | X^3 | pool | 6: L, dL, meL, Me_dL, Bn_Gly, bHph |
 | 4 | Pro⁴ | kept-separate stereo | 2: P, dP |
 | 5 | X⁵ | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 6 | L-Phe⁶ | fixed (resin) | F |
 
-Sub-library = (Y¹ amine, Pro⁴ stereo) → 6 × 2 = 12.
+Sub-library = (Y¹ amine, Pro⁴ stereo) -> 6 x 2 = 12.
 
 **Heptamer library** (1,919 rows; 24 sub-libraries; 150 theoretical
-compounds each = 5 × 6 × 5; HELM connectivity `1:R1-7:R2`):
+compounds each = 5 x 6 x 5; HELM connectivity `1:R1-7:R2`):
 
 | pos | label | role | options |
 |---:|---|---|---|
 | 1 | Pro¹ | kept-separate stereo | 2: P, dP |
-| 2 | Y² | kept-separate amine | 6: A, dA, meA, Me_dA, bHph, Pr_Gly |
-| 3 | X³ | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
+| 2 | Y^2 | kept-separate amine | 6: A, dA, meA, Me_dA, bHph, Pr_Gly |
+| 3 | X^3 | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 4 | X⁴ | pool | 6: L, dL, meL, Me_dL, Bn_Gly, bHph |
 | 5 | Pro⁵ | kept-separate stereo | 2: P, dP |
 | 6 | X⁶ | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 7 | L-Phe⁷ | fixed (resin) | F |
 
-Sub-library = (Pro¹ stereo, Y² amine, Pro⁵ stereo) → 2 × 6 × 2 = 24.
+Sub-library = (Pro¹ stereo, Y^2 amine, Pro⁵ stereo) -> 2 x 6 x 2 = 24.
 SI uses three- or four-letter codes (`DBD`, `DDAL`, `DDMAD`, …) of the
-form `<Pro⁵><Y²-code><Pro¹>`; this script uses the canonical residue
+form `<Pro⁵><Y^2-code><Pro¹>`; this script uses the canonical residue
 strings directly (e.g. `hep/P/Me_dA/dP`).
 
 After data attrition (~60 % retained for hex, 57 % for hep — Figure SI
@@ -79,9 +79,9 @@ residues at the kept-separate positions, not from the name.
 - D-amino acids (`d` + capital): `dL`, `dA`, `dP`
 - N-methyl L (`me` + capital): `meL`, `meA`
 - N-methyl D (`Me_d` + capital): `Me_dL`, `Me_dA`
-- β-homo-Phe: `bHph` (one residue identity, no D/L tag)
+- beta-homo-Phe: `bHph` (one residue identity, no D/L tag)
 - N-substituted glycines (peptoids): `Bn_Gly` (benzyl), `Pr_Gly`
-  (n-propyl). Decode as `(code, False, False)` — no D/L (peptoid α-C is
+  (n-propyl). Decode as `(code, False, False)` — no D/L (peptoid alpha-C is
   achiral), no methyl. Peptoid changes therefore register as pure
   `residue substitution`.
 
@@ -90,7 +90,7 @@ extra cases beyond what Furukawa/Kelly already needed.
 
 ## Pair enumeration
 
-Script: `scripts/compute_townsend_pairs.py`. Method (mirrors
+Script: `scripts/data_analysis/compute_townsend_pairs.py`. Method (mirrors
 `compute_furukawa_pairs.py`):
 
 1. Parse `Sequence` and `HELM` independently and confirm per-row
@@ -102,7 +102,7 @@ Script: `scripts/compute_townsend_pairs.py`. Method (mirrors
    matches impossible by construction).
 4. HELM verification per pair: paired peptides must share an identical
    HELM connectivity block.
-5. Categorise via the 7-category taxonomy (`{D/L flip, methylation,
+5. Bin into the 7 categories (`{D/L flip, methylation,
    residue substitution}` — which of the three independent properties
    changed at the differing position).
 
@@ -126,7 +126,7 @@ Three-property pairs (`D/L flip + methylation + residue substitution`)
 appear in Townsend but not in Furukawa, because Townsend's vocabulary
 includes peptoid residues (`Bn_Gly`) co-located with positions that
 also carry methylated D-residues (e.g. `Me_dL`): the pair
-`Me_dL ↔ Bn_Gly` flips D/L, removes the methyl, and changes the
+`Me_dL <-> Bn_Gly` flips D/L, removes the methyl, and changes the
 underlying residue, all in one Hamming-1 step.
 
 ## Position breakdown
@@ -185,7 +185,7 @@ slice: `cross_sublib = (df['sublib_i'] != df['sublib_j'])`.
 
 | file | content |
 |---|---|
-| `scripts/compute_townsend_pairs.py` | Sequence-based enumeration with per-pair HELM verification, length-split, sub-library inference |
+| `scripts/data_analysis/compute_townsend_pairs.py` | Sequence-based enumeration with per-pair HELM verification, length-split, sub-library inference |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl` | 18,191 Townsend pairs (no PAMPA filter) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.log` | per-category, per-position, per-length, per-sub-library counts |
 
@@ -194,11 +194,11 @@ slice: `cross_sublib = (df['sublib_i'] != df['sublib_j'])`.
 The SI's Tables S4 (hex stereoinversions), S5 (hep), S6 (hex other
 substitutions), S7 (hep other) cover:
 
-- L↔D stereoinversion at Ala, NMe-Ala, Leu, NMe-Leu, Pro
-- Residue substitutions: Ala→bHph, Leu→bHph, Leu→Bn_Gly, NMe-Leu→Bn_Gly
+- L<->D stereoinversion at Ala, NMe-Ala, Leu, NMe-Leu, Pro
+- Residue substitutions: Ala->bHph, Leu->bHph, Leu->Bn_Gly, NMe-Leu->Bn_Gly
 - Methylation (buried in Table S6/S7 as `L/D-Leu to L/D-NMe-Leu`)
 
-These map onto the 1-step categories of the 7-category taxonomy, with
+These map onto the 1-step entries of the 7-category scheme, with
 the SI splitting them by residue identity rather than property.
 
 The SI does **not** report multi-property pairs (the 2-step and 3-step
@@ -208,7 +208,7 @@ pairs (2,458 hex 2-step + 623 hex 3-step + 4,040 hep 2-step + 1,152 hep
 
 ## Out of scope
 
-- Cross-source pairs (Townsend ↔ Furukawa / Wang / Naylor / Kelly).
-- Cross-length pairs (hex ↔ hep — distinct HELM connectivity, so
+- Cross-source pairs (Townsend <-> Furukawa / Wang / Naylor / Kelly).
+- Cross-length pairs (hex <-> hep — distinct HELM connectivity, so
   Hamming-1 on the residue list is undefined across them).
-- Multi-residue (Hamming ≥ 2) modifications.
+- Multi-residue (Hamming >= 2) modifications.

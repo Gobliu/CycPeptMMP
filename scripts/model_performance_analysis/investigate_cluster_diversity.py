@@ -24,10 +24,10 @@ import numpy as np
 import torch
 import yaml
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts.investigate_conformer_diversity import (
+from scripts.model_performance_analysis.investigate_conformer_diversity import (
     extract_per_conformer_features,
     measure_inter_peptide_similarity,
     measure_intra_peptide_similarity,

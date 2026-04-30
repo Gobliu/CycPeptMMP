@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR  = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 ALL_SOURCES = ("wang", "naylor", "kelly", "furukawa", "townsend")
 

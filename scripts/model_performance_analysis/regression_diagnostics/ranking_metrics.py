@@ -36,7 +36,7 @@ import pandas as pd
 from scipy import stats
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 FIG_DIR = REPO_ROOT / "figures"
 DOCS_ROOT = REPO_ROOT / "docs" / "experiments"
 

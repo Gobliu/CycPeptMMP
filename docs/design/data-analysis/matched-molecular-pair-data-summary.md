@@ -25,17 +25,17 @@ In scope (this file):
 
 Out of scope (covered elsewhere or not yet built):
 
-- Cross-source pairs (Kelly ↔ Wang, etc.) — would need cross-source
+- Cross-source pairs (Kelly <-> Wang, etc.) — would need cross-source
   HELM monomer reconciliation.
-- Hamming ≥ 2 modifications — every pair file is Hamming-1 by design.
-- Cross-length pairs in Townsend (hex ↔ hep) — distinct HELM
+- Hamming >= 2 modifications — every pair file is Hamming-1 by design.
+- Cross-length pairs in Townsend (hex <-> hep) — distinct HELM
   connectivity makes the comparison undefined.
 - Per-position / per-monomer drill-down — see the per-source docs.
 
 ## Pair-construction recipe
 
 All five `<source>_pairs.pkl` files are produced by
-`scripts/compute_<source>_pairs.py` with the same recipe:
+`scripts/data_analysis/compute_<source>_pairs.py` with the same recipe:
 
 1. Parse `Sequence` and `HELM` independently per row; confirm per-row
    monomer agreement.
@@ -46,13 +46,13 @@ All five `<source>_pairs.pkl` files are produced by
    length connectivity differs).
 4. Categorise by which of three independent properties differ at the
    single differing position: **D/L stereo**, **N-methylation**,
-   **residue identity**. Combining with `n_changes ∈ {1, 2, 3}` gives
-   a 7-category taxonomy.
+   **residue identity**. Combining with `n_changes in {1, 2, 3}` gives
+   a 7-category scheme.
 
 No `|pampa_diff|` filter is applied at enumeration time; consumers
 filter at use time with `df[df.pampa_diff.abs() >= ...]`.
 
-### The 7-category taxonomy
+### The 7 categories
 
 | `n_changes` | category                                      | meaning                                     |
 | ----------: | --------------------------------------------- | ------------------------------------------- |
@@ -65,10 +65,10 @@ filter at use time with `df[df.pampa_diff.abs() >= ...]`.
 |           3 | D/L flip + methylation + residue substitution | all three change at the same position       |
 
 Peptoid residues (N-substituted glycines) decode as
-`(code, False, False)` — peptoid α-carbon is achiral, so peptoid changes
+`(code, False, False)` — peptoid alpha-carbon is achiral, so peptoid changes
 register as **residue substitution**, never as D/L flip or methylation.
 
-## Source × category pair counts
+## Source x category pair counts
 
 Headline table. Numbers are exact `len(df)` reads of the canonical
 `<source>_pairs.pkl` files (no PAMPA filter).
@@ -85,26 +85,26 @@ Headline table. Numbers are exact `len(df)` reads of the canonical
 Three-property pairs (`n=3`) only exist in Townsend, because Townsend
 is the only source whose vocabulary co-locates peptoid residues
 (`Bn_Gly`) with positions that can also carry methylated D-residues
-(`Me_dL`) — the swap `Me_dL ↔ Bn_Gly` flips D/L, removes the methyl,
+(`Me_dL`) — the swap `Me_dL <-> Bn_Gly` flips D/L, removes the methyl,
 and changes the underlying residue in one Hamming-1 step.
 
 ### What dictates each source's category pattern
 
 - **Kelly** is residue-locked (Leu/Ala at every variable position by
-  design) → only D/L flip and methylation appear. Cross-library pairs
+  design) -> only D/L flip and methylation appear. Cross-library pairs
   exist only between L2 and L3 (the only library pair that shares HELM
   connectivity), and those are pure methylation flips at scaffold
-  position 3 (`D-MeLeu³ ↔ D-Leu³`).
+  position 3 (`D-MeLeu^3 <-> D-Leu^3`).
 - **Wang** has full residue/stereo/methyl freedom but only 62 peptides
-  → broad category coverage, tiny counts. No methylation+residue and no
+  -> broad category coverage, tiny counts. No methylation+residue and no
   3-property pairs occur in this small sample.
 - **Naylor** fixes D/L state and N-methyl state at every position
-  by design → the only residual Hamming-1 axis is residue identity.
+  by design -> the only residual Hamming-1 axis is residue identity.
   The 5 `methylation + residue substitution` pairs are Naylor's
   N-methyl boundary cases — same scaffold family, residue swap that
   also changes methyl state at the destination.
 - **Furukawa** has fixed methyl state at most positions; methylation
-  variation is confined to position 3 (Library 2 only) → no
+  variation is confined to position 3 (Library 2 only) -> no
   `methylation + residue substitution` pairs.
 - **Townsend** is the only source with peptoid residues co-located
   with stereo-and-methyl positions, so all 7 categories are populated.
@@ -153,7 +153,7 @@ per-source.
 
 ## Pair budget held out for evaluation
 
-A pair is **cotest** in stratified split `k` (`k ∈ 0..9`) when both
+A pair is **cotest** in stratified split `k` (`k in 0..9`) when both
 endpoints are in that split's test set. `cotest_any` is `True` if the
 pair is cotest in at least one of the 10 splits. These are the pairs
 usable for held-out ranking / pair-direction metrics where neither
@@ -168,31 +168,31 @@ endpoint was seen during training.
 | Townsend  |      18,191 |      1,779 |        9.8 % |
 | **total** |  **28,926** |  **2,758** |    **9.5 %** |
 
-The 9–10 % rate matches the C(0.1, 2) ≈ 1 % per-split expectation
-multiplied across the 10 splits (any-of-10 union ≈ 9.6 %).
+The 9–10 % rate matches the C(0.1, 2) ~ 1 % per-split expectation
+multiplied across the 10 splits (any-of-10 union ~ 9.6 %).
 
 The `cotest_splits` column on each row lists the actual split indices
 where the pair is cotest, for finer-grained slicing.
 
-## PAMPA Δ statistics
+## PAMPA Delta statistics
 
 Detail in
 [`../../experiments/random-pair-pampa-diff.md`](../../experiments/random-pair-pampa-diff.md).
 Headline numbers (PAMPA clipped to `[-8, -4]`, n_changes == 1):
 
-| source   | random-pair \|Δ\| mean | one-step \|Δ\| mean | one-step / random |
-| -------- | ---------------------: | ------------------: | ----------------: |
-| Wang     |                   1.03 |                0.45 |              0.44 |
-| Naylor   |                   0.86 |                0.49 |              0.58 |
-| Furukawa |                   1.04 |                0.80 |              0.77 |
-| Kelly    |                   0.74 |                0.39 |              0.53 |
-| Townsend |                   0.80 |                0.55 |              0.69 |
+| source   | random-pair \|Delta\| mean | one-step \|Delta\| mean |
+| -------- | -------------------------: | ----------------------: |
+| Wang     |                       1.03 |                    0.45 |
+| Naylor   |                       0.86 |                    0.49 |
+| Furukawa |                       1.04 |                    0.80 |
+| Kelly    |                       0.74 |                    0.39 |
+| Townsend |                       0.80 |                    0.55 |
 
 D/L-flip sign decomposition (positive / hard / negative categories at
-τ = 0.3, across the 7,268 single-property D/L-flip pairs) is in
+tau = 0.3, across the 7,268 single-property D/L-flip pairs) is in
 [`../../experiments/dl-flip-effect.md`](../../experiments/dl-flip-effect.md).
 Aggregate: 24.2 % positive / 53.4 % hard / 22.4 % negative; mean
-δ = +0.024.
+delta = +0.024.
 
 ## Independent cross-check via RDKit topology clustering
 
@@ -222,9 +222,9 @@ multi-member topology clusters in the dataset.
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl`       | 18,191 Townsend pairs                                                      |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | RDKit-topology stereo-flip pair set, all sources — independent cross-check |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv`       | per-peptide table (5,160 rows, `PAMPA`, `PAMPA_norm`, `strat_split_0..9`)  |
-| `scripts/compute_<source>_pairs.py`                              | builds `<source>_pairs.pkl` from `CycPeptMPDB-4D.csv`                      |
-| `scripts/cluster_by_topology.py`                                 | builds topology clusters                                                   |
-| `scripts/compute_stereo_diff_matrices.py`                        | builds `stereo_diff_matrices.pkl` from clusters                            |
+| `scripts/data_analysis/compute_<source>_pairs.py`                | builds `<source>_pairs.pkl` from `CycPeptMPDB-4D.csv`                      |
+| `scripts/data_analysis/cluster_by_topology.py`                   | builds topology clusters                                                   |
+| `scripts/data_analysis/compute_stereo_diff_matrices.py`          | builds `stereo_diff_matrices.pkl` from clusters                            |
 
 All `<source>_pairs.pkl` files share a common column schema:
 `id_i, id_j, name_i, name_j, position, monomer_i, monomer_j, category,
@@ -248,6 +248,6 @@ Adjacent analyses:
 
 - [`stereo-flip-pairs.md`](stereo-flip-pairs.md) — RDKit topology cross-check
 - [`kelly-name-decoding.md`](kelly-name-decoding.md) — Kelly compound-name encoding rules
-- [`../../experiments/random-pair-pampa-diff.md`](../../experiments/random-pair-pampa-diff.md) — random-pair vs one-step Δ-PAMPA baselines
+- [`../../experiments/random-pair-pampa-diff.md`](../../experiments/random-pair-pampa-diff.md) — random-pair vs one-step Delta-PAMPA baselines
 - [`../../experiments/dl-flip-effect.md`](../../experiments/dl-flip-effect.md) — D/L flip sign effect (positive/hard/negative)
 - [`../matched-molecular-pair-design.md`](../matched-molecular-pair-design.md) — pair-loss design and gradient analysis

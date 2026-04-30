@@ -24,14 +24,14 @@ pipelines) gives high confidence in both.
 - **Path**: `/home/liuw/GitHub/Data/CycPeptMPDB_4D/topology_clusters.csv`
 - **Format**: CSV, 5160 rows
 - **Columns**: `CycPeptMPDB_ID, cluster_id, cluster_size, Source, PAMPA, SMILES, topology_smiles`
-- **Built by**: `scripts/cluster_by_topology.py`
+- **Built by**: `scripts/data_analysis/cluster_by_topology.py`
 - Grouping key: canonical SMILES after `Chem.RemoveStereochemistry` (strips atom
   chirality and bond E/Z).
 
-### Per-cluster flip + ΔPAMPA matrices
+### Per-cluster flip + DeltaPAMPA matrices
 - **Path**: `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl`
 - **Format**: Python pickle, `dict[cluster_id] -> dict`
-- **Built by**: `scripts/compute_stereo_diff_matrices.py`
+- **Built by**: `scripts/data_analysis/compute_stereo_diff_matrices.py`
 - Per-cluster entry:
   ```
   {
@@ -46,7 +46,7 @@ pipelines) gives high confidence in both.
   `Chem.CanonicalRankAtoms(mol, includeChirality=False)` so the same carbon has
   the same canonical index in every cluster member — position-wise chirality
   comparison is a valid flip count.
-- Only clusters with ≥2 members are included.
+- Only clusters with >=2 members are included.
 
 ### Loading
 ```python
@@ -57,7 +57,7 @@ with open("/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl", "rb"
 
 ## Cluster statistics
 
-Source: run of `scripts/cluster_by_topology.py` on CycPeptMPDB-4D (5160 peptides).
+Source: run of `scripts/data_analysis/cluster_by_topology.py` on CycPeptMPDB-4D (5160 peptides).
 
 | Quantity                          | Value |
 | --------------------------------- | ----- |
@@ -69,21 +69,21 @@ Source: run of `scripts/cluster_by_topology.py` on CycPeptMPDB-4D (5160 peptides
 
 ## Flip-count statistics (multi-member clusters only)
 
-Source: run of `scripts/compute_stereo_diff_matrices.py`.
+Source: run of `scripts/data_analysis/compute_stereo_diff_matrices.py`.
 
 | Quantity              | Value                              |
 | --------------------- | ---------------------------------- |
 | Multi-member clusters | 345                                |
 | Total unordered pairs | 76151                              |
 | Max flip count        | 8                                  |
-| **1-flip pairs**      | **7006** (mean \|ΔPAMPA\| = 0.585) |
+| **1-flip pairs**      | **7006** (mean \|DeltaPAMPA\| = 0.585) |
 
-Non-monotonic trend in mean |ΔPAMPA| vs flip count — peaks at 2–3 flips, then
+Non-monotonic trend in mean |DeltaPAMPA| vs flip count — peaks at 2–3 flips, then
 decreases — suggests stereochemistry effects are **not additive**, consistent
 with chameleon folding.
 
-Baseline for interpreting signal size: intra-report PAMPA std ≈ 0.206
-(paper Table 1). 1-flip pairs have mean |ΔPAMPA| ≈ 2.8× that floor → learnable.
+Baseline for interpreting signal size: intra-report PAMPA std ~ 0.206
+(paper Table 1). 1-flip pairs have mean |DeltaPAMPA| ~ 2.8x that floor -> learnable.
 
 ### Cluster membership by source
 
@@ -113,13 +113,13 @@ Pair-level: 76144 / 76151 (99.99%) same-source; 7005 / 7006 1-flip pairs same-so
 
 **Implications**
 
-1. Stereo-flip ranking is **within-report** by construction → the noise floor is the 0.206 intra-report σ, not the 0.867 inter-report σ (paper Table 1). Cross-source calibration bias is **not** a confounder for flip-pair losses / metrics.
+1. Stereo-flip ranking is **within-report** by construction -> the noise floor is the 0.206 intra-report sigma, not the 0.867 inter-report sigma (paper Table 1). Cross-source calibration bias is **not** a confounder for flip-pair losses / metrics.
 2. **Wang / Naylor contribute <0.1% of the flip-pair signal** (7 pairs out of 7006 involve either). Pair-ranking effectively trains on Townsend + Kelly + Furukawa only. Wang / Naylor remain valuable as chemical-space diversity + LOSO probes on absolute scale (see `docs/design/source-aware-training-and-eval.md`), not for ranking.
 
 ## 1-flip pairs by stratified split
 
 For each of the 10 `strat_split_*` columns in
-`/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv` (source × PAMPA-quartile
+`/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv` (source x PAMPA-quartile
 stratified 80/10/10; see `scripts/prepare_splits.py`):
 
 | split         | test–test | one-test / one-non-test | any-test involvement |
@@ -135,8 +135,8 @@ stratified 80/10/10; see `scripts/prepare_splits.py`):
 | strat_split_8 |        72 |                    1244 |                 1316 |
 | strat_split_9 |        78 |                    1217 |                 1295 |
 
-- **test–test**: both peptides are in test. Mean ≈ 74 per split, matches the
-  7006 × 0.1² ≈ 70 expectation for a 10% test fraction. These are the pairs
+- **test–test**: both peptides are in test. Mean ~ 74 per split, matches the
+  7006 x 0.1^2 ~ 70 expectation for a 10% test fraction. These are the pairs
   usable for a test-side ranking/pair-accuracy metric where neither peptide was
   seen during training.
 - **one-test / one-non-test**: the other peptide is in train **or** val.

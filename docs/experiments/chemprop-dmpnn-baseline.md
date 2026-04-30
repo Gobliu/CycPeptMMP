@@ -12,7 +12,7 @@ maintained by the original authors). 2D baseline — input is SMILES; no
 ## Data
 
 - Source: `/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv` (5,160 cyclic peptides).
-- Target: `PAMPA_norm = (clip(PAMPA, -8, -4) + 6) / 2 ∈ [-1, 1]`
+- Target: `PAMPA_norm = (clip(PAMPA, -8, -4) + 6) / 2 in [-1, 1]`
   (raw PAMPA clipped to the [-8, -4] window then linearly mapped to [-1, 1]).
 - Splits: 10 stratified splits in columns `strat_split_0 .. strat_split_9`
   (values `train` / `val` / `test`). One model is trained per split.
@@ -46,9 +46,9 @@ chemprop 2.2.3 defaults except where noted. Full per-split config in
 
 Launcher: `scripts/train_chemprop_all_splits.sh`.
 
-## Test metrics per split (PAMPA_norm, target ∈ [-1, 1])
+## Test metrics per split (PAMPA_norm, target in [-1, 1])
 
-| split | rmse | mae | r² |
+| split | rmse | mae | r^2 |
 |---|---:|---:|---:|
 | 0 | 0.2573 | 0.1601 | 0.5539 |
 | 1 | 0.2805 | 0.1728 | 0.5282 |
@@ -63,7 +63,7 @@ Launcher: `scripts/train_chemprop_all_splits.sh`.
 | **Mean** | **0.2588** | **0.1587** | **0.5543** |
 | **Std**  | 0.0168 | 0.0089 | 0.0377 |
 
-Best split: 3 (mae 0.1442, r² 0.620). Worst split: 1 (mae 0.1728, r² 0.528).
+Best split: 3 (mae 0.1442, r^2 0.620). Worst split: 1 (mae 0.1728, r^2 0.528).
 
 ## Best epoch per split
 
@@ -114,12 +114,12 @@ A parallel run on the unclipped raw PAMPA target is preserved in
 `experiments/chemprop/baseline_pampa_raw/` (same hyperparameters, target
 column `PAMPA` instead of `PAMPA_norm`):
 
-| run | mean test mae | mean test r² |
+| run | mean test mae | mean test r^2 |
 |---|---:|---:|
-| raw PAMPA (range ≈ [-10, -4]) | 0.4131 | 0.3719 |
+| raw PAMPA (range ~ [-10, -4]) | 0.4131 | 0.3719 |
 | PAMPA_norm (range [-1, 1])    | 0.1587 | 0.5543 |
 
-The PAMPA_norm MAE is below the linear-scaling factor `0.5 × raw` because
+The PAMPA_norm MAE is below the linear-scaling factor `0.5 x raw` because
 the clipping at PAMPA = -8 also removes the detection-floor outliers
 that hurt the raw fit's tail.
 
@@ -133,11 +133,11 @@ Highest-expected-payoff first.
 2. **Ensemble seeds** — `--ensemble-size 5` (or 5 different
    `--pytorch-seed`). Standard chemprop trick; small dataset (~5k rows)
    typically benefits 5–15 % on test mae.
-3. **Architecture sweep** — `depth ∈ {2, 4, 5}` × `message_hidden_dim ∈
-   {300, 600, 1200}`, then `ffn_num_layers ∈ {2, 3}`. For ~5k rows,
+3. **Architecture sweep** — `depth in {2, 4, 5}` x `message_hidden_dim in
+   {300, 600, 1200}`, then `ffn_num_layers in {2, 3}`. For ~5k rows,
    wider+shallower (depth 2, hidden 600) often beats deeper.
 4. **LR schedule** — lower `max_lr` to `3e-4` *or* extend warmup to
-   `--warmup-epochs 10`. Late-stage val_mae bouncing 0.40 ↔ 0.44 is
+   `--warmup-epochs 10`. Late-stage val_mae bouncing 0.40 <-> 0.44 is
    LR-induced.
 5. **Aggregation** — try `mean` or `sum` instead of `norm`
    (`aggregation_norm = 100` biases toward small molecules; CycPeptMPDB-4D

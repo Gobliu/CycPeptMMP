@@ -16,7 +16,7 @@ All 54 peptides are **length-6 head-to-tail amide cyclic peptides**
 (HELM connectivity `1:R1-6:R2`). No length variation. No lariats. No
 depsipeptide bonds.
 
-Mean PAMPA ≈ −5.71 (range [−7.9, −4.9]); roughly 1.0% of CycPeptMPDB.
+Mean PAMPA ~ -5.71 (range [-7.9, -4.9]); roughly 1.0% of CycPeptMPDB.
 
 ## Two scaffold families
 
@@ -49,7 +49,7 @@ non-standard residues:
 | code  | residue             | notes                         |
 | ----- | ------------------- | ----------------------------- |
 | `Cha` | cyclohexyl-alanine  | bulky aliphatic side chain    |
-| `Abu` | α-aminobutyric acid | smaller than Leu, no β-branch |
+| `Abu` | alpha-aminobutyric acid | smaller than Leu, no beta-branch |
 | `Nva` | norvaline           | linear C5 side chain          |
 
 All also appear in their D, N-methyl, and N-methyl-D forms (`dCha`, `meCha`,
@@ -58,14 +58,14 @@ All also appear in their D, N-methyl, and N-methyl-D forms (`dCha`, `meCha`,
 
 ## Pair enumeration
 
-Script: `scripts/compute_naylor_pairs.py`. Method:
+Script: `scripts/data_analysis/compute_naylor_pairs.py`. Method:
 
 1. Hamming-1 screen on the residue list (`Sequence` column).
 2. HELM verification per pair: paired peptides must share an identical
    HELM connectivity block. (`Sequence`/`HELM` per-row agreement is
    pre-checked once for all 54 rows.)
-3. Categorise via the 7-category taxonomy
-   (`{D/L flip, methylation, residue substitution}` ∈ which of the three
+3. Bin into the 7 categories
+   (`{D/L flip, methylation, residue substitution}` in which of the three
    independent properties changed).
 
 No `|pampa_diff|` filter is applied during enumeration; consumer code
@@ -89,7 +89,7 @@ position.
 
 | file                                                             | content                                                                                                                                           |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/compute_naylor_pairs.py`                                | Sequence-based enumeration with per-pair HELM verification                                                                                        |
+| `scripts/data_analysis/compute_naylor_pairs.py`                                | Sequence-based enumeration with per-pair HELM verification                                                                                        |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.pkl`         | 104 Naylor pairs (no PAMPA filter)                                                                                                                |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.log`         | per-category, per-position, per-cotest counts                                                                                                     |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources — Naylor contributes zero single-source clusters and only mixed Wang+Naylor cluster membership |
@@ -111,8 +111,8 @@ essentially no design variation. Modifications concentrate at positions 2,
 
 ## Out of scope
 
-- Cross-source pairs (Naylor ↔ Wang / Furukawa / Townsend / Kelly).
-- Multi-residue modifications (Hamming ≥ 2).
-- Cross-family pairs (`1NMe3` ↔ `1NMe3perNH`) — these differ at four
+- Cross-source pairs (Naylor <-> Wang / Furukawa / Townsend / Kelly).
+- Multi-residue modifications (Hamming >= 2).
+- Cross-family pairs (`1NMe3` <-> `1NMe3perNH`) — these differ at four
   positions simultaneously by methylation pattern and never qualify as
   Hamming-1.

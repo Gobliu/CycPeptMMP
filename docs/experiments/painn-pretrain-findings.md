@@ -10,8 +10,8 @@ Session date: 2026-04-18. Pretrain-then-finetune experiments and a BN ablation o
 
 **Backbone pretrain.** Supervised on 9 per-conformer aux features (`npsa, psa, hb, da_pairs, epb, vdwaals, g_solv, r_g, asphericity`). Backbone-only; no transformer, no PAMPA head. Script: `scripts/pretrain_backbone.py`.
 
-- Data: `CycPeptMPDB-4D_hexane+water_noH_9aux.pt` (9aux cache, built this session — see `scripts/compute_shape_features.py` + `scripts/merge_shape_features.py`).
-- Split: `split_pretrain` column added to `CycPeptMPDB-4D_WuXiFixed.csv`, random 90/10 (seed 42) → 4644 train / 516 val.
+- Data: `CycPeptMPDB-4D_hexane+water_noH_9aux.pt` (9aux cache, built this session — see `scripts/data_analysis/compute_shape_features.py` + `scripts/merge_shape_features.py`).
+- Split: `split_pretrain` column added to `CycPeptMPDB-4D_WuXiFixed.csv`, random 90/10 (seed 42) -> 4644 train / 516 val.
 - Transductive overlap: ~89-91% of each downstream split's test peptides are in pretrain train (aux-feature leak only, no PAMPA leak).
 - Arch: PaiNN `hidden_nf=128, n_layers=3, n_rbf=20, cutoff=5.0` + small aux head.
 - HPs: 500 epochs, bs=128, lr 5e-4 cosine, wd 1.7e-4, patience=100, delta=1e-4.
@@ -34,14 +34,14 @@ Session date: 2026-04-18. Pretrain-then-finetune experiments and a BN ablation o
 
 ### 2.2 Pretrain + finetune variants (all on split 0)
 
-| Run | Variant | Best val MAE | val ep | **Test MAE** | R² | Pearson |
+| Run | Variant | Best val MAE | val ep | **Test MAE** | R^2 | Pearson |
 |---|---|---|---|---|---|---|
 | `run_painn_finetune_aux9_1tf_split0` | aux9 + 1tf + no freeze, seed 42 | 0.1968 | 120 | **0.1812** | 0.522 | 0.723 |
 | `run_painn_finetune_aux0_freeze20_split0` | aux0 + freeze 20 ep | 0.1948 | 138 | 0.1954 | 0.459 | 0.681 |
-| `run_painn_finetune_aux9_1tf_disclr_split0` | aux9 + disclr (backbone 0.1× LR) | 0.1924 | 23 | 0.1938 | 0.443 | 0.682 |
+| `run_painn_finetune_aux9_1tf_disclr_split0` | aux9 + disclr (backbone 0.1x LR) | 0.1924 | 23 | 0.1938 | 0.443 | 0.682 |
 | `run_painn_finetune_aux9_1tf_seed2024_split0` | same as 2.2 row 1 but seed=2024 | 0.1909 | 49 | 0.1953 | 0.451 | 0.679 |
 
-**Verdict: the 0.1812 was a seed fluke.** The seed-2024 repro (same config, different seed) gave 0.1953 — essentially matching the other two pretrain variants and the baseline mean. Four pretrain runs span 0.1812–0.1954, mean 0.1914, σ 0.007. Baseline mean 0.1937 ± 0.006 is within this range.
+**Verdict: the 0.1812 was a seed fluke.** The seed-2024 repro (same config, different seed) gave 0.1953 — essentially matching the other two pretrain variants and the baseline mean. Four pretrain runs span 0.1812–0.1954, mean 0.1914, sigma 0.007. Baseline mean 0.1937 +/- 0.006 is within this range.
 
 At this pipeline + data scale, **aux-only pretraining does not reliably improve test MAE**.
 
@@ -49,12 +49,12 @@ At this pipeline + data scale, **aux-only pretraining does not reliably improve 
 
 Test whether `pre_transformer_bn` / `post_pool_bn` are still load-bearing for PaiNN (which produces already-diverse features, unlike the collapsed EGNN/CPMP backbones that motivated BN).
 
-| | Test MAE | Test RMSE | Test R² | Pearson |
+| | Test MAE | Test RMSE | Test R^2 | Pearson |
 |---|---|---|---|---|
 | PaiNN baseline **with BN** (original, seed 42) | 0.1862 | 0.2769 | 0.487 | 0.709 |
 | **PaiNN baseline WITHOUT BN** (same seed) | **0.1862** | 0.2806 | 0.474 | 0.696 |
 
-MAE is bit-identical. RMSE / R² / Pearson differ by < 0.014 — within single-seed noise. **BN is a no-op for PaiNN.** Val MAE plateau is actually *more* stable without BN (last-20-epoch std 0.0003 vs ~0.01 with BN) — no mini-batch-stat perturbation.
+MAE is bit-identical. RMSE / R^2 / Pearson differ by < 0.014 — within single-seed noise. **BN is a no-op for PaiNN.** Val MAE plateau is actually *more* stable without BN (last-20-epoch std 0.0003 vs ~0.01 with BN) — no mini-batch-stat perturbation.
 
 Safe to drop `pre_transformer_bn` and `post_pool_bn` for PaiNN in future configs. Net neutral on metrics, ~1k fewer parameters, cleaner code.
 
@@ -66,8 +66,8 @@ Safe to drop `pre_transformer_bn` and `post_pool_bn` for PaiNN in future configs
 
 Compared backbone state_dicts: pretrained `best_backbone.pth` vs post-finetune `best_epoch_ckpt.pth`.
 
-- **`||Δweights|| / ||pretrained|| = 79.85%`** — backbone moved ~80% of its pretrained norm during finetune.
-- Individual biases moved 5-12× original magnitude; weight matrices 90-98% of original norm.
+- **`||Deltaweights|| / ||pretrained|| = 79.85%`** — backbone moved ~80% of its pretrained norm during finetune.
+- Individual biases moved 5-12x original magnitude; weight matrices 90-98% of original norm.
 
 At LR 5e-4 over 200 epochs, "finetune" is effectively "retrain from a warm start", not gentle refinement.
 
@@ -129,7 +129,7 @@ Reran `investigate_conformer_diversity.py` (same script as `docs/experiments/fea
 2. **Feature-preservation interventions were insufficient.** The 80% backbone drift finding suggested pretraining gets washed out; but neither freeze nor disclr recovered meaningful gains. Likely explanation: aux pretraining never produced *peptide-separating* features in the first place (3.4, inter cosine 0.72), so preservation preserved the wrong thing.
 3. **BN is not load-bearing for PaiNN.** Direct ablation with matched seed gave identical test MAE. BN was originally added to uncollapse EGNN/CPMP features; PaiNN doesn't need it.
 4. **Transformer depth and 1tf-vs-2tf do not move the needle** (confirmed across multiple runs).
-5. **The 2D-vs-3D gap is structural.** DMPNN (0.1615) → PaiNN (~0.19) gap of ~0.025 MAE is resistant to: pretraining variants, preservation strategies, BN ablation, transformer depth changes. It looks architectural / signal-limited at this data scale.
+5. **The 2D-vs-3D gap is structural.** DMPNN (0.1615) -> PaiNN (~0.19) gap of ~0.025 MAE is resistant to: pretraining variants, preservation strategies, BN ablation, transformer depth changes. It looks architectural / signal-limited at this data scale.
 
 ---
 
@@ -141,7 +141,7 @@ Reran `investigate_conformer_diversity.py` (same script as `docs/experiments/fea
 
 **`src/networks/cycloformer_training.py`**
 - `main_loss_weight` config field (multiplies PAMPA loss; 0 = aux-only pretrain).
-- **Discriminative LR auto-trigger** in `configure_optimizers`: when `paths.pretrained_checkpoint` is set, backbone uses `0.1 × learning_rate`. Override with optional `training.backbone_lr_scale` (1.0 disables).
+- **Discriminative LR auto-trigger** in `configure_optimizers`: when `paths.pretrained_checkpoint` is set, backbone uses `0.1 x learning_rate`. Override with optional `training.backbone_lr_scale` (1.0 disables).
 
 **`src/trainer.py`**
 - `load_pretrained_state` dispatches on `backbone_state_dict` (from standalone pretrain) vs `state_dict` (full model ckpt).
@@ -152,7 +152,7 @@ Reran `investigate_conformer_diversity.py` (same script as `docs/experiments/fea
 
 **New scripts**
 - `scripts/pretrain_backbone.py` — standalone PaiNN pretraining.
-- `scripts/compute_shape_features.py`, `scripts/merge_shape_features.py` — R_g/asphericity → 9aux cache.
+- `scripts/data_analysis/compute_shape_features.py`, `scripts/merge_shape_features.py` — R_g/asphericity -> 9aux cache.
 
 **Data**
 - `data/CycPeptMPDB-4D_hexane+water_noH_9aux.pt` — new cache with r_g + asphericity.

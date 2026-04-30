@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
 
 # Wong palette (colorblind-friendly)
 BLUE = "#0072B2"

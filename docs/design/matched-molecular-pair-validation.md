@@ -9,11 +9,9 @@ are kept separate.
 
 Use the **same combined loss as training**:
 
-$$
-\mathcal{L}_{\text{val}} = \mathcal{L}_{\text{pair}}^{\text{val}} + \lambda \cdot \mathcal{L}_{\text{pep,mse}}^{\text{val}}
-$$
+    L_val = L_pair_val + lambda * L_pep_mse_val
 
-Same per-source quotas, same same-source pair mask, same `λ` as
+Same per-source quotas, same same-source pair mask, same `lambda` as
 training; only the data differs (val peptides instead of train
 peptides). Selecting on the same loss you optimize gives the cleanest
 signal of optimization progress, a fair train-vs-val comparison for
@@ -30,38 +28,28 @@ Three numbers, computed on the val set but **not** used for selection.
 
 ### `L_pair` (val)
 
-$$
-\mathcal{L}_{\text{pair}}^{\text{val}}
-= \text{mean}_{(i,j) \in P_{\text{val}}}\left[(\Delta_{\text{pred}} - \Delta_{\text{true}})^2\right]
-$$
+    L_pair_val = mean over (i,j) in P_val of (delta_pred - delta_true)^2
 
 Pair-difference MSE on the same-source val pair mask. Tells you how
 accurately the model predicts edit effects.
 
 ### `L_pep_mse` (val)
 
-$$
-\mathcal{L}_{\text{pep,mse}}^{\text{val}}
-= \text{mean}_{i \in V}\left[(\hat{y}_i - y_i)^2\right]
-$$
+    L_pep_mse_val = mean over i in V of (y_hat_i - y_i)^2
 
 Absolute MSE over val peptides. Tells you whether absolute PAMPA
 values are in the right neighbourhood.
 
 ### BCE on confidence
 
-$$
-\text{BCE}^{\text{val}}
-= -\text{mean}\left[ z \log P_{\text{improve}} + (1-z) \log (1 - P_{\text{improve}}) \right]
-\quad\text{where}\quad
-P_{\text{improve}} = \Phi\!\left(\frac{\Delta_{\text{pred}}}{0.26}\right),\;
-z = \mathbb{1}[\Delta_{\text{true}} > 0]
-$$
+    BCE_val = -mean[ z * log(P_improve) + (1 - z) * log(1 - P_improve) ]
+    where  P_improve = Phi(delta_pred / 0.26)
+           z = 1 if delta_true > 0 else 0
 
 The `0.26` is the standard error of a single pair difference under
-replicate-measurement statistics (`σ_diff = σ_meas · √2`); see
-[`noise-floor-derivation.md`](noise-floor-derivation.md) for the math
-and the conversion from replicate `E[|D|]` to `σ_diff`.
+replicate-measurement statistics (`sigma_diff = sigma_meas * sqrt(2)`);
+see [`noise-floor-derivation.md`](noise-floor-derivation.md) for the
+math and the conversion from replicate `E[|D|]` to `sigma_diff`.
 
 Calibration of the chemist-facing direction call. Answers: *"when the
 model says molecule B is more permeable than A, how well-calibrated
@@ -70,7 +58,7 @@ is that probability?"*
 ### Why three separate numbers, not the combined loss
 
 The combined loss for early stopping mixes pair and absolute terms by
-`λ`. Reporting them separately shows where the model spends capacity
+`lambda`. Reporting them separately shows where the model spends capacity
 across an epoch. If `L_pair^val` plateaus while `L_pep_mse^val` keeps
 falling (or vice versa), the model is shifting between the two
 sub-tasks at a rate the combined number hides.
@@ -85,11 +73,11 @@ gets the confidence shape wrong.
 
 Two issues:
 
-1. **Saturation at large effects.** `Δ = 1.0` and `Δ = 2.0` both give
-   `P ≈ 1`, so BCE under-weights exactly the cases where the model is
-   most useful.
+1. **Saturation at large effects.** `delta = 1.0` and `delta = 2.0` both
+   give `P ~ 1`, so BCE under-weights exactly the cases where the model
+   is most useful.
 2. **Drift between selection criterion and training objective.** The
-   model is trained on `L`, not BCE; using BCE for selection
+   model is trained on `L_val`, not BCE; using BCE for selection
    introduces a quiet bias between what's optimized and what's
    monitored.
 

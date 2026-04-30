@@ -148,7 +148,7 @@ Key details:
 - DGL graphs are built **individually** per graph in Python (no vectorized edge
   construction), with edges restricted to **real** (non-padded) atoms via
   `atom_mask`.
-- Relative positions `rel_pos = x[src] − x[dst]` are the geometric input to
+- Relative positions `rel_pos = x[src] - x[dst]` are the geometric input to
   the SE3 convolutions; the model is equivariant to SO(3) rotations.
 - The NVIDIA SE3Transformer's built-in **avg pooling** returns one vector per
   graph — no separate pooling step needed.
@@ -164,6 +164,6 @@ Key details:
 | **Graph repr.** | flat node list + explicit 3-D coords | dense adj + dist matrices | DGL graph + relative 3-D positions |
 | **Batch keys used** | `node_feat`, `coords`, `atom_mask` | `node_feat`, `adj`, `dist`, `atom_mask` | `node_feat`, `coords`, `atom_mask` |
 | **Edge construction** | fully-connected among real atoms (`get_edges_batch` + `atom_mask` edge filter) | implicit — attention over dense adj/dist | fully-connected DGL graph per real atom |
-| **3-D geometry** | raw xyz updated per layer (equivariant coord update) | softmax(−dist) blended into attention | relative position vectors, SO(3)-equivariant conv |
+| **3-D geometry** | raw xyz updated per layer (equivariant coord update) | softmax(-dist) blended into attention | relative position vectors, SO(3)-equivariant conv |
 | **Atom pooling** | masked mean over real atoms only (`atom_mask`) | masked mean / sum / dummy-node | SE3T built-in avg pooling over real nodes |
 | **External deps** | none (pure PyTorch) | none (pure PyTorch) | DGL + e3nn |

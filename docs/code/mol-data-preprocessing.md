@@ -162,7 +162,7 @@ The cache stores **all** trajectory frames. At training time, `MolLoader`
 
 Sampling is uniform over trajectory frames via `np.linspace(0, total-1, N)`.
 
-Example: `env: [water, hexane]`, `total_conformers: 10`, `conformers_per_env: 5` → 5 water + 5 hexane frames per molecule.
+Example: `env: [water, hexane]`, `total_conformers: 10`, `conformers_per_env: 5` -> 5 water + 5 hexane frames per molecule.
 
 This lets you experiment with different conformer counts and env combinations without
 re-running preprocessing.

@@ -12,10 +12,10 @@ Comparing `src/models_2d/dmpnn.py` to deepchem's `DMPNNEncoderLayer` (`deepchem/
 
 | Step | Math | Both do it |
 |---|---|---|
-| Init bond hidden | `h^0_{i->j} = ReLU(W_i · concat(atom_i, bond_ij))` | yes |
-| MP update | `h^{t+1}_{i->j} = ReLU(h^0_{i->j} + W_h · m^t_{i->j})` | yes |
-| Reverse exclusion | `m^t_{i->j} = Σ_{k: (k->i) ∈ E, k ≠ j} h^t_{k->i}` | yes |
-| Atom readout | `a_i = ReLU(W_o · concat(atom_i, Σ_k h^T_{k->i}))` | yes |
+| Init bond hidden | `h^0_{i->j} = ReLU(W_i * concat(atom_i, bond_ij))` | yes |
+| MP update | `h^{t+1}_{i->j} = ReLU(h^0_{i->j} + W_h * m^t_{i->j})` | yes |
+| Reverse exclusion | `m^t_{i->j} = sum_{k: (k->i) in E, k != j} h^t_{k->i}` | yes |
+| Atom readout | `a_i = ReLU(W_o * concat(atom_i, sum_k h^T_{k->i}))` | yes |
 | Molecule readout | sum `a_i` over real atoms | yes |
 
 ### Line-by-line contrast
@@ -26,7 +26,7 @@ Comparing `src/models_2d/dmpnn.py` to deepchem's `DMPNNEncoderLayer` (`deepchem/
 | **Reverse-bond exclusion** | Structural: `mapping[b]` contains indices of all incoming bonds to `src(b)` *excluding* the reverse of `b`. So `message[mapping].sum(1)` has it baked in. | Arithmetic: `atom_msg[i] - rev_h[i,j]` — subtract the reverse bond afterward. Mathematically equivalent for simple graphs (no parallel edges). |
 | **Dropout position** | After activation, before next iteration: `message = activation(...); message = dropout(message)` | Before W_h, inside its argument: `W_h(dropout(m))`. Similar regularization effect; slightly different composition. |
 | **Masking** | Implicit — sparse storage already excludes non-edges and padding. | Explicit — multiply by `edge_mask` after each step; multiply atoms by `atom_mask` in readout. |
-| **Depth loop range** | `for _ in range(1, self.depth)` → **`depth-1` iterations**. So `depth=3` produces `h^2`. | `for _ in range(self.depth)` → **`depth` iterations**. So `depth=3` produces `h^3`. |
+| **Depth loop range** | `for _ in range(1, self.depth)` -> **`depth-1` iterations**. So `depth=3` produces `h^2`. | `for _ in range(self.depth)` -> **`depth` iterations**. So `depth=3` produces `h^3`. |
 | **Weight sharing across depth** | Shared `W_h` | Shared `W_h` |
 | **Readout aggregation** | Configurable: `sum`, `mean`, `norm`. Default `mean`. | Sum only. |
 | **Biases** | `W_i`, `W_h`: configurable (`bias=bias`, default False); `W_o`: bias=True. | `W_i`, `W_h`: `bias=False`; `W_o`: `bias=True`. Same as deepchem's default. |
@@ -38,7 +38,7 @@ Comparing `src/models_2d/dmpnn.py` to deepchem's `DMPNNEncoderLayer` (`deepchem/
 
 1. **Off-by-one in `depth`.** With deepchem's config `depth=3`, you get `h^2` (2 MP iterations after init). Mine with `depth=3` gives `h^3` (3 iterations). To match deepchem semantics, use `depth = deepchem_depth - 1` (or set deepchem to `depth - 1` more).
 
-2. **Readout aggregation.** Deepchem default is `mean`, mine is `sum`. For molecules of varying size, sum produces embeddings proportional to atom count; mean normalizes. For cyclic peptides (N in [32, 69]), sum gives ~2× the range across peptides. The final MLP head can absorb this, but it's a meaningful inductive bias difference.
+2. **Readout aggregation.** Deepchem default is `mean`, mine is `sum`. For molecules of varying size, sum produces embeddings proportional to atom count; mean normalizes. For cyclic peptides (N in [32, 69]), sum gives ~2x the range across peptides. The final MLP head can absorb this, but it's a meaningful inductive bias difference.
 
 ### What's mathematically identical
 
@@ -74,13 +74,13 @@ Config: `config/dmpnn_baseline.yaml`. Single seed (`data.seed: 42`) across all 1
 | RMSE mean | 0.2768 | 0.2788 |
 | Pearson mean | 0.7208 | 0.7057 |
 
-**Verdict.** Mean-MAE gap is **+0.0009** — within statistical tie. Per-split, ours wins 5/10 and loses 5/10. Our implementation has notably *lower* cross-split variance (σ 0.0051 vs 0.0084), which is consistent with using the same seed across splits while the reference may have differed; or with the dense implementation having less stochastic noise.
+**Verdict.** Mean-MAE gap is **+0.0009** — within statistical tie. Per-split, ours wins 5/10 and loses 5/10. Our implementation has notably *lower* cross-split variance (sigma 0.0051 vs 0.0084), which is consistent with using the same seed across splits while the reference may have differed; or with the dense implementation having less stochastic noise.
 
 ### Notes
 
-- **Reference's split 0 MAE 0.1615 is its luckiest split**, not its mean. Earlier session quoting "DMPNN baseline = 0.1615" was using the best-case number. The honest reference benchmark for cross-split comparison is **0.1810 ± 0.0084**.
+- **Reference's split 0 MAE 0.1615 is its luckiest split**, not its mean. Earlier session quoting "DMPNN baseline = 0.1615" was using the best-case number. The honest reference benchmark for cross-split comparison is **0.1810 +/- 0.0084**.
 - 500-epoch budget was generous — all splits early-stopped. Best-epoch range across splits: 111–253 (mean ~170). Could safely cut to 350 epochs.
-- Wall time: 1h 50m total (10 splits × ~11 min each, ~3 sec/epoch on RTX 5090). Includes ~50 sec cache reload per split (~8 min cumulative overhead).
+- Wall time: 1h 50m total (10 splits x ~11 min each, ~3 sec/epoch on RTX 5090). Includes ~50 sec cache reload per split (~8 min cumulative overhead).
 
 ---
 
@@ -92,18 +92,18 @@ Outputs: `experiments/dmpnn/run_dmpnn_depth1_split{0..9}/` + combined `experimen
 
 ### Per-split test metrics (depth=1 vs depth=3)
 
-| split | depth=3 MAE | depth=1 MAE | gap (d1 − d3) |
+| split | depth=3 MAE | depth=1 MAE | gap (d1 - d3) |
 |---|---|---|---|
 | 0 | 0.1816 | 0.1856 | +0.004 |
-| 1 | 0.1766 | 0.1755 | −0.001 |
+| 1 | 0.1766 | 0.1755 | -0.001 |
 | 2 | 0.1884 | 0.1888 | +0.000 |
-| 3 | 0.1727 | **0.1692** | **−0.003** |
-| 4 | 0.1826 | 0.1810 | −0.002 |
-| 5 | 0.1845 | 0.1802 | −0.004 |
+| 3 | 0.1727 | **0.1692** | **-0.003** |
+| 4 | 0.1826 | 0.1810 | -0.002 |
+| 5 | 0.1845 | 0.1802 | -0.004 |
 | 6 | 0.1752 | 0.1772 | +0.002 |
 | 7 | 0.1836 | 0.1905 | +0.007 |
 | 8 | 0.1871 | 0.1885 | +0.001 |
-| 9 | 0.1863 | 0.1849 | −0.001 |
+| 9 | 0.1863 | 0.1849 | -0.001 |
 
 4/10 favor depth=3, 5/10 favor depth=1, 1 tie. No systematic direction.
 
@@ -114,7 +114,7 @@ Outputs: `experiments/dmpnn/run_dmpnn_depth1_split{0..9}/` + combined `experimen
 | MAE mean | 0.1819 | **0.1821** |
 | MAE std | 0.0053 | 0.0068 |
 | RMSE mean | 0.2788 | 0.2791 |
-| R² mean | 0.486 | 0.485 |
+| R^2 mean | 0.486 | 0.485 |
 | Pearson mean | 0.706 | 0.706 |
 | best_epoch range | 111–253 | 95–354 |
 
@@ -160,7 +160,7 @@ Per-split rank-order is remarkably stable across depths — split 3 is easiest a
 | **MAE mean** | 0.1821 | **0.1816** | 0.1819 |
 | MAE std | 0.0068 | 0.0060 | 0.0053 |
 | RMSE mean | 0.2791 | 0.2793 | 0.2788 |
-| R² mean | 0.485 | 0.484 | 0.486 |
+| R^2 mean | 0.485 | 0.484 | 0.486 |
 | Pearson mean | 0.706 | 0.707 | 0.706 |
 | best_epoch range | 95–354 | 122–288 | 111–253 |
 
@@ -169,8 +169,8 @@ Per-split rank-order is remarkably stable across depths — split 3 is easiest a
 ### Notes
 
 - **No monotone depth trend.** depth=2 sits between depth=1 and depth=3 on aggregate, but the ordering is not monotone at the per-split level — e.g., on split 5, depth=1 (0.1802) beats both deeper variants. Pure noise from different training trajectories.
-- **std shrinks with depth**: 0.0068 → 0.0060 → 0.0053. Modest trend suggesting deeper models converge slightly more consistently, but the effect is small relative to the std itself.
-- **best_epoch distribution flattens with depth**: depth=1 spans 95–354, depth=3 spans 111–253. Shallower models have more variance in "when does the best checkpoint land". Likely: fewer parameters → more sensitive to data order → best epoch is more data-dependent.
+- **std shrinks with depth**: 0.0068 -> 0.0060 -> 0.0053. Modest trend suggesting deeper models converge slightly more consistently, but the effect is small relative to the std itself.
+- **best_epoch distribution flattens with depth**: depth=1 spans 95–354, depth=3 spans 111–253. Shallower models have more variance in "when does the best checkpoint land". Likely: fewer parameters -> more sensitive to data order -> best epoch is more data-dependent.
 - **Combined interpretation**: the PAMPA-from-2D-graph task for cyclic peptides is fundamentally limited by per-atom + immediate-neighbor chemistry (captured with depth=1), not by long-range graph topology. Adding more MP hops neither hurts nor helps. Further architectural moves (wider hidden dim, richer bond features, longer training) would need to close a fundamentally different gap.
 - **Wall time scales with depth**: ~1h 15m (d=1), ~1h 40m (d=2), ~1h 50m (d=3). Roughly linear in depth as expected; each MP iteration is one dense `(B, N, N, d_hidden)` matmul.
 
@@ -182,11 +182,11 @@ Target labels are normalized PAMPA clamped to [-1, 1]. Model predictions are unc
 
 ### Out-of-range predictions (depth=1, all 10 splits)
 
-26 out of 5,160 total test predictions fall below -1 (0.5%). Zero predictions exceed +1. Asymmetry reflects the target distribution: 9.2% of peptides are clamped at -1 (impermeable, PAMPA ≤ -8), only 5.9% near +1 (permeable, PAMPA ≥ -4). Training signal pulls predictions harder toward the impermeable tail.
+26 out of 5,160 total test predictions fall below -1 (0.5%). Zero predictions exceed +1. Asymmetry reflects the target distribution: 9.2% of peptides are clamped at -1 (impermeable, PAMPA <= -8), only 5.9% near +1 (permeable, PAMPA >= -4). Training signal pulls predictions harder toward the impermeable tail.
 
 ### Per-split: raw vs clamped MAE
 
-| split | n_out | MAE raw | MAE clamped | Δ |
+| split | n_out | MAE raw | MAE clamped | Delta |
 |---|---|---|---|---|
 | 0 | 0 | 0.1856 | 0.1856 | 0 |
 | 1 | 2 | 0.1755 | 0.1753 | -0.0001 |
@@ -201,7 +201,7 @@ Target labels are normalized PAMPA clamped to [-1, 1]. Model predictions are unc
 
 ### Aggregate
 
-|  | raw | clamped | Δ |
+|  | raw | clamped | Delta |
 |---|---|---|---|
 | MAE mean | 0.1821 | **0.1809** | **-0.0012** |
 | MAE std | 0.0068 | 0.0061 | tighter |
@@ -214,7 +214,7 @@ Post-hoc clamping on plain-L1 models is a weak recovery:
 
 ### Why this is the starting point for loss improvement
 
-This -0.0012 clamped-MAE improvement is roughly the **floor** that any loss-improvement experiment should beat. The next step is to retrain with **censored asymmetric L1** on the training side (which permits predictions below -1 for clamped samples without penalty) + **clamped L1** on the val/test side. Training with censored L1 should shift the model toward predicting *further* below -1 for impermeable samples (since it's no longer penalized for doing so), which — combined with eval-time clamping — should recover more MAE than the post-hoc −0.0012 floor observed here.
+This -0.0012 clamped-MAE improvement is roughly the **floor** that any loss-improvement experiment should beat. The next step is to retrain with **censored asymmetric L1** on the training side (which permits predictions below -1 for clamped samples without penalty) + **clamped L1** on the val/test side. Training with censored L1 should shift the model toward predicting *further* below -1 for impermeable samples (since it's no longer penalized for doing so), which — combined with eval-time clamping — should recover more MAE than the post-hoc -0.0012 floor observed here.
 
 Reference targets once the full pipeline runs:
 - **Floor** (post-hoc clamping, this result): mean MAE 0.1809.
@@ -227,7 +227,7 @@ Reference targets once the full pipeline runs:
 
 Our in-repo DMPNN is:
 - **Faithful to the deepchem reference** on aggregate (0.1819 vs 0.1810, within noise).
-- **More consistent** across splits than the reference (σ 0.0051 vs 0.0084).
+- **More consistent** across splits than the reference (sigma 0.0051 vs 0.0084).
 - **Depth-insensitive** in the 1-3 range on this task. Depth=1 is the practical recommendation — matches accuracy at ~35% lower wall time.
 - **Simpler than deepchem** (130-line dense implementation, no PyG / deepchem runtime dependency, no sparse scatter bookkeeping).
 

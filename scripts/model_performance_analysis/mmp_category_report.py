@@ -36,7 +36,7 @@ import pandas as pd
 import torch
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from src.mmp_loader import MMPLoader, SOURCE_NAMES

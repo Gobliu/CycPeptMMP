@@ -10,11 +10,11 @@ Per-source counts and PAMPA statistics from the 4D subset:
 
 | Source        |    n |     % | PAMPA mean | PAMPA std | PAMPA range   |
 | ------------- | ---: | ----: | ---------: | --------: | ------------- |
-| 2020_Townsend | 2960 | 57.4% |      −5.97 |      1.19 | [−10.0, −4.0] |
-| 2021_Kelly    | 1396 | 27.1% |      −5.92 |      0.69 | [−9.0, −4.6]  |
-| 2016_Furukawa |  688 | 13.3% |      −6.11 |      1.09 | [−10.0, −4.8] |
-| 2015_Wang     |   62 |  1.2% |      −7.14 |      1.35 | [−10.0, −5.4] |
-| 2018_Naylor   |   54 |  1.0% |      −5.71 |      0.81 | [−7.9, −4.9]  |
+| 2020_Townsend | 2960 | 57.4% |      -5.97 |      1.19 | [-10.0, -4.0] |
+| 2021_Kelly    | 1396 | 27.1% |      -5.92 |      0.69 | [-9.0, -4.6]  |
+| 2016_Furukawa |  688 | 13.3% |      -6.11 |      1.09 | [-10.0, -4.8] |
+| 2015_Wang     |   62 |  1.2% |      -7.14 |      1.35 | [-10.0, -5.4] |
+| 2018_Naylor   |   54 |  1.0% |      -5.71 |      0.81 | [-7.9, -4.9]  |
 
 **Peptides shared across sources: 2** (out of 5140 structurally-unique peptides across 5160 rows).
 
@@ -32,9 +32,9 @@ The paper's variability numbers (Liu et al. 2025, *J Cheminformatics*, Table 1):
 
 | Variability type     |         Value |    n | Source of estimate                           |
 | -------------------- | ------------: | ---: | -------------------------------------------- |
-| Intra-record (PAMPA) | 0.098 ± 0.107 |  688 | Furukawa peptides — **in 4D.csv**            |
-| Intra-report (PAMPA) | 0.206 ± 0.191 |   21 | Furukawa 2016 — **in 4D.csv**                |
-| Inter-report (PAMPA) | 0.867 ± 0.631 |   19 | Full CycPeptMPDB — **not in 4D.csv overlap** |
+| Intra-record (PAMPA) | 0.098 +/- 0.107 |  688 | Furukawa peptides — **in 4D.csv**            |
+| Intra-report (PAMPA) | 0.206 +/- 0.191 |   21 | Furukawa 2016 — **in 4D.csv**                |
+| Inter-report (PAMPA) | 0.867 +/- 0.631 |   19 | Full CycPeptMPDB — **not in 4D.csv overlap** |
 
 Consequence:
 
@@ -45,7 +45,7 @@ Consequence:
 
 ## 3. Per-source offset is dead for this dataset
 
-The approach `ŷ = f(x) + b_source` (or its affine variant `ŷ = a_source · f(x) + b_source`) needs cross-source overlap peptides to identify each `b_source` separately from chemistry signal. With 2 overlap peptides across 5 sources, any learned offset is absorbed into `f(x)` as chemistry effect; the optimization is degenerate.
+The approach `y_hat = f(x) + b_source` (or its affine variant `y_hat = a_source * f(x) + b_source`) needs cross-source overlap peptides to identify each `b_source` separately from chemistry signal. With 2 overlap peptides across 5 sources, any learned offset is absorbed into `f(x)` as chemistry effect; the optimization is degenerate.
 
 This is true regardless of the bias's functional form — identifiability fails at the root. Per-source offset was a live option on the full CycPeptMPDB (47 sources, 68 overlap peptides); it is not one here.
 
@@ -81,11 +81,11 @@ The aggregate test metric is dominated by Townsend. A model that does well on To
 
 For small sources, prefer **ranking-robust metrics over magnitude metrics**:
 
-- **Spearman ρ within each source.** Invariant to additive source bias. If Wang reads systematically low, MAE penalizes the model for something it couldn't infer; ρ doesn't care.
-- **AUPRC within each source** only if the positive rate at τ is reasonable — at n=62 with a skewed PAMPA distribution this may be noisy.
+- **Spearman rho within each source.** Invariant to additive source bias. If Wang reads systematically low, MAE penalizes the model for something it couldn't infer; rho doesn't care.
+- **AUPRC within each source** only if the positive rate at tau is reasonable — at n=62 with a skewed PAMPA distribution this may be noisy.
 - **Avoid Precision@K on n < 100 sources.** P@5 from 54 peptides is noise.
 
-**Bootstrap CIs on every small-source metric.** At n=62 with σ≈1, MAE CI is roughly ±0.13 — comparable to between-model differences. Conclusions below that bar aren't conclusions.
+**Bootstrap CIs on every small-source metric.** At n=62 with sigma~1, MAE CI is roughly +/-0.13 — comparable to between-model differences. Conclusions below that bar aren't conclusions.
 
 ---
 
@@ -105,13 +105,13 @@ With 5 sources and no cross-source overlap, random split and scaffold split both
 
 Three reasons it is the most scientifically defensible fold:
 
-- **Test set is large enough for tight CIs** on Spearman ρ and MAE (n=688).
-- **Noise floor is calibrated.** `papers/my_paper.pdf` Table 1 reports PAMPA intra-report variability of 0.206 ± 0.191 on Furukawa specifically. LOSO-Furukawa MAE has an interpretable scale against that floor: ~0.25 means "at the measurement limit"; 0.4+ means "real headroom"; 0.6+ means "not generalizing."
+- **Test set is large enough for tight CIs** on Spearman rho and MAE (n=688).
+- **Noise floor is calibrated.** `papers/my_paper.pdf` Table 1 reports PAMPA intra-report variability of 0.206 +/- 0.191 on Furukawa specifically. LOSO-Furukawa MAE has an interpretable scale against that floor: ~0.25 means "at the measurement limit"; 0.4+ means "real headroom"; 0.6+ means "not generalizing."
 - **Training-data loss is modest (13%)** — not enough to confound data-starvation with generalization failure.
 
 ### LOSO-Wang and LOSO-Naylor as diversity probes
 
-Role is supporting evidence, not primary claim. Report with bootstrap CIs; expect wide intervals. Use within-source Spearman ρ as the headline metric per §6 — invariant to (additive) assay bias that couldn't have been calibrated for. Do not treat MAE on these folds as interpretable in isolation: no known intra-report floor, and n is too small for stable estimates.
+Role is supporting evidence, not primary claim. Report with bootstrap CIs; expect wide intervals. Use within-source Spearman rho as the headline metric per §6 — invariant to (additive) assay bias that couldn't have been calibrated for. Do not treat MAE on these folds as interpretable in isolation: no known intra-report floor, and n is too small for stable estimates.
 
 ### Why LOSO-Townsend and LOSO-Kelly are excluded
 
@@ -134,7 +134,7 @@ A reviewer will ask this; pre-empt by excluding these folds from reported LOSO r
 
 **Main paper:**
 
-- LOSO-Furukawa headline result: within-source Spearman ρ and MAE (plotted against the 0.206 intra-report floor), for whatever models are being compared.
+- LOSO-Furukawa headline result: within-source Spearman rho and MAE (plotted against the 0.206 intra-report floor), for whatever models are being compared.
 - Random-split per-source test results, for continuity with prior work and the paper's own baseline.
 - Table showing train/test sizes for all 5 possible LOSO folds, with a one-line note explaining why LOSO-Townsend and LOSO-Kelly are not reported — pre-empt the reviewer.
 - One sentence pointing to SI: *"Additional LOSO probes on the smaller, more chemically diverse sources (Wang 2015, Naylor 2018) are reported in SI."*
@@ -173,7 +173,7 @@ Cheap to run; would firm up the analysis before any loss change:
 ## 11. Relation to sibling design docs
 
 - **`ranking-aware-loss.md`**: pairwise-margin infrastructure still applies. Under this doc's constraints, the pair-selection rule becomes `same_source(i, j)` — no cross-source pairs. Quartile-stratified sampling runs per-source (quartiles computed within each source's PAMPA distribution), not globally.
-- **`filter-aligned-objective.md`**: the threshold-based panel (AUPRC at τ, P@K, Enrichment Factor) applies to the aggregate test set. For small sources, substitute within-source Spearman ρ per §6. The filter framing and the source framing are orthogonal — both constraints apply simultaneously.
+- **`filter-aligned-objective.md`**: the threshold-based panel (AUPRC at tau, P@K, Enrichment Factor) applies to the aggregate test set. For small sources, substitute within-source Spearman rho per §6. The filter framing and the source framing are orthogonal — both constraints apply simultaneously.
 
 ---
 

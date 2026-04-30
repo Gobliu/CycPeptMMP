@@ -18,16 +18,11 @@ figures/<tag>_pampa_hist_overlay.png                              Truth vs predi
 figures/<tag>_residual_vs_target.png                              Residual (y_true − y_pred) vs y_true, OLS fit.
 docs/experiments/regression-diagnostics-<tag>/<tag>_summary.json  Numerical summary.
 
-Example
--------
-    python scripts/regression_diagnostics/mean_collapse.py \
-        --predictions experiments/dmpnn/dmpnn_baseline_splits_predictions.csv \
-        --tag dmpnn-baseline
+Edit the constants under ``if __name__ == "__main__":`` and rerun.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 from pathlib import Path
 
@@ -37,7 +32,7 @@ import pandas as pd
 from scipy import stats
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 FIG_DIR = REPO_ROOT / "figures"
 DOCS_ROOT = REPO_ROOT / "docs" / "experiments"
 
@@ -84,23 +79,20 @@ def plot_hist_overlay(y_true: np.ndarray, y_pred: np.ndarray,
     fig, ax = plt.subplots(figsize=(9, 6))
     bins = np.linspace(LABEL_MIN, LABEL_MAX, 41)
     ax.hist(y_true, bins=bins, density=True, alpha=0.55, color=WONG_BLUE,
-            label=f"truth  (Var = {y_true.var(ddof=1):.2f})",
+            label=f"y: label  (Var = {y_true.var(ddof=1):.2f})",
             edgecolor="white", linewidth=0.5)
     ax.hist(y_pred, bins=bins, density=True, alpha=0.55, color=WONG_VERMILLION,
-            label=f"pred   (Var = {y_pred.var(ddof=1):.2f})",
+            label=f"ŷ: prediction   (Var = {y_pred.var(ddof=1):.2f})",
             edgecolor="white", linewidth=0.5)
     ax.set_xlabel("PAMPA", fontsize=16)
     ax.set_ylabel("density", fontsize=16)
     ax.set_title(
-        f"{tag}: prediction distribution is compressed "
-        f"(Var(ŷ)/Var(y) = {var_ratio:.2f})",
+        f"{tag}: Var(ŷ)/Var(y) = {var_ratio:.2f}",
         fontsize=18,
     )
     ax.set_xticks(np.arange(LABEL_MIN, LABEL_MAX + 0.01, 0.5))
     ax.tick_params(labelsize=13)
     ax.legend(fontsize=14, loc="upper left")
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
     fig.tight_layout()
     fig.savefig(outpath, dpi=160)
     plt.close(fig)
@@ -124,23 +116,15 @@ def plot_residual_vs_target(y_true: np.ndarray, y_pred: np.ndarray,
     ax.set_xticks(np.arange(LABEL_MIN, LABEL_MAX + 0.01, 0.5))
     ax.tick_params(labelsize=13)
     ax.legend(fontsize=14, loc="upper left")
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
+    # for side in ("top", "right"):
+    #     ax.spines[side].set_visible(False)
     fig.tight_layout()
     fig.savefig(outpath, dpi=160)
     plt.close(fig)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Mean-collapse diagnostic on held-out predictions.")
-    parser.add_argument("--predictions", type=Path, required=True,
-                        help="CSV with columns CycPeptMPDB_ID, target, pred, split")
-    parser.add_argument("--tag", type=str, required=True,
-                        help="short identifier used in output filenames + titles")
-    args = parser.parse_args()
-
-    df = pd.read_csv(args.predictions)
+def run(predictions_csv: Path, tag: str) -> None:
+    df = pd.read_csv(predictions_csv)
     required_cols = {"CycPeptMPDB_ID", "target", "pred", "split"}
     missing = required_cols - set(df.columns)
     if missing:
@@ -156,20 +140,20 @@ def main() -> None:
     metrics = compute_metrics(y_true, y_pred)
 
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    summary_dir = DOCS_ROOT / f"regression-diagnostics-{args.tag}"
+    summary_dir = DOCS_ROOT / f"regression-diagnostics-{tag}"
     summary_dir.mkdir(parents=True, exist_ok=True)
 
-    hist_path = FIG_DIR / f"{args.tag}_pampa_hist_overlay.png"
-    resid_path = FIG_DIR / f"{args.tag}_residual_vs_target.png"
-    summary_path = summary_dir / f"{args.tag}_summary.json"
+    hist_path = FIG_DIR / f"{tag}_pampa_hist_overlay.png"
+    resid_path = FIG_DIR / f"{tag}_residual_vs_target.png"
+    summary_path = summary_dir / f"{tag}_summary.json"
 
     plot_hist_overlay(y_true, y_pred,
                       metrics["var_ratio_pred_over_true"],
-                      hist_path, args.tag)
-    plot_residual_vs_target(y_true, y_pred, metrics, resid_path, args.tag)
+                      hist_path, tag)
+    plot_residual_vs_target(y_true, y_pred, metrics, resid_path, tag)
 
-    summary = {"tag": args.tag,
-               "predictions_csv": str(args.predictions),
+    summary = {"tag": tag,
+               "predictions_csv": str(predictions_csv),
                **metrics}
     with summary_path.open("w") as f:
         json.dump(summary, f, indent=2)
@@ -190,4 +174,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    PREDICTIONS_CSV = REPO_ROOT / "experiments" / "dmpnn" / "dmpnn_chemprop_splits_predictions.csv"
+    TAG = "dmpnn-baseline"
+    run(PREDICTIONS_CSV, TAG)

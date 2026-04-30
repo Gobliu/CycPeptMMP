@@ -32,7 +32,7 @@ import pandas as pd
 from scipy import stats
 
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def main() -> None:
