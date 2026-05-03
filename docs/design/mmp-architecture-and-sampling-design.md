@@ -379,7 +379,7 @@ In `/mnt/user-data/outputs/`:
 - `experiment_v3.py` — adds Model F (concat→MLP, with/without swap aug)
 - `experiment_v4.py` — final fair comparison across 3 seeds
 - `comparison*.png` — pred-vs-true scatter plots and distribution histograms
-- `takeaways.md` — this document
+- `mmp-architecture-and-sampling-design.md` — this document
 
 ---
 

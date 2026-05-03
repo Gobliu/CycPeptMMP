@@ -83,7 +83,9 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/design/ranking-aware-loss.md`
 - `docs/design/matched-molecular-pair-design.md`
 - `docs/design/matched-molecular-pair-validation.md`
+- `docs/design/mmp-architecture-and-sampling-design.md`
 - `docs/design/noise-floor-derivation.md`
+- `docs/design/peptide-pair-distance.md`
 
 #### Data Analysis
 - `docs/design/data-analysis/matched-molecular-pair-data-summary.md`
