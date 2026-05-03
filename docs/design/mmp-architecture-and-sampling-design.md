@@ -198,10 +198,122 @@ is too sparse, loosen; if too dense, tighten.
 
 ### Training-test split
 
-Avoid leaking pairs across split. The right split is **at the peptide
-level**: hold out some peptides entirely, then any pair involving a
-held-out peptide goes to test. This tests true generalization to novel
-peptides, not just memorization of seen pairs.
+Avoid leaking pairs across split. The split is **at the peptide
+level**: assign each peptide to one of {train, val, test}, then derive
+every edge's role from where its two endpoints sit. Splitting edges
+randomly lets a peptide appear on both sides of the partition, which
+launders identity leakage as generalization.
+
+#### The three edge regimes
+
+Once peptides are split, each edge falls into one of three regimes:
+
+| regime                 | endpoints                  | evaluates                         |
+| ---------------------- | -------------------------- | --------------------------------- |
+| **R1 transductive**    | both train                 | training pool — sampled for SGD; not reported as a metric |
+| **R2 semi-inductive**  | one train, one val/test    | "given known A, predict Δy for novel modification B" — headline lead-opt metric |
+| **R3 inductive**       | both val/test              | "predict Δy between two never-seen peptides" — hardest setting |
+
+Edges with one endpoint in val and the other in test are dropped — no
+clean assignment. Typically ~1–2 % of edges; not a meaningful loss.
+
+R2 is the headline metric — it matches the lead-opt scenario (A is
+real, B is hypothetical). R3 is the out-of-distribution stress test.
+R1 is a sanity check on training-pool fit, never the headline number.
+
+#### Per-component handling
+
+The pair-distance rule rejects edges between peptides with different
+ring topologies (see [`peptide-pair-distance.md`](peptide-pair-distance.md)
+rule 4). So the graph splits into one connected component per
+topology. **Run the split independently per component** — there are
+no cross-component edges, and small components don't have to share a
+stratification budget with large ones.
+
+Concretely for Kelly: three components by HELM connectivity (L1
+alone, L2+L3 merged, L4 alone). Each component gets its own 80/10/10
+split.
+
+#### Isolation failure mode
+
+A held-out peptide is **same-side-isolated** if none of its graph
+neighbors lands in the same val/test set — it can never appear in an
+R3 (both-held-out) pair. R2 still works for that peptide, but R3
+coverage is uneven.
+
+The probability scales as `(1 - holdout_fraction) ^ degree`, so
+isolation bites in **small or sparse components** with **small
+holdout fractions**. Empirical Kelly numbers at dis ≤ 3 across the 10
+existing `strat_split_*` columns:
+
+| component        | n_peptides | avg degree | isolated test peps per split   |
+| ---------------- | ---------: | ---------: | ----------------------------- |
+| L1               |       1098 |       93.8 | 0 (all 10 splits)             |
+| L2+L3 merged     |        213 |       57.1 | 0–1 (rare)                    |
+| **L4**           |     **85** |   **32.0** | **0–1 per split, mostly L4** |
+
+Random splitting is safe in dense components and leaves the rare
+isolated peptides as a tolerable loss. In sparse components (Kelly
+L4; entire Wang or Naylor sources at modest threshold) it becomes a
+real coverage problem.
+
+#### BFS slice-based holdout for sparse components
+
+When random splitting risks isolation, hold out a **connected
+sub-region** instead of random peptides. Pick a seed peptide;
+breadth-first-search outward until the slice reaches the target
+size. By construction every slice member has at least one slice-side
+neighbor, so R3 is reachable for every held-out peptide.
+
+```
+def bfs_slice(graph, seed, size, taken):
+    visited = {seed}; queue = [seed]
+    while len(visited) < size and queue:
+        cur = queue.pop(0)
+        for nb in graph[cur]:
+            if nb not in visited and nb not in taken:
+                visited.add(nb)
+                queue.append(nb)
+    return visited
+```
+
+Pick a test seed → take that slice → pick a val seed disjoint from
+test → take that slice → train = the rest.
+
+For Kelly's L4 (seed = peptide 6983, target = 9 per side):
+
+- 0 isolated peptides (random splits had 0–2)
+- R3_test = 22 edges, R3_val = 26 edges (random average: 8 / 13)
+- Dropped edges (val↔test boundary) = 43, higher than random's ~17
+  because the two slices are adjacent.
+
+#### Trade-off: random vs. slice
+
+| approach | connectivity guarantee | chemistry coverage of test set |
+| -------- | ---------------------- | ------------------------------ |
+| random   | no                     | scattered — broad coverage     |
+| slice    | yes                    | localized — one neighborhood   |
+
+Random gets diversity for free but can isolate peptides in sparse
+regions. Slice gets connectivity for free but concentrates evaluation
+in one chemistry region.
+
+#### Multi-fold rotation for the slice approach
+
+A single-seed slice biases evaluation toward one corner of the
+component. Mitigation: pick K seeds (one per fold), so a different
+region is held out each fold. Across the K folds, every peptide
+eventually appears in test, restoring coverage diversity. Mirrors the
+existing 10 `strat_split_*` design.
+
+#### Recommendation per dataset region
+
+- **Dense, large components** (Kelly L1, L2+L3; expected for Townsend
+  and most of Furukawa): random per-peptide split via the existing
+  `strat_split_*` columns. Zero isolation at dis ≤ 3.
+- **Sparse or small components** (Kelly L4; entire Wang and Naylor
+  sources): BFS slice with multi-fold rotation. Override the random
+  assignment for the affected component only.
 
 ---
 
