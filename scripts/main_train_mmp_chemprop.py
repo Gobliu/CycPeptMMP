@@ -108,6 +108,8 @@ def run_one_split(cfg: dict) -> tuple[dict, pd.DataFrame]:
         total_conformers=int(dc["total_conformers"]),
         conformers_per_env=int(dc["conformers_per_env"]),
         split=int(dc["split"]),
+        train_sources=list(dc["train_sources"]),
+        eval_sources=list(dc["eval_sources"]),
         k_large=int(dc["k_large"]),
         k_small=int(dc["k_small"]),
         num_train_batches_per_epoch=int(dc["num_train_batches_per_epoch"]),
@@ -135,11 +137,17 @@ def run_one_split(cfg: dict) -> tuple[dict, pd.DataFrame]:
     val_ds   = _MolGraphDataset(loader.ds_val.data_list,   smiles_to_molgraph)
     test_ds  = _MolGraphDataset(loader.ds_test.data_list,  smiles_to_molgraph)
 
-    train_src_to_indices = {s: [] for s in SOURCE_NAMES}
+    train_sources = list(dc["train_sources"])
+    train_src_to_indices = {s: [] for s in train_sources}
     for i, m in enumerate(loader.ds_train.data_list):
-        train_src_to_indices[m.source].append(i)
+        if m.source in train_src_to_indices:
+            train_src_to_indices[m.source].append(i)
+    always_on = [s for s in ("Townsend", "Kelly", "Furukawa") if s in train_sources]
+    toggle    = [s for s in ("Wang", "Naylor")              if s in train_sources]
     train_sampler = ToggleBatchSampler(
         src_to_indices=train_src_to_indices,
+        always_on_sources=always_on,
+        toggle_sources=toggle,
         k_large=int(dc["k_large"]),
         k_small=int(dc["k_small"]),
         num_batches=int(dc["num_train_batches_per_epoch"]),

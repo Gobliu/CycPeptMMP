@@ -1,0 +1,30 @@
+source,category,n_changes,n_pairs,n_ties,pair_mse,sign_agreement,bce
+ALL,D/L flip,1,3055,3052,1.328573,0.333333,0.749627
+Furukawa,D/L flip,1,205,205,0.508286,,0.875475
+Kelly,D/L flip,1,908,906,0.304367,0.500000,0.718799
+Townsend,D/L flip,1,1939,1939,1.894895,,0.747188
+Wang,D/L flip,1,3,2,1.341873,0.000000,3.057405
+ALL,D/L flip + methylation,2,1734,1109,1.441529,0.852800,0.673834
+Furukawa,D/L flip + methylation,2,68,22,0.310799,0.891304,0.622424
+Kelly,D/L flip + methylation,2,439,285,0.359102,0.837662,0.703072
+Townsend,D/L flip + methylation,2,1227,802,1.891468,0.854118,0.666223
+ALL,D/L flip + methylation + residue substitution,3,753,639,1.432260,0.868421,0.615214
+Townsend,D/L flip + methylation + residue substitution,3,753,639,1.432260,0.868421,0.615214
+ALL,D/L flip + residue substitution,2,852,624,1.445328,0.881579,0.627261
+Furukawa,D/L flip + residue substitution,2,82,17,0.545845,0.953846,0.467792
+Townsend,D/L flip + residue substitution,2,769,607,1.543115,0.851852,0.645057
+Wang,D/L flip + residue substitution,2,1,0,0.004680,1.000000,0.018799
+ALL,methylation,1,1790,1127,1.551686,0.835596,0.705448
+Furukawa,methylation,1,69,24,0.444088,0.933333,0.551732
+Kelly,methylation,1,465,300,0.276560,0.896970,0.635363
+Townsend,methylation,1,1245,798,2.068031,0.809843,0.719647
+Wang,methylation,1,11,5,3.961644,0.333333,3.025201
+ALL,methylation + residue substitution,2,741,624,1.636847,0.880342,0.535553
+Naylor,methylation + residue substitution,2,2,1,0.730484,0.000000,5.093966
+Townsend,methylation + residue substitution,2,738,623,1.641357,0.886957,0.523925
+Wang,methylation + residue substitution,2,1,0,0.121087,1.000000,0.000000
+ALL,residue substitution,1,3210,1676,0.853708,0.966102,0.387520
+Furukawa,residue substitution,1,2158,810,0.305557,0.984421,0.261314
+Naylor,residue substitution,1,44,31,0.174657,0.846154,0.796250
+Townsend,residue substitution,1,1005,833,2.062873,0.831395,0.640809
+Wang,residue substitution,1,3,2,0.045717,1.000000,0.325588

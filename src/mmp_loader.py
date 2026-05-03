@@ -68,10 +68,22 @@ class MMPLoader:
         ``total_conformers == conformers_per_env * len(env)``.
     split : int
         Which ``strat_split_{N}`` column, ``N ∈ {0, ..., 9}``.
+    train_sources : list[str]
+        Subset of ``SOURCE_NAMES`` to include in the training set. Use the
+        full list for the standard multi-source run; a subset (e.g.
+        ``["Townsend"]``) for source-restricted experiments. The
+        always-on / toggle slots in ``ToggleBatchSampler`` are derived
+        from this list ∩ ``LARGE_SOURCES`` / ``SMALL_SOURCES``.
+    eval_sources : list[str]
+        Subset of ``SOURCE_NAMES`` to include in val / test. May differ
+        from ``train_sources`` (e.g. leave-one-source-out: train on 4
+        sources, eval on the held-out source).
     k_large : int
-        Per-batch quota for each always-on large source (T, K, F).
+        Per-batch quota for each always-on large source present in
+        ``train_sources``.
     k_small : int
-        Per-batch quota for the toggling Wang/Naylor slot.
+        Per-batch quota for the toggling small slot. Ignored if
+        ``train_sources`` contains no small source.
     num_train_batches_per_epoch : int
         Number of batches in one training epoch (typically one Townsend
         train pass: ``n_Townsend_train // k_large``).
@@ -91,6 +103,8 @@ class MMPLoader:
         total_conformers: int,
         conformers_per_env: int,
         split: int,
+        train_sources: list[str],
+        eval_sources: list[str],
         k_large: int,
         k_small: int,
         num_train_batches_per_epoch: int,
@@ -109,7 +123,27 @@ class MMPLoader:
             )
         if not 0 <= split <= 9:
             raise ValueError(f"split must be in 0..9, got {split}.")
+        bad_train = set(train_sources) - set(SOURCE_NAMES)
+        bad_eval  = set(eval_sources)  - set(SOURCE_NAMES)
+        if bad_train or bad_eval:
+            raise ValueError(
+                f"Unknown source(s): train_sources extras={bad_train}, "
+                f"eval_sources extras={bad_eval}; expected in {SOURCE_NAMES}."
+            )
+        if not train_sources:
+            raise ValueError("train_sources cannot be empty.")
+        if not eval_sources:
+            raise ValueError("eval_sources cannot be empty.")
         self._split = split
+        self._train_sources = list(train_sources)
+        self._eval_sources  = list(eval_sources)
+        self._train_always_on = [s for s in LARGE_SOURCES if s in self._train_sources]
+        self._train_toggle    = [s for s in SMALL_SOURCES if s in self._train_sources]
+        if not self._train_always_on:
+            raise ValueError(
+                f"train_sources={train_sources} contains no large source "
+                f"({LARGE_SOURCES}); the sampler needs at least one always-on slot."
+            )
         self._k_large = k_large
         self._k_small = k_small
         self._num_train_batches_per_epoch = num_train_batches_per_epoch
@@ -129,6 +163,8 @@ class MMPLoader:
     def train_dataloader(self) -> DataLoader:
         sampler = ToggleBatchSampler(
             src_to_indices=self._train_src_to_indices,
+            always_on_sources=self._train_always_on,
+            toggle_sources=self._train_toggle,
             k_large=self._k_large,
             k_small=self._k_small,
             num_batches=self._num_train_batches_per_epoch,
@@ -176,8 +212,11 @@ class MMPLoader:
         self._validate_train_quotas()
 
         # Prevalence-weighted L_pep_mse weights, one per train peptide.
+        # Only sources actually in train_sources contribute; others would
+        # otherwise divide by zero in expected_k.
         e_k = self._expected_k_per_batch()
-        w_s = {s: self.n_s_train[s] / e_k[s] for s in SOURCE_NAMES}
+        w_s = {s: (self.n_s_train[s] / e_k[s] if s in self._train_sources else 0.0)
+               for s in SOURCE_NAMES}
         for m in train_mols:
             m.loss_weight = w_s[m.source]
 
@@ -185,13 +224,15 @@ class MMPLoader:
         self.ds_val   = MolList(val_mols)
         self.ds_test  = MolList(test_mols)
 
-        # Per-source index map for the train sampler.
-        self._train_src_to_indices = {s: [] for s in SOURCE_NAMES}
+        # Per-source index map for the train sampler — only sources in
+        # train_sources are populated; the sampler iterates the same set.
+        self._train_src_to_indices = {s: [] for s in self._train_sources}
         for i, m in enumerate(train_mols):
             self._train_src_to_indices[m.source].append(i)
 
         logging.info(
             f"MMPLoader split (strat_split_{self._split}): "
+            f"train_sources={self._train_sources} eval_sources={self._eval_sources}  "
             f"train={len(train_mols)} (per-src {self.n_s_train})  "
             f"val={len(val_mols)} (per-src {self.n_s_val})  "
             f"test={len(test_mols)} (per-src {self.n_s_test})"
@@ -294,12 +335,16 @@ class MMPLoader:
                 bond_features=m["bond_features"],
             )
             assignment = id_to_split[mol_id]
+            src = id_to_source[mol_id]
             if assignment == "train":
-                train_mols.append(mol)
+                if src in self._train_sources:
+                    train_mols.append(mol)
             elif assignment == "val":
-                val_mols.append(mol)
+                if src in self._eval_sources:
+                    val_mols.append(mol)
             elif assignment == "test":
-                test_mols.append(mol)
+                if src in self._eval_sources:
+                    test_mols.append(mol)
             else:
                 raise ValueError(
                     f"Unknown split assignment '{assignment}' for '{mol_id}'."
@@ -340,19 +385,26 @@ class MMPLoader:
         return raw.astype(np.float32)
 
     def _expected_k_per_batch(self) -> dict[str, float]:
-        return {
-            **{s: float(self._k_large) for s in LARGE_SOURCES},
-            **{s: float(self._k_small) / 2.0 for s in SMALL_SOURCES},
-        }
+        # Only sources in train_sources are sampled. Toggle-slot sources
+        # share the slot equally (each active 1 / len(toggle) of batches).
+        out: dict[str, float] = {}
+        for s in self._train_always_on:
+            out[s] = float(self._k_large)
+        n_toggle = len(self._train_toggle)
+        if n_toggle:
+            per = float(self._k_small) / n_toggle
+            for s in self._train_toggle:
+                out[s] = per
+        return out
 
     def _validate_train_quotas(self) -> None:
-        for s in LARGE_SOURCES:
+        for s in self._train_always_on:
             if self.n_s_train[s] < self._k_large:
                 raise ValueError(
                     f"Train set has {self.n_s_train[s]} {s} peptides; "
                     f"k_large={self._k_large} requires at least that many."
                 )
-        for s in SMALL_SOURCES:
+        for s in self._train_toggle:
             if self.n_s_train[s] < self._k_small:
                 raise ValueError(
                     f"Train set has {self.n_s_train[s]} {s} peptides; "
@@ -397,11 +449,13 @@ class MMPLoader:
 # -----------------------------------------------------------------------------
 
 class ToggleBatchSampler(Sampler):
-    """Per-source quota sampler with Wang/Naylor toggling slot.
+    """Per-source quota sampler with optional small-source toggle slot.
 
     Each batch contains:
-      - ``k_large`` peptides each from Townsend, Kelly, Furukawa (always-on).
-      - ``k_small`` peptides from one of {Wang, Naylor}, chosen 50/50 per batch.
+      - ``k_large`` peptides from each source in ``always_on_sources``.
+      - ``k_small`` peptides from one of ``toggle_sources``, chosen
+        uniformly at random per batch. Skipped when ``toggle_sources``
+        is empty (e.g. single-source training).
 
     Within-source draws use a continuous-stream reshuffle (no peptide is
     dropped at a shuffle boundary). Yields lists of dataset indices for
@@ -411,15 +465,24 @@ class ToggleBatchSampler(Sampler):
     def __init__(
         self,
         src_to_indices: dict[str, list[int]],
+        always_on_sources: list[str],
+        toggle_sources: list[str],
         k_large: int,
         k_small: int,
         num_batches: int,
         seed: int,
     ):
-        for s in LARGE_SOURCES + SMALL_SOURCES:
+        if not always_on_sources:
+            raise ValueError("always_on_sources cannot be empty.")
+        for s in always_on_sources + toggle_sources:
             if s not in src_to_indices:
                 raise KeyError(f"src_to_indices missing source '{s}'.")
-        self._src_to_indices = {s: list(idx) for s, idx in src_to_indices.items()}
+            if not src_to_indices[s]:
+                raise ValueError(f"src_to_indices['{s}'] is empty.")
+        self._src_to_indices = {s: list(src_to_indices[s])
+                                for s in always_on_sources + toggle_sources}
+        self._always_on = list(always_on_sources)
+        self._toggle    = list(toggle_sources)
         self._k_large = k_large
         self._k_small = k_small
         self._num_batches = num_batches
@@ -432,14 +495,15 @@ class ToggleBatchSampler(Sampler):
         rng = random.Random(self._seed)
         streams = {
             s: self._infinite_stream(rng, self._src_to_indices[s])
-            for s in LARGE_SOURCES + SMALL_SOURCES
+            for s in self._always_on + self._toggle
         }
         for _ in range(self._num_batches):
             batch: list[int] = []
-            for s in LARGE_SOURCES:
+            for s in self._always_on:
                 batch.extend(itertools.islice(streams[s], self._k_large))
-            toggle = rng.choice(SMALL_SOURCES)
-            batch.extend(itertools.islice(streams[toggle], self._k_small))
+            if self._toggle:
+                toggle = rng.choice(self._toggle)
+                batch.extend(itertools.islice(streams[toggle], self._k_small))
             rng.shuffle(batch)
             yield batch
 

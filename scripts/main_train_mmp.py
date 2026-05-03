@@ -130,6 +130,8 @@ def run_one_split(cfg: dict) -> tuple[dict, pd.DataFrame]:
         total_conformers=int(dc["total_conformers"]),
         conformers_per_env=int(dc["conformers_per_env"]),
         split=int(dc["split"]),
+        train_sources=list(dc["train_sources"]),
+        eval_sources=list(dc["eval_sources"]),
         k_large=int(dc["k_large"]),
         k_small=int(dc["k_small"]),
         num_train_batches_per_epoch=int(dc["num_train_batches_per_epoch"]),

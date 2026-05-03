@@ -24,6 +24,10 @@ archive/
 # Lock files
 data/.~lock.*
 
+# Claude Code per-user / runtime artifacts (shared settings.json stays tracked)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
 # Virtual environments
 .venv
 

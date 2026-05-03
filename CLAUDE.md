@@ -74,6 +74,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiments/wuxi-comparison.md`
 - `docs/experiments/dl-flip-effect.md`
 - `docs/experiments/chemprop-dmpnn-baseline.md`
+- `docs/experiments/dmpnn-baseline-mmp-categories.md`
 - `docs/experiments/random-pair-pampa-diff.md`
 
 ### Design

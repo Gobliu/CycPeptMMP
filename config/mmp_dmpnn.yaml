@@ -13,6 +13,8 @@ data:
   total_conformers: 1
   conformers_per_env: 1
   split: 0                      # single split for first run; switch to a list for multi-split
+  train_sources: [Townsend, Kelly, Furukawa, Wang, Naylor]
+  eval_sources:  [Townsend, Kelly, Furukawa, Wang, Naylor]
   k_large: 8                    # quota per always-on source (T, K, F)
   k_small: 4                    # quota for the W/N toggling slot
   num_train_batches_per_epoch: 296   # one Townsend train pass (2368 / 8 = 296)

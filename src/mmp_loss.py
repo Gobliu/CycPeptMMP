@@ -229,11 +229,16 @@ def mmp_eval_loss(
     l_pep_mse_per_src:  dict[str, float] = {}
     bce_per_src:    dict[str, float] = {}
 
+    # Sources with zero peptides in the eval pool (e.g. eval_sources
+    # filter excluded them) are silently skipped. Raise only when a
+    # source has 1 peptide — that's an undersized pool, not a filter.
     for s in SOURCE_NAMES:
         idx = [i for i, sr in enumerate(sources) if sr == s]
-        if len(idx) < 2:
+        if len(idx) == 0:
+            continue
+        if len(idx) == 1:
             raise ValueError(
-                f"Source '{s}' has {len(idx)} peptide(s) in pool; need ≥ 2 for a pair."
+                f"Source '{s}' has 1 peptide in pool; need 0 (filtered) or ≥ 2 (pairable)."
             )
         idx_t = torch.tensor(idx)
         p = preds[idx_t]
@@ -249,9 +254,12 @@ def mmp_eval_loss(
         l_pair_per_src[s] = ((delta_p_pairs - delta_y_pairs) ** 2).mean().item()
         bce_per_src[s] = bce(delta_p_pairs, delta_y_pairs).item()
 
-    n_total = sum(n_s_val[s] for s in SOURCE_NAMES)
+    present_sources = list(l_pair_per_src.keys())
+    n_total = sum(n_s_val[s] for s in present_sources)
+    if n_total == 0:
+        raise ValueError("No eval peptides in any source.")
     def _aggregate(per_src: dict[str, float]) -> float:
-        return sum((n_s_val[s] / n_total) * per_src[s] for s in SOURCE_NAMES)
+        return sum((n_s_val[s] / n_total) * per_src[s] for s in present_sources)
 
     return {
         "l_pair_per_src": l_pair_per_src,
