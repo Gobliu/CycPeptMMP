@@ -103,12 +103,29 @@ def extract_type(events) -> str:
     return "multi"
 
 
+_TAU = 0.43   # |Δy| threshold for HARD vs DIRECTIONAL — must match
+              # build_kelly_pair_graph.py's TAU.
+
+
 def compute_pair_metrics(delta_pred: np.ndarray,
                          delta_true: np.ndarray,
                          zones: list[str],
                          types: list[str],
                          regime_name: str) -> dict:
-    """MAE / RMSE / per-zone / per-type metrics, keyed under `regime_name/`."""
+    """Pair-prediction metrics keyed under ``regime_name/``.
+
+    Reports:
+      - Overall MAE / RMSE / n.
+      - Per-direction-bucket MAE: ``HARD`` (|true Δy| ≤ τ) vs
+        ``DIRECTIONAL`` (|true Δy| > τ, i.e. the merged NEG ∪ POS).
+        NEG and POS are merged because swap augmentation makes the
+        model symmetric across them.
+      - 2×2 confusion matrix on directionality: true {HARD, DIRECTIONAL}
+        × predicted {HARD, DIRECTIONAL}, both decided by ``|Δy| > τ``.
+      - Derived classification metrics (DIRECTIONAL is the positive
+        class): accuracy, precision, recall, F1.
+      - Per-modification-type MAE (methyl, stereo, residue, multi).
+    """
     if len(delta_pred) == 0:
         return {f"{regime_name}/n": 0}
 
@@ -123,14 +140,41 @@ def compute_pair_metrics(delta_pred: np.ndarray,
         f"{regime_name}/n":    int(len(abs_err)),
     }
 
+    # ---- Per-direction-bucket MAE (HARD vs DIRECTIONAL = NEG ∪ POS) ----
     zones_arr = np.array(zones)
-    for zone in ("NEG", "HARD", "POS"):
-        mask = zones_arr == zone
+    hard_mask = (zones_arr == "HARD")
+    dir_mask  = ~hard_mask                         # NEG or POS
+    for label, mask in [("HARD", hard_mask), ("DIRECTIONAL", dir_mask)]:
         n_z = int(mask.sum())
         if n_z:
-            metrics[f"{regime_name}/{zone}/MAE"] = float(abs_err[mask].mean())
-            metrics[f"{regime_name}/{zone}/n"]   = n_z
+            metrics[f"{regime_name}/{label}/MAE"] = float(abs_err[mask].mean())
+            metrics[f"{regime_name}/{label}/n"]   = n_z
 
+    # ---- 2×2 confusion matrix on |Δy| > τ ----
+    true_dir = np.abs(delta_true) > _TAU
+    pred_dir = np.abs(delta_pred) > _TAU
+    tn = int(((~true_dir) & (~pred_dir)).sum())   # true HARD, pred HARD
+    fp = int(((~true_dir) &  pred_dir ).sum())    # true HARD, pred DIRECTIONAL
+    fn = int(( true_dir   & (~pred_dir)).sum())   # true DIRECTIONAL, pred HARD
+    tp = int(( true_dir   &  pred_dir ).sum())    # true DIRECTIONAL, pred DIRECTIONAL
+    metrics[f"{regime_name}/cm/HARD_HARD"]                 = tn
+    metrics[f"{regime_name}/cm/HARD_DIRECTIONAL"]          = fp
+    metrics[f"{regime_name}/cm/DIRECTIONAL_HARD"]          = fn
+    metrics[f"{regime_name}/cm/DIRECTIONAL_DIRECTIONAL"]   = tp
+
+    total = tn + fp + fn + tp
+    if total:
+        metrics[f"{regime_name}/accuracy"] = (tn + tp) / total
+    if tp + fp:
+        metrics[f"{regime_name}/precision_directional"] = tp / (tp + fp)
+    if tp + fn:
+        metrics[f"{regime_name}/recall_directional"]    = tp / (tp + fn)
+    p = metrics.get(f"{regime_name}/precision_directional", 0.0)
+    r = metrics.get(f"{regime_name}/recall_directional",    0.0)
+    if p + r:
+        metrics[f"{regime_name}/f1_directional"] = 2 * p * r / (p + r)
+
+    # ---- Per-modification-type MAE ----
     types_arr = np.array(types)
     for typ in np.unique(types_arr):
         mask = types_arr == typ
@@ -270,6 +314,23 @@ def main() -> None:
     headline["mean"] = headline["mean"].round(4)
     headline["std"]  = headline["std"].round(4)
     print(headline.to_string(index=False))
+
+    # ---- Confusion matrix per regime (mean count across folds) ----
+    print("\nConfusion matrix on directionality (|Δy| > 0.43), totalled across 10 folds:")
+    print("                  pred HARD  pred DIRECTIONAL")
+    for r in REGIMES:
+        tn = fold_summary.get(f"{r}/cm/HARD_HARD", pd.Series([0])).sum()
+        fp = fold_summary.get(f"{r}/cm/HARD_DIRECTIONAL", pd.Series([0])).sum()
+        fn = fold_summary.get(f"{r}/cm/DIRECTIONAL_HARD", pd.Series([0])).sum()
+        tp = fold_summary.get(f"{r}/cm/DIRECTIONAL_DIRECTIONAL", pd.Series([0])).sum()
+        if tn + fp + fn + tp == 0:
+            continue
+        acc_mean = aggr.loc[aggr.metric == f"{r}/accuracy", "mean"].iloc[0] if f"{r}/accuracy" in metric_cols else float("nan")
+        f1_mean  = aggr.loc[aggr.metric == f"{r}/f1_directional", "mean"].iloc[0] if f"{r}/f1_directional" in metric_cols else float("nan")
+        print(f"  [{r:>7}]  acc={acc_mean:.3f}  F1_dir={f1_mean:.3f}")
+        print(f"     true HARD          {int(tn):>6}     {int(fp):>6}")
+        print(f"     true DIRECTIONAL   {int(fn):>6}     {int(tp):>6}")
+
     logging.info("Done. Outputs in %s", args.output_dir)
 
 
