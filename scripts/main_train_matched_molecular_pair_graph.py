@@ -111,23 +111,28 @@ def train_one_epoch(
 ) -> dict[str, float]:
     """One pass over R1 training-pool edges via `sampler`.
 
-    `sampler` yields `(bmg_A, bmg_B, delta_y)` per batch. With
-    ``use_swap_aug=True`` we also forward `(bmg_B, bmg_A)` and average
-    the MSEs against `+delta_y` and `-delta_y` — this doubles the
-    effective training signal for the non-antisymmetric concat-MLP head.
+    `sampler` yields `(bmg_combined, idx_A, idx_B, delta_y)` per batch.
+    The backbone runs ONCE on the 2*B-peptide combined BMG; the head
+    runs once with `(f_A, f_B)` against `+delta_y` and (if
+    ``use_swap_aug=True``) again with `(f_B, f_A)` against
+    `-delta_y` — no extra backbone pass for the swap view.
     """
     model.train()
     sum_loss, sum_abs_err, n_total = 0.0, 0.0, 0
-    for bmg_A, bmg_B, delta_y in sampler:
-        bmg_A.to(device)              # in-place, returns None
-        bmg_B.to(device)
+    for bmg_combined, idx_A, idx_B, delta_y in sampler:
+        bmg_combined.to(device)         # in-place
+        idx_A   = idx_A.to(device)
+        idx_B   = idx_B.to(device)
         delta_y = delta_y.to(device)
 
         optimizer.zero_grad()
-        pred = model(bmg_A, bmg_B).squeeze(-1)
+        features = model.backbone(bmg_combined)        # (2*B, hidden)
+        f_A      = features[idx_A]                     # (B, hidden)
+        f_B      = features[idx_B]                     # (B, hidden)
+        pred     = model.head(f_A, f_B).squeeze(-1)    # (B,)
         loss_fwd = criterion(pred, delta_y)
         if use_swap_aug:
-            pred_swap = model(bmg_B, bmg_A).squeeze(-1)
+            pred_swap = model.head(f_B, f_A).squeeze(-1)   # head only — no extra backbone pass
             loss = 0.5 * (loss_fwd + criterion(pred_swap, -delta_y))
         else:
             loss = loss_fwd
@@ -175,15 +180,19 @@ def evaluate_pool(
             batch = edges.iloc[start:start + batch_size]
             smis_A = [smiles_lookup[pid] for pid in batch["id_i"]]
             smis_B = [smiles_lookup[pid] for pid in batch["id_j"]]
-            bmg_A = featurize_smiles_to_bmg(smis_A); bmg_A.to(device)
-            bmg_B = featurize_smiles_to_bmg(smis_B); bmg_B.to(device)
+            n = len(smis_A)
+            bmg_combined = featurize_smiles_to_bmg(smis_A + smis_B)
+            bmg_combined.to(device)
             delta_y = torch.tensor(
                 batch["pampa_diff"].values, dtype=torch.float32, device=device
             )
 
-            pred = model(bmg_A, bmg_B).squeeze(-1)
+            features = model.backbone(bmg_combined)         # (2n, hidden)
+            f_A = features[:n]                               # (n, hidden)
+            f_B = features[n:]                               # (n, hidden)
+            pred = model.head(f_A, f_B).squeeze(-1)
             if symmetrize:
-                pred_swap = model(bmg_B, bmg_A).squeeze(-1)
+                pred_swap = model.head(f_B, f_A).squeeze(-1)
                 pred = 0.5 * (pred - pred_swap)
 
             preds_chunks.append(pred.cpu())

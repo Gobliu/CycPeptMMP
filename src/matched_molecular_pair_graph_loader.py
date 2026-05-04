@@ -138,16 +138,20 @@ class PeptidePairGraphLoader:
 class EdgeBatchSampler:
     """Iterate the R1 training-pool edges in batches.
 
-    Yields ``(bmg_A, bmg_B, delta_y)`` per batch where:
-      - ``bmg_A`` / ``bmg_B`` are chemprop ``BatchMolGraph`` instances built
-        from the SMILES of each pair endpoint;
-      - ``delta_y`` is a 1-d float tensor of ``pampa_diff`` values
-        (signed; A − B in id-order).
+    Yields ``(bmg_combined, idx_A, idx_B, delta_y)`` per batch where:
+      - ``bmg_combined`` is a single ``BatchMolGraph`` carrying both
+        sides of the batch in one pack — A peptides at positions
+        ``[0, B)`` and B peptides at positions ``[B, 2*B)`` (B = number
+        of pairs in the batch). One D-MPNN pass extracts features for
+        all 2*B peptides at once.
+      - ``idx_A`` / ``idx_B`` are 1-d ``LongTensor``s indexing into the
+        per-peptide feature tensor produced by the backbone, so the
+        training loop can pick out the A-side and B-side embeddings
+        with a simple ``features[idx_A]`` / ``features[idx_B]``.
+      - ``delta_y`` is a 1-d float tensor of ``pampa_diff`` values.
 
-    Swap augmentation is **not** done here — the training step
-    (`scripts/main_train_matched_molecular_pair_graph.py:train_one_epoch`)
-    forwards both (A, B) and (B, A) and combines the losses. Keeps the
-    sampler simple and single-purpose.
+    Swap augmentation is **not** done here — the training step swaps
+    the head's input ordering, no second backbone pass needed.
 
     With ``balance_by_zone=True`` each batch contains
     ``batch_size // 2`` edges from each of two buckets:
@@ -241,7 +245,10 @@ class EdgeBatchSampler:
         rows = self._edges.loc[batch_idx]
         smis_A = [self._smiles_lookup[pid] for pid in rows["id_i"]]
         smis_B = [self._smiles_lookup[pid] for pid in rows["id_j"]]
-        bmg_A = featurize_smiles_to_bmg(smis_A)
-        bmg_B = featurize_smiles_to_bmg(smis_B)
+        n = len(smis_A)
+        # A peptides at positions [0, n); B peptides at [n, 2n).
+        bmg_combined = featurize_smiles_to_bmg(smis_A + smis_B)
+        idx_A = torch.arange(0, n,        dtype=torch.long)
+        idx_B = torch.arange(n, 2 * n,    dtype=torch.long)
         delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32)
-        return bmg_A, bmg_B, delta_y
+        return bmg_combined, idx_A, idx_B, delta_y
