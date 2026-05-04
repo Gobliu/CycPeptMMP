@@ -228,11 +228,11 @@ the metric is used at scale:
 
 - [`mmp-architecture-and-sampling-design.md`](mmp-architecture-and-sampling-design.md)
   — siamese-F architecture, graph-as-sampler design, why pair training.
-- [`data-analysis/matched-molecular-pair-data-summary.md`](data-analysis/matched-molecular-pair-data-summary.md)
+- [`../data-analysis/matched-molecular-pair-data-summary.md`](../data-analysis/matched-molecular-pair-data-summary.md)
   — cross-source MMP data summary; the legacy 7-category counts.
-- [`data-analysis/kelly-summary.md`](data-analysis/kelly-summary.md),
-  [`townsend-summary.md`](data-analysis/townsend-summary.md),
-  [`furukawa-summary.md`](data-analysis/furukawa-summary.md),
-  [`wang-summary.md`](data-analysis/wang-summary.md),
-  [`naylor-summary.md`](data-analysis/naylor-summary.md)
+- [`../data-analysis/kelly-summary.md`](../data-analysis/kelly-summary.md),
+  [`townsend-summary.md`](../data-analysis/townsend-summary.md),
+  [`furukawa-summary.md`](../data-analysis/furukawa-summary.md),
+  [`wang-summary.md`](../data-analysis/wang-summary.md),
+  [`naylor-summary.md`](../data-analysis/naylor-summary.md)
   — per-source residue vocabularies and pair-set details.

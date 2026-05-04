@@ -57,45 +57,23 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 ## Docs Index
 ### Code
 - `docs/code/code-style.md`
-- `docs/code/bugs.md`
-- `docs/code/mol-data-preprocessing.md`
-- `docs/code/data-loading.md`
-- `docs/code/training-loop.md`
-- `docs/code/multi-gpu-usage.md`
-- `docs/code/dataset.md`
+- `docs/code/code-style.md`
 - `docs/code/env-setup.md`
 - `docs/code/error-handling-exceptions.md`
 
-### Experiments
-- `docs/experiments/feature-diversity.md`
-- `docs/experiments/egnn-standalone-sweep.md`
-- `docs/experiments/lr-scheduler-comparison.md`
-- `docs/experiments/rmsd-script.md`
-- `docs/experiments/wuxi-comparison.md`
-- `docs/experiments/dl-flip-effect.md`
-- `docs/experiments/chemprop-dmpnn-baseline.md`
-- `docs/experiments/dmpnn-baseline-mmp-categories.md`
-- `docs/experiments/random-pair-pampa-diff.md`
+### Data Analysis
+- `docs/data-analysis/matched-molecular-pair-data-summary.md`
+- `docs/data-analysis/kelly-summary.md`
+- `docs/data-analysis/kelly-name-decoding.md`
+- `docs/data-analysis/wang-summary.md`
+- `docs/data-analysis/naylor-summary.md`
+- `docs/data-analysis/furukawa-summary.md`
+- `docs/data-analysis/townsend-summary.md`
+- `docs/data-analysis/stereo-flip-pairs.md`
 
 ### Design
-- `docs/design/feature-fusion-design-discussion.md`
-- `docs/design/3d-gnn-backbone-comparison.md`
-- `docs/design/ranking-aware-loss.md`
-- `docs/design/matched-molecular-pair-design.md`
-- `docs/design/matched-molecular-pair-validation.md`
 - `docs/design/mmp-architecture-and-sampling-design.md`
-- `docs/design/noise-floor-derivation.md`
 - `docs/design/peptide-pair-distance.md`
-
-#### Data Analysis
-- `docs/design/data-analysis/matched-molecular-pair-data-summary.md`
-- `docs/design/data-analysis/kelly-summary.md`
-- `docs/design/data-analysis/wang-summary.md`
-- `docs/design/data-analysis/naylor-summary.md`
-- `docs/design/data-analysis/furukawa-summary.md`
-- `docs/design/data-analysis/townsend-summary.md`
-- `docs/design/data-analysis/kelly-name-decoding.md`
-- `docs/design/data-analysis/stereo-flip-pairs.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

@@ -9,9 +9,9 @@ spelled out per source in
 [`furukawa-summary.md`](furukawa-summary.md),
 [`townsend-summary.md`](townsend-summary.md).
 
-Pair training (loss, gradient, validation metrics, future dataloader)
-is a separate concern — see
-[`../matched-molecular-pair-design.md`](../matched-molecular-pair-design.md).
+Pair training (architecture, sampling, splits, loss) is a separate
+concern — see
+[`../design/mmp-architecture-and-sampling-design.md`](../design/mmp-architecture-and-sampling-design.md).
 
 ## Scope
 
@@ -176,8 +176,6 @@ where the pair is cotest, for finer-grained slicing.
 
 ## PAMPA Delta statistics
 
-Detail in
-[`../../experiments/random-pair-pampa-diff.md`](../../experiments/random-pair-pampa-diff.md).
 Headline numbers (PAMPA clipped to `[-8, -4]`, n_changes == 1):
 
 | source   | random-pair \|Delta\| mean | one-step \|Delta\| mean |
@@ -189,10 +187,8 @@ Headline numbers (PAMPA clipped to `[-8, -4]`, n_changes == 1):
 | Townsend |                       0.80 |                    0.55 |
 
 D/L-flip sign decomposition (positive / hard / negative categories at
-tau = 0.3, across the 7,268 single-property D/L-flip pairs) is in
-[`../../experiments/dl-flip-effect.md`](../../experiments/dl-flip-effect.md).
-Aggregate: 24.2 % positive / 53.4 % hard / 22.4 % negative; mean
-delta = +0.024.
+tau = 0.3, across the 7,268 single-property D/L-flip pairs):
+24.2 % positive / 53.4 % hard / 22.4 % negative; mean delta = +0.024.
 
 ## Independent cross-check via RDKit topology clustering
 
@@ -248,6 +244,5 @@ Adjacent analyses:
 
 - [`stereo-flip-pairs.md`](stereo-flip-pairs.md) — RDKit topology cross-check
 - [`kelly-name-decoding.md`](kelly-name-decoding.md) — Kelly compound-name encoding rules
-- [`../../experiments/random-pair-pampa-diff.md`](../../experiments/random-pair-pampa-diff.md) — random-pair vs one-step Delta-PAMPA baselines
-- [`../../experiments/dl-flip-effect.md`](../../experiments/dl-flip-effect.md) — D/L flip sign effect (positive/hard/negative)
-- [`../matched-molecular-pair-design.md`](../matched-molecular-pair-design.md) — pair-loss design and gradient analysis
+- [`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md) — distance rule for graph-edge enumeration
+- [`../design/mmp-architecture-and-sampling-design.md`](../design/mmp-architecture-and-sampling-design.md) — siamese-F architecture and split design

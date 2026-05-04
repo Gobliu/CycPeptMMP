@@ -114,7 +114,7 @@ Pair-level: 76144 / 76151 (99.99%) same-source; 7005 / 7006 1-flip pairs same-so
 **Implications**
 
 1. Stereo-flip ranking is **within-report** by construction -> the noise floor is the 0.206 intra-report sigma, not the 0.867 inter-report sigma (paper Table 1). Cross-source calibration bias is **not** a confounder for flip-pair losses / metrics.
-2. **Wang / Naylor contribute <0.1% of the flip-pair signal** (7 pairs out of 7006 involve either). Pair-ranking effectively trains on Townsend + Kelly + Furukawa only. Wang / Naylor remain valuable as chemical-space diversity + LOSO probes on absolute scale (see `docs/design/source-aware-training-and-eval.md`), not for ranking.
+2. **Wang / Naylor contribute <0.1% of the flip-pair signal** (7 pairs out of 7006 involve either). Pair-ranking effectively trains on Townsend + Kelly + Furukawa only. Wang / Naylor remain valuable as chemical-space diversity + LOSO probes on absolute scale, not for ranking.
 
 ## 1-flip pairs by stratified split
 
