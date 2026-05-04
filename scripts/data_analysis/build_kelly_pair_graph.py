@@ -166,9 +166,6 @@ def main() -> None:
     ids        = kelly.CycPeptMPDB_ID.tolist()
     pampas     = kelly.PAMPA_norm.tolist()
 
-    split_cols = [c for c in kelly.columns if c.startswith("strat_split_")]
-    splits     = {c: kelly[c].tolist() for c in split_cols}
-
     # Validate length consistency: Kelly is always 10 (ac- + 9 residues).
     seq_lens = {len(s) for s in res_seqs}
     if seq_lens != {10}:
@@ -192,11 +189,6 @@ def main() -> None:
                 # Identical sequences shouldn't appear in the dataset; flag.
                 raise ValueError(f"duplicate sequence at indices {i}, {j} (ids {ids[i]}, {ids[j]})")
             diff = pampas[i] - pampas[j]
-            cotest_split_indices = [
-                int(c.rsplit("_", 1)[-1])
-                for c in split_cols
-                if splits[c][i] == "test" and splits[c][j] == "test"
-            ]
             edges.append({
                 "id_i": ids[i],
                 "id_j": ids[j],
@@ -210,8 +202,6 @@ def main() -> None:
                 "helm_connectivity": helm_conns[i],
                 "library_i":         libraries[i],
                 "library_j":         libraries[j],
-                "cotest_splits":     cotest_split_indices,
-                "cotest_any":        bool(cotest_split_indices),
             })
 
     df_edges = pd.DataFrame(edges)
@@ -251,9 +241,6 @@ def main() -> None:
         lambda r: tuple(sorted((r.library_i, r.library_j))), axis=1)
     for lp, c in df_edges.lib_pair.value_counts().items():
         log_lines.append(f"  {lp[0]} <-> {lp[1]}: {c}")
-
-    log_lines += ["", f"Cotest_any: {df_edges.cotest_any.sum()} / {len(df_edges)} edges "
-                      f"({df_edges.cotest_any.mean():.1%})"]
 
     log = "\n".join(log_lines)
     LOG_PATH.write_text(log + "\n")

@@ -1,0 +1,42 @@
+# Matched-molecular-pair graph siamese-F training (Kelly only).
+#
+# Run with:
+#   conda activate chemprop
+#   python scripts/main_train_matched_molecular_pair_graph.py \
+#       --config config/matched_molecular_pair_graph.yaml
+#
+# See:
+#   docs/design/peptide-pair-distance.md       — distance rule
+#   docs/design/mmp-architecture-and-sampling-design.md — architecture and split design
+
+paths:
+  # Inputs (absolute — outside the repo, in the canonical Data dir).
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_data_split.csv
+  graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+  # Where run_<version>/ dirs are created (relative -> repo root).
+  experiments_dir: experiments/mmp_graph
+
+data:
+  fold_k: 0           # which kelly_split_<k> column to use (0..9)
+
+encoder:              # chemprop BondMessagePassing
+  hidden_dim: 300
+  depth:      3
+  dropout:    0.0
+  batch_norm: false   # MPNN.bn -> nn.BatchNorm1d if true, else nn.Identity
+
+head:                 # concat-MLP: 2*encoder.hidden_dim -> head.hidden_dim -> 1
+  hidden_dim: 300
+  dropout:    0.0
+
+training:
+  seed:            42
+  batch_size:      96      # must be divisible by 3 if balance_by_zone=true
+  lr:              1.0e-3
+  weight_decay:    0.0
+  max_epochs:      50
+  patience:        15      # EarlyStopping over R2_val/MAE
+  delta:           0.0
+  swap_aug:        true    # forward (B,A) too; loss = 0.5 * (MSE_AB + MSE_BA(-Δ))
+  balance_by_zone: true    # batches contain equal NEG/HARD/POS counts
+  # version: 0             # optional; if unset, auto-incremented
