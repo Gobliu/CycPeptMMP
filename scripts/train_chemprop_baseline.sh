@@ -13,9 +13,13 @@
 #   - Kelly peptide table with kelly_split_<k> columns + SMILES + PAMPA_norm
 #   - Same chemprop conda env (chemprop 2.2.3) as the main pair-graph run
 #
-# Defaults are inherited from the dropped scripts/train_chemprop_all_splits.sh
-# on main (epochs 2000, patience 200, batch 50, seed 42, MAE loss). Only
-# the data source and the splits-column name have been changed.
+# Hyperparameters intentionally match the pair-graph siamese-F encoder
+# (encoder.{hidden_dim 300, depth 3, dropout 0.0, aggregation norm,
+# batch_norm false}; loss MSE) so the only difference between this
+# benchmark and the pair model is the pair structure itself, not the
+# encoder. Training schedule (epochs 2000, patience 200, batch 50, seed
+# 42) stays at the chemprop CLI's traditional values — chemprop is fast
+# on Kelly so a big patience is cheap.
 #
 # Output: experiments/chemprop_baseline/split<i>/model_0/ — chemprop
 # writes best.pt + test_predictions.csv per split automatically.
@@ -56,7 +60,11 @@ for i in {0..9}; do
         --target-columns PAMPA_norm \
         --splits-column "kelly_split_${i}" \
         -t regression \
-        --loss mae \
+        --loss mse \
+        --message-hidden-dim 300 \
+        --depth 3 \
+        --dropout 0.0 \
+        --aggregation norm \
         -o "$OUT" \
         --epochs "$EPOCHS" \
         --patience "$PATIENCE" \
