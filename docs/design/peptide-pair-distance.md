@@ -44,12 +44,12 @@ has stereo only if the data shows it varying.
 
 Every residue is a record with up to four fields:
 
-| field           | meaning                                              | when present                              |
-| --------------- | ---------------------------------------------------- | ----------------------------------------- |
-| `family`        | backbone family ∈ {α-AA, peptoid, β-AA}              | always                                    |
-| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)               |
-| `stereo`        | L or D                                               | α-AA only, except achiral α-AAs (Gly)     |
-| `n_methyl`      | True / False                                         | α-AA and β-AA; peptoid never              |
+| field           | meaning                                              | when present                          |
+| --------------- | ---------------------------------------------------- | ------------------------------------- |
+| `family`        | backbone family ∈ {α-AA, peptoid, β-AA}              | always                                |
+| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)           |
+| `stereo`        | L or D                                               | α-AA only, except achiral α-AAs (Gly) |
+| `n_methyl`      | True / False                                         | α-AA and β-AA; peptoid never          |
 
 ### What "side-chain id" means
 
@@ -91,24 +91,24 @@ Count axes that differ, only counting axes both residues have.
 
 **α-AA ↔ α-AA** (3 axes):
 
-| pair                  | side chain | stereo | N-methyl | d | comment                  |
-| --------------------- | :--------: | :----: | :------: | :-: | ------------------------ |
-| L-Leu ↔ L-Leu         |     =      |   =    |    =     | 0 | identical                |
-| L-Leu ↔ D-Leu         |     =      |   ≠    |    =     | 1 | D/L flip only            |
-| L-Leu ↔ L-MeLeu       |     =      |   =    |    ≠     | 1 | methylation only         |
-| L-Leu ↔ L-Ala         |     ≠      |   =    |    =     | 1 | residue swap only        |
-| L-Leu ↔ D-MeLeu       |     =      |   ≠    |    ≠     | 2 | D/L + methyl             |
-| L-Pro ↔ D-Leu         |     ≠      |   ≠    |    =     | 2 | side chain + stereo      |
-| L-Pro ↔ D-MeLeu       |     ≠      |   ≠    |    ≠     | 3 | all three axes           |
-| Gly ↔ L-Ala           |     ≠      |  n/a   |    =     | 1 | Gly has no stereo axis   |
+| pair            | side chain | stereo | N-methyl |   d   | comment                |
+| --------------- | :--------: | :----: | :------: | :---: | ---------------------- |
+| L-Leu ↔ L-Leu   |     =      |   =    |    =     |   0   | identical              |
+| L-Leu ↔ D-Leu   |     =      |   ≠    |    =     |   1   | D/L flip only          |
+| L-Leu ↔ L-MeLeu |     =      |   =    |    ≠     |   1   | methylation only       |
+| L-Leu ↔ L-Ala   |     ≠      |   =    |    =     |   1   | residue swap only      |
+| L-Leu ↔ D-MeLeu |     =      |   ≠    |    ≠     |   2   | D/L + methyl           |
+| L-Pro ↔ D-Leu   |     ≠      |   ≠    |    =     |   2   | side chain + stereo    |
+| L-Pro ↔ D-MeLeu |     ≠      |   ≠    |    ≠     |   3   | all three axes         |
+| Gly ↔ L-Ala     |     ≠      |  n/a   |    =     |   1   | Gly has no stereo axis |
 
 **Peptoid ↔ peptoid** (1 axis: `side_chain_id`):
 
-| pair                       | d | comment                     |
-| -------------------------- | :-: | --------------------------- |
-| Bn_Gly ↔ Bn_Gly            | 0 | identical                   |
-| Bn_Gly ↔ Pr_Gly            | 1 | Nsub differs                |
-| Bn_Gly ↔ Bn(4-Cl)_Gly      | 1 | Nsub differs (substituted)  |
+| pair                  |   d   | comment                    |
+| --------------------- | :---: | -------------------------- |
+| Bn_Gly ↔ Bn_Gly       |   0   | identical                  |
+| Bn_Gly ↔ Pr_Gly       |   1   | Nsub differs               |
+| Bn_Gly ↔ Bn(4-Cl)_Gly |   1   | Nsub differs (substituted) |
 
 **β-AA ↔ β-AA** (1 or 2 axes — stereo only counted if both sides have it).
 In our current data, β-AA appears as `bHph` only, with no D/L variant
@@ -122,15 +122,15 @@ absorbs axes that exist on only one side — α-AA's stereo and N-methyl
 are not counted separately when the other side is a peptoid (peptoid
 has no such axes).
 
-| pair                | family swap | side-chain match | d | comment                             |
-| ------------------- | :---------: | :--------------: | :-: | ----------------------------------- |
-| L-Leu ↔ iBu_Gly     |  α↔peptoid  | match (isobutyl) | 1 | isomeric — same atoms, moved Cα→N   |
-| L-Phe ↔ Bn_Gly      |  α↔peptoid  | match (benzyl)   | 1 | isomeric                            |
-| Sar ↔ L-Ala         |  peptoid↔α  | match (methyl)   | 1 | isomeric                            |
-| L-Leu ↔ Bn_Gly      |  α↔peptoid  | mismatch         | 2 | family swap + side-chain change     |
-| Me-D-Leu ↔ Bn_Gly   |  α↔peptoid  | mismatch         | 2 | stereo and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
-| L-Phe ↔ bHph        |   α↔β       | match (benzyl)   | 1 | α↔β isomeric                        |
-| L-Leu ↔ bHph        |   α↔β       | mismatch         | 2 | α↔β family swap + side-chain change |
+| pair              | family swap | side-chain match |   d   | comment                                                                                                           |
+| ----------------- | :---------: | :--------------: | :---: | ----------------------------------------------------------------------------------------------------------------- |
+| L-Leu ↔ iBu_Gly   |  α↔peptoid  | match (isobutyl) |   1   | isomeric — same atoms, moved Cα→N                                                                                 |
+| L-Phe ↔ Bn_Gly    |  α↔peptoid  |  match (benzyl)  |   1   | isomeric                                                                                                          |
+| Sar ↔ L-Ala       |  peptoid↔α  |  match (methyl)  |   1   | isomeric                                                                                                          |
+| L-Leu ↔ Bn_Gly    |  α↔peptoid  |     mismatch     |   2   | family swap + side-chain change                                                                                   |
+| Me-D-Leu ↔ Bn_Gly |  α↔peptoid  |     mismatch     |   2   | stereo and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
+| L-Phe ↔ bHph      |     α↔β     |  match (benzyl)  |   1   | α↔β isomeric                                                                                                      |
+| L-Leu ↔ bHph      |     α↔β     |     mismatch     |   2   | α↔β family swap + side-chain change                                                                               |
 
 ---
 
@@ -173,12 +173,12 @@ B = [meA,  Pr_Gly, meL, dP, Bn_Gly, F]
 
 **Multi-position examples:**
 
-| description                                                              | d per position | dis |
-| ------------------------------------------------------------------------ | -------------- | :-: |
-| Two single D/L flips at different positions (e.g. pos 4 and pos 5)       | 1 + 1          | 2   |
-| pos 4: L-Leu→D-MeLeu (= 2) plus pos 5: L-Leu→D-Leu (= 1)                  | 2 + 1          | 3   |
-| pos 1: L-Pro→D-MeLeu (= 3) plus pos 4: L-Leu→D-Leu (= 1)                  | 3 + 1          | 4   |
-| Three single D/L flips at three different positions                       | 1 + 1 + 1      | 3   |
+| description                                                        | d per position |  dis  |
+| ------------------------------------------------------------------ | -------------- | :---: |
+| Two single D/L flips at different positions (e.g. pos 4 and pos 5) | 1 + 1          |   2   |
+| pos 4: L-Leu→D-MeLeu (= 2) plus pos 5: L-Leu→D-Leu (= 1)           | 2 + 1          |   3   |
+| pos 1: L-Pro→D-MeLeu (= 3) plus pos 4: L-Leu→D-Leu (= 1)           | 3 + 1          |   4   |
+| Three single D/L flips at three different positions                | 1 + 1 + 1      |   3   |
 
 ---
 
@@ -221,6 +221,59 @@ the metric is used at scale:
   intermediate, treat each `MonoN` as its own opaque
   `side_chain_id = mono_<n>`; within-source same-naming pairs score
   correctly, cross-naming pairs may over-count.
+
+- **Validate that all dist=1 axes have comparable effect on PAMPA.**
+  The metric implicitly assumes a single D/L flip, a single methyl
+  flip, a single residue substitution, a peptoid Nsub swap, and an
+  isomeric cross-backbone swap all produce similar magnitudes of
+  `|ΔPAMPA|` — if not, the dist=1 lumping mis-balances the training
+  pool and confuses the model about what "1 unit of distance" means
+  in PAMPA terms.
+
+  Kelly-only check (the only dist=1 categories present in Kelly are
+  D/L flip and methylation; no residue sub / peptoid by library design):
+
+  | type   |   n   | mean \|ΔPAMPA\| | std    | median |
+  | ------ | ----: | --------------: | -----: | -----: |
+  | methyl | 1,099 |          0.2345 | 0.1992 |   0.18 |
+  | stereo | 2,208 |          0.1786 | 0.1717 |   0.13 |
+
+  Welch t-test: Δmean = +0.056, p = 3 × 10⁻¹⁵. Statistically
+  distinguishable (huge n inflates significance), but the practical
+  effect is modest — Δmean ≈ 0.3 within-type SD, and methylation is
+  only ~31 % larger in mean than D/L flip. Lumping at dist=1 is fine
+  for Kelly.
+
+  **Decision rule (the "2× rule") — heuristic trigger, not automatic
+  action.** If one type's mean `|ΔPAMPA|` is ≥ 2× another type's at
+  the same nominal distance, **flag for review**. The decision to
+  escalate the larger-effect type's distance by +1 (e.g. methylation
+  becomes dist=2 instead of dist=1) is taken only after presenting
+  the per-type statistics (n, mean, std, median, quartiles, t-test)
+  and getting explicit confirmation. Below 2×, treat the types as
+  interchangeable at the same distance and rely on type-balancing in
+  batch sampling instead.
+
+  Kelly check: methyl/stereo ratio = 0.2345 / 0.1786 = **1.31** —
+  below 2×, no flag raised.
+
+  **TODO when extending to other sources** (Townsend, Furukawa, Wang,
+  Naylor): re-run the same analysis with the additional dist=1
+  categories that appear there, and apply the 2× rule:
+
+  - residue substitution (α-AA, e.g. Leu ↔ Ala) — present in all four
+    non-Kelly sources
+  - peptoid N-substituent swap (e.g. Bn_Gly ↔ Pr_Gly) — Townsend,
+    Furukawa
+  - α↔peptoid isomeric swap (same side chain, e.g. L-Phe ↔ Bn_Gly) —
+    Townsend, Furukawa where both partners exist
+  - α↔β isomeric swap (e.g. L-Phe ↔ bHph) — Townsend
+  - non-isomeric cross-backbone (different side chain) — Townsend,
+    Furukawa
+
+  Same logic applies to dist=2 and dist=3 categories: if a particular
+  multi-axis combination produces a mean `|ΔPAMPA|` ≥ 2× the others
+  in its distance bucket, bump it up one level.
 
 ---
 
