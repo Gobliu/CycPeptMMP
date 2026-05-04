@@ -119,8 +119,8 @@ def train_one_epoch(
     model.train()
     sum_loss, sum_abs_err, n_total = 0.0, 0.0, 0
     for bmg_A, bmg_B, delta_y in sampler:
-        bmg_A = bmg_A.to(device)
-        bmg_B = bmg_B.to(device)
+        bmg_A.to(device)              # in-place, returns None
+        bmg_B.to(device)
         delta_y = delta_y.to(device)
 
         optimizer.zero_grad()
@@ -175,8 +175,8 @@ def evaluate_pool(
             batch = edges.iloc[start:start + batch_size]
             smis_A = [smiles_lookup[pid] for pid in batch["id_i"]]
             smis_B = [smiles_lookup[pid] for pid in batch["id_j"]]
-            bmg_A = featurize_smiles_to_bmg(smis_A).to(device)
-            bmg_B = featurize_smiles_to_bmg(smis_B).to(device)
+            bmg_A = featurize_smiles_to_bmg(smis_A); bmg_A.to(device)
+            bmg_B = featurize_smiles_to_bmg(smis_B); bmg_B.to(device)
             delta_y = torch.tensor(
                 batch["pampa_diff"].values, dtype=torch.float32, device=device
             )

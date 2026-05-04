@@ -17,10 +17,12 @@ import torch.distributed as dist
 from enum import Enum
 from abc import ABC, abstractmethod
 from typing import Any
-from torch.utils.tensorboard import SummaryWriter
-from torch.utils.tensorboard.summary import hparams
-
 from src.utils import rank_zero_only
+
+# `torch.utils.tensorboard` requires the `tensorboard` pip package; many
+# downstream envs (e.g. the `chemprop` conda env) don't install it. Defer
+# the import to `TensorBoardLogger.__init__` so this module loads cleanly
+# whether or not tensorboard is available.
 
 
 class Logger(ABC):
@@ -187,11 +189,23 @@ class TensorBoardLogger(Logger):
 
     def __init__(self, save_dir: pathlib.Path):
         super().__init__()
+        try:
+            from torch.utils.tensorboard import SummaryWriter
+            from torch.utils.tensorboard.summary import hparams
+        except ImportError as e:
+            raise ImportError(
+                "TensorBoardLogger needs the `tensorboard` pip package "
+                "(`pip install tensorboard`). Install it or use only "
+                "CSVLogger."
+            ) from e
+        self._SummaryWriter = SummaryWriter
+        self._hparams = hparams
+
         self.log_dir = pathlib.Path(save_dir)
 
         if not dist.is_initialized() or dist.get_rank() == 0:
             self.log_dir.mkdir(parents=True, exist_ok=True)
-            self.experiment = SummaryWriter(log_dir=self.log_dir)
+            self.experiment = self._SummaryWriter(log_dir=self.log_dir)
 
     @staticmethod
     def _flatten_dict(d: dict, prefix: str = "") -> dict:
@@ -211,7 +225,7 @@ class TensorBoardLogger(Logger):
         flat = self._flatten_dict(params)
         flat = self._sanitize_params(flat)
         metrics = {"hp_metric": -1}
-        exp, ssi, sei = hparams(flat, metrics)
+        exp, ssi, sei = self._hparams(flat, metrics)
         writer = self.experiment._get_file_writer()
         writer.add_summary(exp, None)
         writer.add_summary(ssi, None)
