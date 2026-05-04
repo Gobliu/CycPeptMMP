@@ -19,6 +19,9 @@ jobsub.sh
 experiments/**/*.pth
 experiments/**/*.db
 experiments/**/*.ckpt
+# Per-pair prediction dumps grow into the tens-of-MB range; regeneratable
+# from `scripts/main_eval_chemprop_baseline_pair.py`.
+experiments/**/per_pair_predictions.csv
 archive/
 
 # Lock files
