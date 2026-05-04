@@ -17,24 +17,45 @@ import torch
 from torch import nn
 
 from chemprop.models import MPNN
-from chemprop.nn import BondMessagePassing, MeanAggregation, RegressionFFN
+from chemprop.nn import (
+    BondMessagePassing,
+    MeanAggregation,
+    NormAggregation,
+    RegressionFFN,
+    SumAggregation,
+)
+
+
+_AGG_CLASSES = {
+    "mean": MeanAggregation,
+    "sum":  SumAggregation,
+    "norm": NormAggregation,
+}
 
 
 def _build_mpnn(cfg: dict) -> MPNN:
     """Construct the chemprop MPNN encoder from the encoder config block.
 
     Required keys in `cfg`:
-      - hidden_dim : int        (BondMessagePassing.d_h)
-      - depth      : int        (BondMessagePassing.depth)
-      - dropout    : float      (BondMessagePassing.dropout)
-      - batch_norm : bool       (whether MPNN.bn is BatchNorm1d or Identity)
+      - hidden_dim    : int    (BondMessagePassing.d_h)
+      - depth         : int    (BondMessagePassing.depth)
+      - dropout       : float  (BondMessagePassing.dropout)
+      - aggregation   : str    one of "mean" / "sum" / "norm"
+      - batch_norm    : bool   whether MPNN.bn is BatchNorm1d or Identity
     """
     mp = BondMessagePassing(
         d_h=cfg["hidden_dim"],
         depth=cfg["depth"],
         dropout=cfg["dropout"],
     )
-    agg = MeanAggregation()
+
+    agg_name = cfg["aggregation"]
+    if agg_name not in _AGG_CLASSES:
+        raise ValueError(
+            f"encoder.aggregation must be one of {sorted(_AGG_CLASSES)}; got {agg_name!r}"
+        )
+    agg = _AGG_CLASSES[agg_name]()
+
     # Predictor is required by MPNN.__init__ but never reached: we only call
     # mpnn.fingerprint(bmg) which stops before the predictor is invoked.
     placeholder_predictor = RegressionFFN(

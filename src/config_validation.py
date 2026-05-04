@@ -53,6 +53,11 @@ def _validate_encoder(e: dict) -> None:
     _require(e, "hidden_dim", "encoder", int)
     _require(e, "depth",      "encoder", int)
     _require(e, "dropout",    "encoder", (int, float))
+    agg = _require(e, "aggregation", "encoder", str)
+    if agg not in ("mean", "sum", "norm"):
+        raise ValueError(
+            f"encoder.aggregation must be one of 'mean' / 'sum' / 'norm'; got {agg!r}"
+        )
     _require(e, "batch_norm", "encoder", bool)
 
 

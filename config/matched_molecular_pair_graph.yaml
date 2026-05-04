@@ -20,10 +20,13 @@ data:
   fold_k: 0           # which kelly_split_<k> column to use (0..9)
 
 encoder:              # chemprop BondMessagePassing
-  hidden_dim: 300
-  depth:      3
-  dropout:    0.0
-  batch_norm: false   # MPNN.bn -> nn.BatchNorm1d if true, else nn.Identity
+  hidden_dim:  300
+  depth:       3
+  dropout:     0.0
+  aggregation: norm   # mean / sum / norm — chemprop CLI default is "mean";
+                      # "norm" sums atom embeddings and divides by a fixed
+                      # constant (default 100), preserving a residual size signal
+  batch_norm:  false  # MPNN.bn -> nn.BatchNorm1d if true, else nn.Identity
 
 head:                 # concat-MLP: 2*encoder.hidden_dim -> head.hidden_dim -> 1
   hidden_dim: 300
