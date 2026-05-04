@@ -20,8 +20,10 @@ experiments/**/*.pth
 experiments/**/*.db
 experiments/**/*.ckpt
 # Per-pair prediction dumps grow into the tens-of-MB range; regeneratable
-# from `scripts/main_eval_chemprop_baseline_pair.py`.
+# from the pair-eval scripts. Both .csv (legacy) and .pkl (current) are
+# matched so either format is excluded.
 experiments/**/per_pair_predictions.csv
+experiments/**/per_pair_predictions.pkl
 archive/
 
 # Lock files

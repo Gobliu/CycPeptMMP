@@ -17,13 +17,18 @@ For each of the 10 fold-specific chemprop_baseline checkpoints
 
 Outputs
 -------
-  experiments/chemprop_baseline/pair_eval/per_pair_predictions.csv
-      one row per (fold, edge): id_i, id_j, fold, regime, pampa_pred_i,
-      pampa_pred_j, delta_y_pred, delta_y_true, abs_err, zone, type.
+  experiments/chemprop_baseline/pair_eval/per_pair_predictions.pkl
+      pandas pickle, one row per (fold, edge): id_i, id_j, fold, regime,
+      pampa_pred_i, pampa_pred_j, delta_y_pred, delta_y_true, abs_err,
+      zone, type. ~10 MB binary; load via `pd.read_pickle`. Pickle
+      instead of CSV because there are ~570k rows — nobody eyeballs a
+      file that big, only pandas reads it.
   experiments/chemprop_baseline/pair_eval/per_fold_metrics.csv
-      one row per fold with all regime/zone/type aggregates.
+      one row per fold with all regime/zone/type aggregates. Small;
+      kept as CSV for grep / cut / spreadsheet.
   experiments/chemprop_baseline/pair_eval/aggregated_metrics.csv
-      one row per metric with mean / std across the 10 folds.
+      one row per metric with mean / std across the 10 folds. Tiny;
+      this is the headline.
 
 R1 (both peptides in the baseline's training set) is included because
 the baseline trains per-peptide, never on pairs. R1 metrics measure
@@ -243,7 +248,9 @@ def main() -> None:
         logging.info("fold %d MAE per regime: %s", fold_k, log_summary)
 
     # ---- Save everything ----
-    pd.DataFrame(pair_records).to_csv(args.output_dir / "per_pair_predictions.csv", index=False)
+    # Per-pair predictions: pickle (200k+ rows, only ever read via pandas).
+    pd.DataFrame(pair_records).to_pickle(args.output_dir / "per_pair_predictions.pkl")
+    # Per-fold + aggregated: CSV (small enough to eyeball / grep).
     fold_summary = pd.DataFrame(fold_metrics_rows)
     fold_summary.to_csv(args.output_dir / "per_fold_metrics.csv", index=False)
 
