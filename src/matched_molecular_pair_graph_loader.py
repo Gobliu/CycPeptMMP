@@ -24,19 +24,26 @@ from typing import Iterator
 import pandas as pd
 import torch
 from chemprop.data import BatchMolGraph
+from chemprop.data.molgraph import MolGraph
 from chemprop.featurizers import SimpleMoleculeMolGraphFeaturizer
 from rdkit import Chem
 
 
 # ---------------------------------------------------------------------------
-# SMILES -> BatchMolGraph
+# SMILES -> MolGraph (per-peptide cache) and BatchMolGraph (per-batch concat)
 # ---------------------------------------------------------------------------
 # Featurizer is state-free; share one module-level instance.
 _FEATURIZER = SimpleMoleculeMolGraphFeaturizer()
 
 
 def featurize_smiles_to_bmg(smiles_list: list[str]) -> BatchMolGraph:
-    """Convert a list of SMILES strings into a single chemprop BatchMolGraph."""
+    """Convert a list of SMILES strings into a single chemprop BatchMolGraph.
+
+    Re-featurizes each SMILES on every call. For training / per-batch
+    use, prefer the per-peptide MolGraph cache built by
+    `PeptidePairGraphLoader` and then `BatchMolGraph(list_of_molgraphs)`
+    — saves ~30–80 ms of RDKit + featurizer work per batch.
+    """
     mol_graphs = []
     for smi in smiles_list:
         mol = Chem.MolFromSmiles(smi)
@@ -44,6 +51,22 @@ def featurize_smiles_to_bmg(smiles_list: list[str]) -> BatchMolGraph:
             raise ValueError(f"RDKit failed to parse SMILES: {smi!r}")
         mol_graphs.append(_FEATURIZER(mol))
     return BatchMolGraph(mol_graphs)
+
+
+def _build_molgraph_cache(peptides: pd.DataFrame) -> dict[int, MolGraph]:
+    """Pre-featurize every peptide's SMILES into a chemprop MolGraph once.
+
+    `peptides` must have 'CycPeptMPDB_ID' and 'SMILES' columns. Returns
+    a dict {peptide_id: MolGraph} that the sampler / eval can look up
+    from instead of re-parsing SMILES every batch.
+    """
+    cache: dict[int, MolGraph] = {}
+    for pid, smi in zip(peptides["CycPeptMPDB_ID"], peptides["SMILES"]):
+        mol = Chem.MolFromSmiles(smi)
+        if mol is None:
+            raise ValueError(f"RDKit failed to parse SMILES for peptide {pid}: {smi!r}")
+        cache[int(pid)] = _FEATURIZER(mol)
+    return cache
 
 
 # ---------------------------------------------------------------------------
@@ -95,6 +118,14 @@ class PeptidePairGraphLoader:
         self.smiles_lookup: dict[int, str] = dict(
             zip(peptides["CycPeptMPDB_ID"], peptides["SMILES"])
         )
+        # Pre-featurize every peptide's SMILES into a chemprop MolGraph once.
+        # Sampler / evaluate_pool look up MolGraphs by id from this cache and
+        # build a BatchMolGraph per batch — avoids RDKit + featurizer work in
+        # the hot loop.
+        logging.info(
+            "PeptidePairGraphLoader: pre-featurising %d peptides...", len(peptides)
+        )
+        self.molgraph_lookup: dict[int, MolGraph] = _build_molgraph_cache(peptides)
 
         # Per-peptide role under fold_k
         role_col = f"kelly_split_{fold_k}"
@@ -170,7 +201,7 @@ class EdgeBatchSampler:
     def __init__(
         self,
         edges: pd.DataFrame,
-        smiles_lookup: dict[int, str],
+        molgraph_lookup: dict[int, MolGraph],
         batch_size: int,
         balance_by_zone: bool,
         seed: int,
@@ -181,7 +212,7 @@ class EdgeBatchSampler:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
 
         self._edges = edges.reset_index(drop=True)
-        self._smiles_lookup = smiles_lookup
+        self._molgraph_lookup = molgraph_lookup
         self._batch_size = batch_size
         self._balance_by_zone = balance_by_zone
         self._seed = seed
@@ -243,12 +274,16 @@ class EdgeBatchSampler:
 
     def _build_batch(self, batch_idx: list[int]):
         rows = self._edges.loc[batch_idx]
-        smis_A = [self._smiles_lookup[pid] for pid in rows["id_i"]]
-        smis_B = [self._smiles_lookup[pid] for pid in rows["id_j"]]
-        n = len(smis_A)
         # A peptides at positions [0, n); B peptides at [n, 2n).
-        bmg_combined = featurize_smiles_to_bmg(smis_A + smis_B)
-        idx_A = torch.arange(0, n,        dtype=torch.long)
-        idx_B = torch.arange(n, 2 * n,    dtype=torch.long)
+        # Reuses cached per-peptide MolGraphs — only the BatchMolGraph
+        # concatenation work happens per batch.
+        mol_graphs = (
+            [self._molgraph_lookup[int(pid)] for pid in rows["id_i"]]
+            + [self._molgraph_lookup[int(pid)] for pid in rows["id_j"]]
+        )
+        bmg_combined = BatchMolGraph(mol_graphs)
+        n = len(rows)
+        idx_A = torch.arange(0, n,     dtype=torch.long)
+        idx_B = torch.arange(n, 2 * n, dtype=torch.long)
         delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32)
         return bmg_combined, idx_A, idx_B, delta_y

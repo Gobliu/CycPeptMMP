@@ -41,10 +41,11 @@ from torch import nn
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
+from chemprop.data import BatchMolGraph
+
 from src.matched_molecular_pair_graph_loader import (
     PeptidePairGraphLoader,
     EdgeBatchSampler,
-    featurize_smiles_to_bmg,
 )
 from src.matched_molecular_pair_graph_model import MatchedMolecularPairGraphModel
 from src.config_validation import validate_matched_molecular_pair_graph_config
@@ -157,7 +158,7 @@ def train_one_epoch(
 def evaluate_pool(
     model: MatchedMolecularPairGraphModel,
     edges,                              # pd.DataFrame with id_i, id_j, pampa_diff, zone, events
-    smiles_lookup: dict[int, str],
+    molgraph_lookup: dict,              # {pid: chemprop MolGraph} from PeptidePairGraphLoader
     device: torch.device,
     symmetrize: bool,
     regime_name: str,
@@ -178,10 +179,12 @@ def evaluate_pool(
     with torch.no_grad():
         for start in range(0, len(edges), batch_size):
             batch = edges.iloc[start:start + batch_size]
-            smis_A = [smiles_lookup[pid] for pid in batch["id_i"]]
-            smis_B = [smiles_lookup[pid] for pid in batch["id_j"]]
-            n = len(smis_A)
-            bmg_combined = featurize_smiles_to_bmg(smis_A + smis_B)
+            mol_graphs = (
+                [molgraph_lookup[int(pid)] for pid in batch["id_i"]]
+                + [molgraph_lookup[int(pid)] for pid in batch["id_j"]]
+            )
+            n = len(batch)
+            bmg_combined = BatchMolGraph(mol_graphs)
             bmg_combined.to(device)
             delta_y = torch.tensor(
                 batch["pampa_diff"].values, dtype=torch.float32, device=device
@@ -252,7 +255,7 @@ def main(config_path: pathlib.Path) -> None:
         fold_k=cfg["data"]["fold_k"],
     )
     pools = loader.edge_pools
-    smiles_lookup = loader.smiles_lookup
+    molgraph_lookup = loader.molgraph_lookup
     logging.info(
         "Edge pools (fold %d): %s",
         cfg["data"]["fold_k"],
@@ -263,7 +266,7 @@ def main(config_path: pathlib.Path) -> None:
     #    train_one_epoch (post-batch), not in the sampler.
     train_sampler = EdgeBatchSampler(
         edges=pools["R1"],
-        smiles_lookup=smiles_lookup,
+        molgraph_lookup=molgraph_lookup,
         batch_size=cfg["training"]["batch_size"],
         balance_by_zone=cfg["training"]["balance_by_zone"],
         seed=cfg["training"]["seed"],
@@ -313,11 +316,11 @@ def main(config_path: pathlib.Path) -> None:
             use_swap_aug=use_swap_aug,
         )
         R2_val_m = evaluate_pool(
-            model, pools["R2_val"], smiles_lookup, device,
+            model, pools["R2_val"], molgraph_lookup, device,
             symmetrize=True, regime_name="R2_val",
         )
         R3_val_m = evaluate_pool(
-            model, pools["R3_val"], smiles_lookup, device,
+            model, pools["R3_val"], molgraph_lookup, device,
             symmetrize=True, regime_name="R3_val",
         )
         metrics = {**train_m, **R2_val_m, **R3_val_m, "epoch": epoch}
@@ -358,11 +361,11 @@ def main(config_path: pathlib.Path) -> None:
     )
 
     R2_test_m = evaluate_pool(
-        model, pools["R2_test"], smiles_lookup, device,
+        model, pools["R2_test"], molgraph_lookup, device,
         symmetrize=True, regime_name="R2_test",
     )
     R3_test_m = evaluate_pool(
-        model, pools["R3_test"], smiles_lookup, device,
+        model, pools["R3_test"], molgraph_lookup, device,
         symmetrize=True, regime_name="R3_test",
     )
     final_metrics = {**R2_test_m, **R3_test_m}
