@@ -257,63 +257,151 @@ isolated peptides as a tolerable loss. In sparse components (Kelly
 L4; entire Wang or Naylor sources at modest threshold) it becomes a
 real coverage problem.
 
-#### BFS slice-based holdout for sparse components
+#### Connected-cluster holdout via K-way balanced BFS partition
 
-When random splitting risks isolation, hold out a **connected
-sub-region** instead of random peptides. Pick a seed peptide;
-breadth-first-search outward until the slice reaches the target
-size. By construction every slice member has at least one slice-side
-neighbor, so R3 is reachable for every held-out peptide.
+When random splitting causes isolation, replace random peptide-level
+sampling with a **partition** of the component into K connected
+sub-clusters of roughly equal size, then assign clusters to folds.
+
+Algorithm:
+
+1. **Pick K seeds** by farthest-point sampling on graph distance, so
+   seeds are spread across the component.
+2. **Grow K clusters round-robin** — each cluster expands by one
+   neighbor per round, starting from its seed. All clusters expand at
+   the same rate, giving size-balanced clusters.
+3. **Assign clusters to folds** — for one cluster per fold per role:
+   - test for fold *k*  = cluster *k*
+   - val  for fold *k*  = cluster (*k* + offset) mod K, with offset ≠ 0
+   - train for fold *k* = all remaining clusters
+
+By construction this guarantees:
+
+- Every cluster is connected (every held-out peptide has same-side
+  partners → no R3-isolation).
+- Every peptide appears in test in exactly one fold and in val in
+  exactly one (different) fold (perfect coverage rotation).
+- Test and val for a given fold are different clusters of the same
+  partition, hence automatically disjoint.
+
+**Why a naive single-seed BFS rotation fails.** A simpler rotation
+"pick K different seeds, one per fold; BFS *size* peptides from each
+seed" looks like it should rotate too, but it doesn't on dense
+graphs: BFS from neighboring seeds reaches overlapping
+neighborhoods. Empirically on Kelly L4 with seeds spaced every 8
+sorted-IDs, only 46 % of L4 peptides ever appear in test across 10
+folds. The K-way partition fixes this because each peptide is in
+*exactly one* cluster — the partition does the disjointness for you.
+
+**Example (Kelly L4, 85 peptides, K = 10):** clusters of 8–9
+peptides each, all connected; per fold test ∈ {8, 9}, val ∈ {8, 9},
+train = 68; zero isolation; 100 % coverage.
+
+#### Cluster fragmentation for larger components
+
+For a large component, holding out *one whole cluster* per fold (test
+= cluster *k*, single cluster) creates a giant connected unseen
+region — fine for sparse components like L4 (a 9-peptide block is
+small), but problematic for L1 where one cluster would be ~110
+peptides — ~10 % of the component as a single contiguous block the
+model never approaches. That over-states the difficulty of the
+deployment regime, where the chemist is optimizing around a known A
+and the model has typically seen many close analogs.
+
+The fix: use **more clusters** and **multiple clusters per fold**. For
+a target 10 % holdout per fold:
+
+| component   | K (clusters) | clusters/fold | per-cluster size |
+| ----------- | -----------: | ------------: | ---------------: |
+| L1 (1098)   |           50 |             5 | ~22              |
+| L2+L3 (213) |           20 |             2 | ~11              |
+| L4 (85)     |           10 |             1 | ~9               |
+
+Round-robin fold assignment: fold *k* uses test clusters
+`{k, k+10, k+20, …}` (every 10th cluster). Each cluster appears in
+test in exactly one of the 10 folds, and the 5 test fragments per L1
+fold are spread across L1 by construction (not adjacent).
+
+#### Closed-form trade-off: random vs. cluster
+
+Let *f* = fraction of edges that are within-cluster (within-cluster
+endpoints have correlated roles; cross-cluster endpoints are
+independent). For a single fold under 80 / 10 / 10:
 
 ```
-def bfs_slice(graph, seed, size, taken):
-    visited = {seed}; queue = [seed]
-    while len(visited) < size and queue:
-        cur = queue.pop(0)
-        for nb in graph[cur]:
-            if nb not in visited and nb not in taken:
-                visited.add(nb)
-                queue.append(nb)
-    return visited
+R1   (training pool)     = E × (0.64 + 0.16 · f)        ↑ in f
+R2   (one held-out)      = E × 0.32 · (1 − f)           ↓ in f
+R3   (both held-out)     = E × (0.02 + 0.18 · f)        ↑ in f
+dropped (val/test mix)   = E × 0.02 · (1 − f)           ↓ in f
+non-R1 (eval edges)      = E × (0.36 − 0.16 · f)        ↓ in f
 ```
 
-Pick a test seed → take that slice → pick a val seed disjoint from
-test → take that slice → train = the rest.
+Endpoints:
 
-For Kelly's L4 (seed = peptide 6983, target = 9 per side):
+- random: *f* = 0  → R2 = 0.32 E, R3 = 0.02 E.
+- single giant cluster as test: *f* → 1  → R2 = 0, R3 = 0.20 E.
+- cluster fragmentation: intermediate *f* ≈ 0.10–0.20.
 
-- 0 isolated peptides (random splits had 0–2)
-- R3_test = 22 edges, R3_val = 26 edges (random average: 8 / 13)
-- Dropped edges (val↔test boundary) = 43, higher than random's ~17
-  because the two slices are adjacent.
+Implications:
 
-#### Trade-off: random vs. slice
+- **Maximize R2** (lead-opt headline metric): minimize *f* → random.
+- **Maximize R3** (regional generalization): maximize *f* → single
+  big cluster, but at the cost of the giant-unseen-region problem.
+- **Maximize total eval edges (R2 + R3 + dropped)**: minimize *f* →
+  random.
+- **No isolation in held-out set**: random fails in sparse
+  components; cluster always works.
 
-| approach | connectivity guarantee | chemistry coverage of test set |
-| -------- | ---------------------- | ------------------------------ |
-| random   | no                     | scattered — broad coverage     |
-| slice    | yes                    | localized — one neighborhood   |
+So under almost any natural aggregate objective, **random is
+theoretically optimal** — unless a constraint (isolation, low R3
+sample size) forces clustering.
 
-Random gets diversity for free but can isolate peptides in sparse
-regions. Slice gets connectivity for free but concentrates evaluation
-in one chemistry region.
+Empirical Kelly comparison (mean across 10 folds, all components):
 
-#### Multi-fold rotation for the slice approach
+| metric      | random | cluster (K=50/20/10) | Δ            |
+| ----------- | -----: | -------------------: | :----------- |
+| R1          | 37,649 |               39,431 | +1,782 (+5%) |
+| R2_val      |  9,454 |                7,813 | −17%         |
+| R2_test     |  9,481 |                8,859 | −7%          |
+| R3_val      |    590 |                  858 | +45%         |
+| R3_test     |    580 |                  943 | +63%         |
+| dropped     |  1,192 |                1,044 | −12%         |
+| non-R1 total| 21,297 |               19,517 | −8%          |
 
-A single-seed slice biases evaluation toward one corner of the
-component. Mitigation: pick K seeds (one per fold), so a different
-region is held out each fold. Across the K folds, every peptide
-eventually appears in test, restoring coverage diversity. Mirrors the
-existing 10 `strat_split_*` design.
+Cluster trades **8 % of total eval edges** (mostly R2 boundary edges)
+for **+60 % R3 with lower per-fold variance**. The "lost" eval edges
+shift to R1 (training pool grows). Whether that trade is worth it
+depends on whether R3 evaluation matters and whether random isolates.
 
-#### Recommendation per dataset region
+#### Principled algorithm for picking the split mode
 
-- **Dense, large components** (Kelly L1, L2+L3; expected for Townsend
-  and most of Furukawa): random per-peptide split via the existing
-  `strat_split_*` columns. Zero isolation at dis ≤ 3.
-- **Sparse or small components** (Kelly L4; entire Wang and Naylor
-  sources): BFS slice with multi-fold rotation. Override the random
-  assignment for the affected component only.
+```
+for each connected component:
+    if random per-peptide split has isolation = 0 across all folds:
+        use random      # f = 0, optimal under R2 / total-non-R1
+    else:
+        use K-way balanced BFS partition with smallest K
+        s.t. clusters are still connected and isolation = 0
+```
+
+For Kelly at dis ≤ 3:
+
+| component   | random isolation rate | chosen split  |
+| ----------- | --------------------: | ------------- |
+| L1 (1098)   |  0 / 10 folds         | **random**    |
+| L2+L3 (213) |  0–1 / 10 folds       | **random**    |
+| L4 (85)     |  0–2 / 10 folds       | **K-way (K=10)** |
+
+For sparser future sources (Naylor at 54 peptides, Wang at 62) random
+would isolate aggressively, so cluster is mandatory there.
+
+Empirical "try and check" only matters for two questions:
+
+1. **In cluster mode, how small can K go before clusters disconnect?**
+   Graph-structural; verified per component. K = 10 works on L4 for
+   Kelly's edge density at dis ≤ 3.
+2. **The 10/10/80 fractions themselves.** The formula above assumes
+   them; if you change to e.g. 5/5/90, redo the constants.
 
 ---
 
