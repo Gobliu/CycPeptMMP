@@ -31,12 +31,13 @@ head:                 # concat-MLP: 2*encoder.hidden_dim -> head.hidden_dim -> 1
 
 training:
   seed:            42
-  batch_size:      96      # must be divisible by 3 if balance_by_zone=true
+  batch_size:      96      # must be even if balance_by_zone=true
   lr:              1.0e-3
   weight_decay:    0.0
   max_epochs:      50
   patience:        15      # EarlyStopping over R2_val/MAE
   delta:           0.0
   swap_aug:        true    # forward (B,A) too; loss = 0.5 * (MSE_AB + MSE_BA(-Δ))
-  balance_by_zone: true    # batches contain equal NEG/HARD/POS counts
+  balance_by_zone: true    # 50/50 split per batch — directional (NEG ∪ POS) vs HARD;
+                           # NEG/POS are pooled because swap-aug makes them symmetric
   # version: 0             # optional; if unset, auto-incremented

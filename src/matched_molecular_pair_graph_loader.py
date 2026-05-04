@@ -150,10 +150,14 @@ class EdgeBatchSampler:
     sampler simple and single-purpose.
 
     With ``balance_by_zone=True`` each batch contains
-    ``batch_size // 3`` edges from each of NEG / HARD / POS, drawn with
-    independent reshuffling (small zones are cycled). Epoch length is
-    ``len(R1) // batch_size`` to roughly match the volume of a single
-    full pass.
+    ``batch_size // 2`` edges from each of two buckets:
+      - ``directional`` = ``NEG`` ∪ ``POS`` (|Δy| > τ);
+      - ``HARD``        = |Δy| ≤ τ.
+    NEG and POS are pooled because swap augmentation in
+    ``train_one_epoch`` makes them symmetric: a NEG edge becomes a POS
+    view (and vice versa) when forwarded as ``(B, A, −Δy)``, so balancing
+    them separately at sampling time is redundant. Smaller bucket
+    cycles. Epoch length is ``len(R1) // batch_size``.
 
     With ``balance_by_zone=False`` one __iter__ is one full uniform pass
     over the R1 pool.
@@ -180,25 +184,26 @@ class EdgeBatchSampler:
         self._rng = random.Random(seed)
 
         if balance_by_zone:
-            if batch_size % 3 != 0:
+            if batch_size % 2 != 0:
                 raise ValueError(
-                    f"batch_size must be divisible by 3 for zone balancing; got {batch_size}"
+                    f"batch_size must be divisible by 2 for balanced sampling; got {batch_size}"
                 )
-            self._per_zone = batch_size // 3
-            self._zone_indices: dict[str, list[int]] = {
-                z: list(self._edges.index[self._edges.zone == z])
-                for z in ("NEG", "HARD", "POS")
+            self._per_bucket = batch_size // 2
+            directional_mask = self._edges.zone.isin(("NEG", "POS"))
+            self._bucket_indices: dict[str, list[int]] = {
+                "directional": list(self._edges.index[directional_mask]),
+                "HARD":        list(self._edges.index[self._edges.zone == "HARD"]),
             }
-            for z, idx in self._zone_indices.items():
+            for b, idx in self._bucket_indices.items():
                 if not idx:
                     raise ValueError(
-                        f"R1 pool has no '{z}' edges; cannot zone-balance"
+                        f"R1 pool has no '{b}' edges; cannot use balanced sampling"
                     )
             self._n_batches = len(self._edges) // batch_size
 
     def __iter__(self) -> Iterator:
         if self._balance_by_zone:
-            yield from self._iter_zone_balanced()
+            yield from self._iter_balanced()
         else:
             yield from self._iter_uniform()
 
@@ -214,13 +219,13 @@ class EdgeBatchSampler:
         for start in range(0, len(order), self._batch_size):
             yield self._build_batch(order[start:start + self._batch_size])
 
-    def _iter_zone_balanced(self):
-        cycled = {z: self._cycle(idx) for z, idx in self._zone_indices.items()}
+    def _iter_balanced(self):
+        cycled = {b: self._cycle(idx) for b, idx in self._bucket_indices.items()}
         for _ in range(self._n_batches):
             batch_idx: list[int] = []
-            for z in ("NEG", "HARD", "POS"):
-                for _ in range(self._per_zone):
-                    batch_idx.append(next(cycled[z]))
+            for b in ("directional", "HARD"):
+                for _ in range(self._per_bucket):
+                    batch_idx.append(next(cycled[b]))
             self._rng.shuffle(batch_idx)
             yield self._build_batch(batch_idx)
 

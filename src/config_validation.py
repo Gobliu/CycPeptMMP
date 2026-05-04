@@ -72,10 +72,11 @@ def _validate_training(t: dict) -> None:
     _require(t, "swap_aug",        "training", bool)
     balance_by_zone = _require(t, "balance_by_zone", "training", bool)
     bs              = t["batch_size"]
-    if balance_by_zone and bs % 3 != 0:
+    if balance_by_zone and bs % 2 != 0:
         raise ValueError(
-            f"training.batch_size must be divisible by 3 when "
-            f"training.balance_by_zone=True; got {bs}"
+            f"training.batch_size must be divisible by 2 when "
+            f"training.balance_by_zone=True (sampler buckets are "
+            f"directional vs HARD); got {bs}"
         )
     # training.version (str | int) is optional — auto-versioning falls back to
     # `get_next_version(experiments_dir)` if absent.
