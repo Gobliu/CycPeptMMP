@@ -70,10 +70,15 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/data-analysis/furukawa-summary.md`
 - `docs/data-analysis/townsend-summary.md`
 - `docs/data-analysis/stereo-flip-pairs.md`
+- `docs/data-analysis/kelly-pdb-helm-mismatch.md`
 
 ### Design
 - `docs/design/mmp-architecture-and-sampling-design.md`
 - `docs/design/peptide-pair-distance.md`
+- `docs/design/mmp-pair-training-signal-and-augmentation.md`
+
+### Experiment
+- `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

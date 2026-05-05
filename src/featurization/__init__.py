@@ -14,10 +14,10 @@ from src.featurization.pdb_loader import (
 )
 from src.featurization.mol_featurizer import (
     featurize_single_molecule,
-    featurize_all_molecules,
+    featurize_single_molecule_chemprop72d,
 )
 __all__ = [
     "one_hot_vector", "get_atom_features", "mol_to_graph",
     "load_frames_from_traj_pdb",
-    "featurize_single_molecule", "featurize_all_molecules",
+    "featurize_single_molecule", "featurize_single_molecule_chemprop72d",
 ]

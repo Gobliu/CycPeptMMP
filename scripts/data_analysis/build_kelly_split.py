@@ -9,8 +9,8 @@ docs/design/mmp-architecture-and-sampling-design.md §6:
   - Dense components (L1, L2+L3): random per-peptide 80/10/10 split.
   - Sparse components (L4): BFS slice-based holdout to guarantee that
     every held-out peptide has at least one same-side neighbor (i.e.,
-    no R3-isolation). Test and val seeds rotate across folds so every
-    L4 region appears in test in some fold.
+    no R3-isolation). Test and val seeds rotate across splits so every
+    L4 region appears in test in some split.
 
 Output: kelly_data_split.csv with all 4D.csv columns for Kelly +
 library / component / kelly_split_0..9 columns.
@@ -30,13 +30,13 @@ CSV_PATH     = DATA_DIR / "CycPeptMPDB-4D.csv"
 GRAPH_PATH   = DATA_DIR / "kelly_pair_graph.pkl"
 OUT_CSV_PATH = DATA_DIR / "kelly_data_split.csv"
 
-N_FOLDS   = 10
+N_SPLITS   = 10
 TEST_FRAC = 0.10
 VAL_FRAC  = 0.10
 
 # K-way partition parameters for sparse components (L4 only for Kelly).
-# K_CLUSTERS = N_FOLDS so each cluster is exactly one fold's test slice.
-# VAL_OFFSET picks the val cluster ((fold_k + offset) mod K). Offset 5
+# K_CLUSTERS = N_SPLITS so each cluster is exactly one split's test slice.
+# VAL_OFFSET picks the val cluster ((split_k + offset) mod K). Offset 5
 # with K=10 puts val and test as far apart as possible in the cluster
 # rotation order.
 L4_K_CLUSTERS = 10
@@ -169,23 +169,23 @@ def balanced_kway_partition(seeds: list[int],
 
 
 def kway_split(pids: list[int],
-               fold_k: int,
+               split_k: int,
                neighbors: dict[int, set[int]],
                k_clusters: int,
                val_offset: int) -> tuple[set[int], set[int], set[int]]:
-    """K-way balanced BFS partition + per-fold cluster assignment.
+    """K-way balanced BFS partition + per-split cluster assignment.
 
-    Cluster `fold_k` is test; cluster `(fold_k + val_offset) mod k_clusters`
+    Cluster `split_k` is test; cluster `(split_k + val_offset) mod k_clusters`
     is val; remaining clusters are train. Each peptide is in exactly one
     cluster, so test and val are automatically disjoint.
     """
     seeds = farthest_point_seeds(pids, k_clusters, neighbors)
     cluster_of = balanced_kway_partition(seeds, neighbors, set(pids))
 
-    test_idx = fold_k % k_clusters
-    val_idx  = (fold_k + val_offset) % k_clusters
+    test_idx = split_k % k_clusters
+    val_idx  = (split_k + val_offset) % k_clusters
     if test_idx == val_idx:
-        raise ValueError(f"val_offset={val_offset} collides with test for fold {fold_k}.")
+        raise ValueError(f"val_offset={val_offset} collides with test for split {split_k}.")
 
     test_set  = {p for p, c in cluster_of.items() if c == test_idx}
     val_set   = {p for p, c in cluster_of.items() if c == val_idx}
@@ -222,11 +222,11 @@ def main() -> None:
         n_train, n_val, n_test = split_sizes(len(pids))
         print(f"  {c}: n={len(pids)}  ->  train={n_train}, val={n_val}, test={n_test}")
 
-    # Build per-fold assignments. Use distinct base seeds per component
+    # Build per-split assignments. Use distinct base seeds per component
     # so the same RNG state doesn't bleed across L1 and L2+L3.
     SEED_BASE = {"L1": 1000, "L2L3": 2000}
     assignments: dict[int, dict[int, str]] = {}
-    for k in range(N_FOLDS):
+    for k in range(N_SPLITS):
         assign: dict[int, str] = {}
 
         # L1 — random
@@ -245,9 +245,9 @@ def main() -> None:
         # See docs/design/mmp-architecture-and-sampling-design.md §6 for why
         # the principled algorithm picks cluster (not random) here: at
         # avg degree 32 and 10 % holdout, random splits leave 0–2
-        # peptides per fold without any same-side neighbour.
+        # peptides per split without any same-side neighbour.
         train, val, test = kway_split(
-            pids_by_comp["L4"], fold_k=k, neighbors=neighbors,
+            pids_by_comp["L4"], split_k=k, neighbors=neighbors,
             k_clusters=L4_K_CLUSTERS, val_offset=L4_VAL_OFFSET,
         )
         for p in train: assign[p] = "train"
@@ -257,7 +257,7 @@ def main() -> None:
         assignments[k] = assign
 
     # Add kelly_split_* columns
-    for k in range(N_FOLDS):
+    for k in range(N_SPLITS):
         kelly[f"kelly_split_{k}"] = kelly["CycPeptMPDB_ID"].map(assignments[k])
 
     # Write output: every column from the master CSV (now Kelly-filtered)
@@ -266,11 +266,11 @@ def main() -> None:
     print(f"\nWrote {OUT_CSV_PATH}: {len(kelly)} rows, {len(kelly.columns)} columns.")
 
     # ---- Sanity checks ----
-    print("\nPer-fold split sizes and same-side-isolation counts:")
-    print(f"{'fold':>5} | {'L1 tr/va/te':>14} | {'L2L3 tr/va/te':>15} | "
+    print("\nPer-split split sizes and same-side-isolation counts:")
+    print(f"{'split':>5} | {'L1 tr/va/te':>14} | {'L2L3 tr/va/te':>15} | "
           f"{'L4 tr/va/te':>14} | {'val_iso':>8} {'tst_iso':>8}")
     print('-' * 90)
-    for k in range(N_FOLDS):
+    for k in range(N_SPLITS):
         col = f"kelly_split_{k}"
         a = dict(zip(kelly["CycPeptMPDB_ID"], kelly[col]))
 

@@ -18,6 +18,7 @@ def load_frames_from_traj_pdb(
     np.ndarray | None,
     np.ndarray | None,
     list[tuple[np.ndarray, np.ndarray]],
+    "Chem.Mol | None",
 ]:
     """Load selected frames from a multi-MODEL trajectory PDB as a conformer ensemble.
 
@@ -38,11 +39,16 @@ def load_frames_from_traj_pdb(
         Strip hydrogen atoms before featurization.
     Returns
     -------
-    (node_feat, adj, bond_types, frames) where:
+    (node_feat, adj, bond_types, frames, ref_mol) where:
         node_feat  : (N_atoms, F) node features — None if no frames loaded
         adj        : (N_atoms, N_atoms) adjacency matrix — None if no frames loaded
         bond_types : (N_atoms, N_atoms) bond type matrix — None if no frames loaded
         frames     : list of (dist, coords) 2-tuples — empty list if no frames loaded
+        ref_mol    : RDKit Mol from the first parsed frame (post-RemoveHs if
+                     remove_h=True) — None if no frames loaded. Atom indices match
+                     the topology arrays. Bond orders are NOT set (PDB lacks them);
+                     callers needing chemically-correct bond orders should run
+                     ``AllChem.AssignBondOrdersFromTemplate(smiles_mol, ref_mol)``.
     """
     with open(traj_path, "r") as f:
         raw = f.read()
@@ -74,6 +80,7 @@ def load_frames_from_traj_pdb(
     ref_node_feat = None
     ref_adj = None
     ref_bond_types = None
+    ref_mol = None
 
     for idx in target_indices:
         if idx not in frame_blocks:
@@ -104,6 +111,7 @@ def load_frames_from_traj_pdb(
             ref_node_feat = node_feat
             ref_adj = adj
             ref_bond_types = bond_types
+            ref_mol = mol
         else:
             for arr, ref, name in [
                 (adj, ref_adj, "adjacency"),
@@ -120,6 +128,6 @@ def load_frames_from_traj_pdb(
         frames.append((dist, coords))
 
     if not frames:
-        return None, None, None, []
+        return None, None, None, [], None
 
-    return ref_node_feat, ref_adj, ref_bond_types, frames
+    return ref_node_feat, ref_adj, ref_bond_types, frames, ref_mol

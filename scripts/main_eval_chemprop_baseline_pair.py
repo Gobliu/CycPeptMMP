@@ -1,13 +1,13 @@
 """Pair-level evaluation of the single-peptide chemprop baseline.
 
-For each of the 10 fold-specific chemprop_baseline checkpoints
+For each of the 10 split-specific chemprop_baseline checkpoints
 (`experiments/chemprop_baseline/split<k>/model_0/best.pt`):
 
   1. Run `chemprop predict` over **all 1,396 Kelly peptides** to get a
      per-peptide PAMPA_norm prediction. (We need predictions for every
      peptide because both endpoints of an R2 / R3 edge — one in train,
      one held-out — must be predictable.)
-  2. Load the pair graph + the fold-specific peptide split via
+  2. Load the pair graph + the split-specific peptide split via
      `PeptidePairGraphLoader`, which buckets every edge into one of
      R1 / R2_val / R2_test / R3_val / R3_test.
   3. For each edge, compute  delta_y_pred = pampa_pred(id_i) − pampa_pred(id_j).
@@ -18,16 +18,16 @@ For each of the 10 fold-specific chemprop_baseline checkpoints
 Outputs
 -------
   experiments/chemprop_baseline/pair_eval/per_pair_predictions.pkl
-      pandas pickle, one row per (fold, edge): id_i, id_j, fold, regime,
+      pandas pickle, one row per (split, edge): id_i, id_j, split, regime,
       pampa_pred_i, pampa_pred_j, delta_y_pred, delta_y_true, abs_err,
       zone, type. ~10 MB binary; load via `pd.read_pickle`. Pickle
       instead of CSV because there are ~570k rows — nobody eyeballs a
       file that big, only pandas reads it.
-  experiments/chemprop_baseline/pair_eval/per_fold_metrics.csv
-      one row per fold with all regime/zone/type aggregates. Small;
+  experiments/chemprop_baseline/pair_eval/per_split_metrics.csv
+      one row per split with all regime/zone/type aggregates. Small;
       kept as CSV for grep / cut / spreadsheet.
   experiments/chemprop_baseline/pair_eval/aggregated_metrics.csv
-      one row per metric with mean / std across the 10 folds. Tiny;
+      one row per metric with mean / std across the 10 splits. Tiny;
       this is the headline.
 
 R1 (both peptides in the baseline's training set) is included because
@@ -198,7 +198,7 @@ def main() -> None:
     parser.add_argument("--graph-pkl", type=pathlib.Path, default=_DEFAULTS["graph_pkl"],
                         help="kelly_pair_graph.pkl edge list")
     parser.add_argument("--output-dir", type=pathlib.Path, default=_DEFAULTS["output_dir"],
-                        help="where per-fold CSVs and aggregates will be written")
+                        help="where per-split CSVs and aggregates will be written")
     args = parser.parse_args()
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -215,18 +215,18 @@ def main() -> None:
         raise KeyError(f"split csv missing SMILES or CycPeptMPDB_ID; has {list(kelly.columns)}")
     smiles_to_pid: dict[str, int] = dict(zip(kelly["SMILES"], kelly["CycPeptMPDB_ID"]))
 
-    fold_metrics_rows: list[dict] = []
+    split_metrics_rows: list[dict] = []
     pair_records: list[dict] = []
 
-    for fold_k in range(10):
-        ckpt = args.baseline_dir / f"split{fold_k}" / "model_0" / "best.pt"
+    for split_k in range(10):
+        ckpt = args.baseline_dir / f"split{split_k}" / "model_0" / "best.pt"
         if not ckpt.exists():
             raise FileNotFoundError(f"No baseline checkpoint at {ckpt}")
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
             pred_csv = pathlib.Path(f.name)
         try:
-            logging.info("fold %d: running chemprop predict on all %d Kelly peptides", fold_k, len(kelly))
+            logging.info("split %d: running chemprop predict on all %d Kelly peptides", split_k, len(kelly))
             run_chemprop_predict(ckpt, args.split_csv, "SMILES", pred_csv)
             preds = pd.read_csv(pred_csv)
         finally:
@@ -234,7 +234,7 @@ def main() -> None:
 
         if "SMILES" not in preds.columns or "PAMPA_norm" not in preds.columns:
             raise RuntimeError(
-                f"fold {fold_k}: unexpected chemprop predict output columns "
+                f"split {split_k}: unexpected chemprop predict output columns "
                 f"{list(preds.columns)} (expected SMILES + PAMPA_norm)"
             )
         # SMILES -> predicted PAMPA_norm
@@ -244,13 +244,13 @@ def main() -> None:
         }
         if len(pampa_pred) != len(kelly):
             raise RuntimeError(
-                f"fold {fold_k}: prediction count ({len(pampa_pred)}) does not match "
+                f"split {split_k}: prediction count ({len(pampa_pred)}) does not match "
                 f"Kelly peptide count ({len(kelly)})"
             )
 
-        loader = PeptidePairGraphLoader(args.split_csv, args.graph_pkl, fold_k=fold_k)
+        loader = PeptidePairGraphLoader(args.split_csv, args.graph_pkl, split_k=split_k)
 
-        fold_metrics: dict = {"fold": fold_k}
+        split_metrics: dict = {"split": split_k}
         for regime in REGIMES:
             edges = loader.edge_pools[regime]
             if len(edges) == 0:
@@ -263,14 +263,14 @@ def main() -> None:
             zones = edges["zone"].tolist()
             types = [extract_type(ev) for ev in edges["events"]]
 
-            fold_metrics.update(
+            split_metrics.update(
                 compute_pair_metrics(delta_pred, delta_true, zones, types, regime)
             )
 
             abs_err = np.abs(delta_pred - delta_true)
             for k, (i, j) in enumerate(zip(edges["id_i"], edges["id_j"])):
                 pair_records.append({
-                    "fold":          fold_k,
+                    "split":          split_k,
                     "regime":        regime,
                     "id_i":          int(i),
                     "id_j":          int(j),
@@ -283,31 +283,31 @@ def main() -> None:
                     "type":          types[k],
                 })
 
-        fold_metrics_rows.append(fold_metrics)
+        split_metrics_rows.append(split_metrics)
         log_summary = {
-            r: f"{fold_metrics.get(f'{r}/MAE', float('nan')):.4f} "
-               f"(n={fold_metrics.get(f'{r}/n', 0)})"
+            r: f"{split_metrics.get(f'{r}/MAE', float('nan')):.4f} "
+               f"(n={split_metrics.get(f'{r}/n', 0)})"
             for r in REGIMES
         }
-        logging.info("fold %d MAE per regime: %s", fold_k, log_summary)
+        logging.info("split %d MAE per regime: %s", split_k, log_summary)
 
     # ---- Save everything ----
     # Per-pair predictions: pickle (200k+ rows, only ever read via pandas).
     pd.DataFrame(pair_records).to_pickle(args.output_dir / "per_pair_predictions.pkl")
-    # Per-fold + aggregated: CSV (small enough to eyeball / grep).
-    fold_summary = pd.DataFrame(fold_metrics_rows)
-    fold_summary.to_csv(args.output_dir / "per_fold_metrics.csv", index=False)
+    # Per-split + aggregated: CSV (small enough to eyeball / grep).
+    split_summary = pd.DataFrame(split_metrics_rows)
+    split_summary.to_csv(args.output_dir / "per_split_metrics.csv", index=False)
 
-    metric_cols = [c for c in fold_summary.columns if c != "fold"]
+    metric_cols = [c for c in split_summary.columns if c != "split"]
     aggr = pd.DataFrame({
         "metric": metric_cols,
-        "mean":   [fold_summary[c].mean() for c in metric_cols],
-        "std":    [fold_summary[c].std()  for c in metric_cols],
+        "mean":   [split_summary[c].mean() for c in metric_cols],
+        "std":    [split_summary[c].std()  for c in metric_cols],
     })
     aggr.to_csv(args.output_dir / "aggregated_metrics.csv", index=False)
 
     # ---- Headline print ----
-    print("\nHeadline aggregated metrics across 10 folds (MAE):")
+    print("\nHeadline aggregated metrics across 10 splits (MAE):")
     headline = aggr[
         aggr.metric.isin([f"{r}/MAE" for r in REGIMES])
     ].copy()
@@ -315,14 +315,14 @@ def main() -> None:
     headline["std"]  = headline["std"].round(4)
     print(headline.to_string(index=False))
 
-    # ---- Confusion matrix per regime (mean count across folds) ----
-    print("\nConfusion matrix on directionality (|Δy| > 0.43), totalled across 10 folds:")
+    # ---- Confusion matrix per regime (mean count across splits) ----
+    print("\nConfusion matrix on directionality (|Δy| > 0.43), totalled across 10 splits:")
     print("                  pred HARD  pred DIRECTIONAL")
     for r in REGIMES:
-        tn = fold_summary.get(f"{r}/cm/HARD_HARD", pd.Series([0])).sum()
-        fp = fold_summary.get(f"{r}/cm/HARD_DIRECTIONAL", pd.Series([0])).sum()
-        fn = fold_summary.get(f"{r}/cm/DIRECTIONAL_HARD", pd.Series([0])).sum()
-        tp = fold_summary.get(f"{r}/cm/DIRECTIONAL_DIRECTIONAL", pd.Series([0])).sum()
+        tn = split_summary.get(f"{r}/cm/HARD_HARD", pd.Series([0])).sum()
+        fp = split_summary.get(f"{r}/cm/HARD_DIRECTIONAL", pd.Series([0])).sum()
+        fn = split_summary.get(f"{r}/cm/DIRECTIONAL_HARD", pd.Series([0])).sum()
+        tp = split_summary.get(f"{r}/cm/DIRECTIONAL_DIRECTIONAL", pd.Series([0])).sum()
         if tn + fp + fn + tp == 0:
             continue
         acc_mean = aggr.loc[aggr.metric == f"{r}/accuracy", "mean"].iloc[0] if f"{r}/accuracy" in metric_cols else float("nan")

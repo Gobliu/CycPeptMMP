@@ -261,7 +261,7 @@ real coverage problem.
 
 When random splitting causes isolation, replace random peptide-level
 sampling with a **partition** of the component into K connected
-sub-clusters of roughly equal size, then assign clusters to folds.
+sub-clusters of roughly equal size, then assign clusters to splits.
 
 Algorithm:
 
@@ -270,18 +270,18 @@ Algorithm:
 2. **Grow K clusters round-robin** — each cluster expands by one
    neighbor per round, starting from its seed. All clusters expand at
    the same rate, giving size-balanced clusters.
-3. **Assign clusters to folds** — for one cluster per fold per role:
-   - test for fold *k*  = cluster *k*
-   - val  for fold *k*  = cluster (*k* + offset) mod K, with offset ≠ 0
-   - train for fold *k* = all remaining clusters
+3. **Assign clusters to splits** — for one cluster per split per role:
+   - test for split *k*  = cluster *k*
+   - val  for split *k*  = cluster (*k* + offset) mod K, with offset ≠ 0
+   - train for split *k* = all remaining clusters
 
 By construction this guarantees:
 
 - Every cluster is connected (every held-out peptide has same-side
   partners → no R3-isolation).
-- Every peptide appears in test in exactly one fold and in val in
-  exactly one (different) fold (perfect coverage rotation).
-- Test and val for a given fold are different clusters of the same
+- Every peptide appears in test in exactly one split and in val in
+  exactly one (different) split (perfect coverage rotation).
+- Test and val for a given split are different clusters of the same
   partition, hence automatically disjoint.
 
 **Why a naive single-seed BFS rotation fails.** A simpler rotation

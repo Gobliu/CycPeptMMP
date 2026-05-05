@@ -2,7 +2,7 @@
 
 Reads:
   - kelly_data_split.csv  : per-peptide table with `kelly_split_<k>` columns
-                            (train / val / test per fold) and SMILES.
+                            (train / val / test per split) and SMILES.
   - kelly_pair_graph.pkl  : edge list, one row per pair (id_i < id_j) with
                             pampa_diff, zone, events, etc.
 
@@ -101,13 +101,13 @@ class PeptidePairGraphLoader:
     graph_pkl : Path
         Path to kelly_pair_graph.pkl (edge list with id_i, id_j, pampa_diff,
         zone, events, ...).
-    fold_k : int
+    split_k : int
         Which `kelly_split_<k>` column to use, k in 0..9.
     """
 
-    def __init__(self, split_csv: Path, graph_pkl: Path, fold_k: int):
-        if not 0 <= fold_k <= 9:
-            raise ValueError(f"fold_k must be in 0..9, got {fold_k}")
+    def __init__(self, split_csv: Path, graph_pkl: Path, split_k: int):
+        if not 0 <= split_k <= 9:
+            raise ValueError(f"split_k must be in 0..9, got {split_k}")
 
         peptides = pd.read_csv(split_csv)
         edges = pd.read_pickle(graph_pkl)
@@ -127,8 +127,8 @@ class PeptidePairGraphLoader:
         )
         self.molgraph_lookup: dict[int, MolGraph] = _build_molgraph_cache(peptides)
 
-        # Per-peptide role under fold_k
-        role_col = f"kelly_split_{fold_k}"
+        # Per-peptide role under split_k
+        role_col = f"kelly_split_{split_k}"
         if role_col not in peptides.columns:
             raise KeyError(f"split csv missing column {role_col!r}")
         roles: dict[int, str] = dict(
@@ -153,11 +153,11 @@ class PeptidePairGraphLoader:
         }
         n_dropped = edges.regime.isna().sum()
 
-        self._fold_k = fold_k
+        self._split_k = split_k
 
         logging.info(
-            "PeptidePairGraphLoader fold=%d: %s; dropped (val<->test): %d",
-            fold_k,
+            "PeptidePairGraphLoader split=%d: %s; dropped (val<->test): %d",
+            split_k,
             {r: len(p) for r, p in self.edge_pools.items()},
             int(n_dropped),
         )
