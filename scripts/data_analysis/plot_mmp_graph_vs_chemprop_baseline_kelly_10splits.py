@@ -41,7 +41,7 @@ def plot_grouped_bars(ax, group_labels, series, title, ylabel, errs=None,
     n_series = len(series)
     x = np.arange(n_groups)
     offsets = (np.arange(n_series) - (n_series - 1) / 2) * bar_width
-    palette = {"pair model": COLOR_PAIR, "baseline": COLOR_BASE, "random": COLOR_RAND}
+    palette = {"pair model": COLOR_PAIR, "single model": COLOR_BASE, "random": COLOR_RAND}
     for i, (lab, vals) in enumerate(series.items()):
         err = errs[lab] if errs is not None and lab in errs else None
         ax.bar(x + offsets[i], vals, bar_width, color=palette.get(lab, "k"),
@@ -67,7 +67,7 @@ def plot_signflip(ax, bucket_labels, pair_rates, base_rates):
     ax.bar(x - bw/2, pair_rates, bw, color=COLOR_PAIR, edgecolor="black",
            linewidth=0.5, label="pair model")
     ax.bar(x + bw/2, base_rates, bw, color=COLOR_BASE, edgecolor="black",
-           linewidth=0.5, label="baseline")
+           linewidth=0.5, label="single model")
     ax.set_title("Sign-flip rate among predicted-directional", fontsize=18)
     ax.set_ylabel("flip rate (%)", fontsize=16)
     ax.set_xticks(x)
@@ -99,29 +99,29 @@ def render_figure(out_path):
     rmse_base_mean = [0.210, 0.232, 0.224, 0.269]
     rmse_base_std  = [0.016, 0.018, 0.026, 0.049]
 
-    # ---- Section 4: headline classification ----
-    cls_regimes = ["R1", "R2_val", "R2_test", "R3_val", "R3_test"]
-    pair_acc  = [0.979, 0.864, 0.858, 0.811, 0.794]
-    pair_acc_s= [0.016, 0.011, 0.015, 0.019, 0.034]
-    pair_prec = [0.963, 0.703, 0.698, 0.571, 0.553]
-    pair_prec_s=[0.031, 0.032, 0.028, 0.061, 0.069]
-    pair_rec  = [0.941, 0.661, 0.660, 0.523, 0.513]
-    pair_rec_s= [0.044, 0.032, 0.036, 0.065, 0.057]
-    pair_f1   = [0.952, 0.681, 0.678, 0.543, 0.529]
-    pair_f1_s = [0.037, 0.022, 0.026, 0.048, 0.046]
+    # ---- Section 4: headline classification (R1 omitted) ----
+    cls_regimes = ["R2_val", "R2_test", "R3_val", "R3_test"]
+    pair_acc  = [0.864, 0.858, 0.811, 0.794]
+    pair_acc_s= [0.011, 0.015, 0.019, 0.034]
+    pair_prec = [0.703, 0.698, 0.571, 0.553]
+    pair_prec_s=[0.032, 0.028, 0.061, 0.069]
+    pair_rec  = [0.661, 0.660, 0.523, 0.513]
+    pair_rec_s= [0.032, 0.036, 0.065, 0.057]
+    pair_f1   = [0.681, 0.678, 0.543, 0.529]
+    pair_f1_s = [0.022, 0.026, 0.048, 0.046]
 
-    base_acc  = [0.875, 0.847, 0.842, 0.834, 0.808]
-    base_acc_s= [0.024, 0.011, 0.016, 0.019, 0.033]
-    base_prec = [0.804, 0.724, 0.728, 0.687, 0.621]
-    base_prec_s=[0.046, 0.026, 0.028, 0.061, 0.064]
-    base_rec  = [0.573, 0.489, 0.490, 0.428, 0.423]
-    base_rec_s= [0.088, 0.056, 0.056, 0.069, 0.085]
-    base_f1   = [0.667, 0.582, 0.584, 0.524, 0.497]
-    base_f1_s = [0.073, 0.044, 0.038, 0.058, 0.058]
+    base_acc  = [0.847, 0.842, 0.834, 0.808]
+    base_acc_s= [0.011, 0.016, 0.019, 0.033]
+    base_prec = [0.724, 0.728, 0.687, 0.621]
+    base_prec_s=[0.026, 0.028, 0.061, 0.064]
+    base_rec  = [0.489, 0.490, 0.428, 0.423]
+    base_rec_s= [0.056, 0.056, 0.069, 0.085]
+    base_f1   = [0.582, 0.584, 0.524, 0.497]
+    base_f1_s = [0.044, 0.038, 0.058, 0.058]
 
-    # Random F1 from §6 (per-regime, mean across splits). R1 not provided.
-    rand_f1 = [np.nan, 0.221, 0.224, 0.219, 0.223]
-    rand_f1_s = [0.0,   0.005, 0.005, 0.016, 0.015]
+    # Random F1 from sec. 6 (per-regime, mean across splits)
+    rand_f1   = [0.221, 0.224, 0.219, 0.223]
+    rand_f1_s = [0.005, 0.005, 0.016, 0.015]
 
     # ---- Section 5: distance-bucketed F1 ----
     bucket_labels = ["d=1 stereo", "d=1 methyl", "d=2", "d=3"]
@@ -144,16 +144,16 @@ def render_figure(out_path):
 
     plot_grouped_bars(
         axes[0, 1], reg_regimes,
-        series={"pair model": mae_pair_mean, "baseline": mae_base_mean},
-        errs  ={"pair model": mae_pair_std,  "baseline": mae_base_std},
+        series={"pair model": mae_pair_mean, "single model": mae_base_mean},
+        errs  ={"pair model": mae_pair_std,  "single model": mae_base_std},
         title="Headline MAE (mean +- std, 10 splits)",
         ylabel="MAE (log10 P_app)",
         ylim=(0, 0.30),
     )
     plot_grouped_bars(
         axes[0, 2], reg_regimes,
-        series={"pair model": rmse_pair_mean, "baseline": rmse_base_mean},
-        errs  ={"pair model": rmse_pair_std,  "baseline": rmse_base_std},
+        series={"pair model": rmse_pair_mean, "single model": rmse_base_mean},
+        errs  ={"pair model": rmse_pair_std,  "single model": rmse_base_std},
         title="Headline RMSE (mean +- std, 10 splits)",
         ylabel="RMSE (log10 P_app)",
         ylim=(0, 0.40),
@@ -161,24 +161,24 @@ def render_figure(out_path):
 
     plot_grouped_bars(
         axes[1, 0], cls_regimes,
-        series={"pair model": pair_f1,  "baseline": base_f1,  "random": rand_f1},
-        errs  ={"pair model": pair_f1_s,"baseline": base_f1_s,"random": rand_f1_s},
+        series={"pair model": pair_f1,  "single model": base_f1,  "random": rand_f1},
+        errs  ={"pair model": pair_f1_s,"single model": base_f1_s,"random": rand_f1_s},
         title="Classification F1 by regime",
         ylabel="F1 (positive = DIRECTIONAL)",
         ylim=(0, 1.05),
     )
     plot_grouped_bars(
         axes[1, 1], cls_regimes,
-        series={"pair model": pair_prec, "baseline": base_prec},
-        errs  ={"pair model": pair_prec_s, "baseline": base_prec_s},
+        series={"pair model": pair_prec, "single model": base_prec},
+        errs  ={"pair model": pair_prec_s, "single model": base_prec_s},
         title="Precision by regime",
         ylabel="Precision",
         ylim=(0, 1.05),
     )
     plot_grouped_bars(
         axes[1, 2], cls_regimes,
-        series={"pair model": pair_rec, "baseline": base_rec},
-        errs  ={"pair model": pair_rec_s, "baseline": base_rec_s},
+        series={"pair model": pair_rec, "single model": base_rec},
+        errs  ={"pair model": pair_rec_s, "single model": base_rec_s},
         title="Recall by regime",
         ylabel="Recall",
         ylim=(0, 1.05),
@@ -186,14 +186,14 @@ def render_figure(out_path):
 
     plot_grouped_bars(
         axes[2, 0], bucket_labels,
-        series={"pair model": pair_f1_r2, "baseline": base_f1_r2, "random": rand_f1_r2},
+        series={"pair model": pair_f1_r2, "single model": base_f1_r2, "random": rand_f1_r2},
         title="F1 by distance bucket - R2_test (one peptide held-out)",
         ylabel="F1",
         ylim=(0, 0.85),
     )
     plot_grouped_bars(
         axes[2, 1], bucket_labels,
-        series={"pair model": pair_f1_r3, "baseline": base_f1_r3, "random": rand_f1_r3},
+        series={"pair model": pair_f1_r3, "single model": base_f1_r3, "random": rand_f1_r3},
         title="F1 by distance bucket - R3_test (both peptides held-out)",
         ylabel="F1",
         ylim=(0, 0.85),
@@ -210,8 +210,69 @@ def render_figure(out_path):
     print(f"saved: {out_path}")
 
 
+def render_distance_bucket_figure(out_path):
+    """Plot the two distance-bucketed classification tables in
+    docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md (sec. 5):
+    R2_test and R3_test, four metrics each (acc, prec, rec, F1)."""
+    bucket_labels = ["d=1 stereo", "d=1 methyl", "d=2", "d=3", "all"]
+
+    # R2_test
+    r2 = {
+        "acc":  {"pair": [0.920, 0.871, 0.865, 0.852, 0.858],
+                 "base": [0.920, 0.853, 0.856, 0.833, 0.842]},
+        "prec": {"pair": [0.515, 0.613, 0.652, 0.713, 0.698],
+                 "base": [0.538, 0.587, 0.696, 0.736, 0.726]},
+        "rec":  {"pair": [0.424, 0.559, 0.611, 0.678, 0.660],
+                 "base": [0.148, 0.318, 0.421, 0.516, 0.489]},
+        "f1":   {"pair": [0.465, 0.585, 0.631, 0.695, 0.678],
+                 "base": [0.232, 0.413, 0.524, 0.607, 0.584]},
+    }
+    # R3_test
+    r3 = {
+        "acc":  {"pair": [0.900, 0.815, 0.808, 0.783, 0.794],
+                 "base": [0.923, 0.796, 0.829, 0.797, 0.809]},
+        "prec": {"pair": [0.200, 0.529, 0.496, 0.567, 0.549],
+                 "base": [0.167, 0.444, 0.589, 0.626, 0.615]},
+        "rec":  {"pair": [0.231, 0.429, 0.430, 0.534, 0.508],
+                 "base": [0.077, 0.190, 0.336, 0.450, 0.419]},
+        "f1":   {"pair": [0.214, 0.474, 0.461, 0.550, 0.528],
+                 "base": [0.105, 0.267, 0.428, 0.523, 0.498]},
+    }
+
+    metric_keys = ["acc", "prec", "rec", "f1"]
+    metric_titles = {"acc": "Accuracy", "prec": "Precision",
+                     "rec": "Recall", "f1": "F1"}
+    regimes = [("R2_test (one peptide held-out)", r2),
+               ("R3_test (both peptides held-out)", r3)]
+
+    fig, axes = plt.subplots(2, 4, figsize=(24, 11), sharey=True)
+    for row, (regime_title, data) in enumerate(regimes):
+        for col, mk in enumerate(metric_keys):
+            ax = axes[row, col]
+            plot_grouped_bars(
+                ax, bucket_labels,
+                series={"pair model":   data[mk]["pair"],
+                        "single model": data[mk]["base"]},
+                title=f"{regime_title}\n{metric_titles[mk]}",
+                ylabel=metric_titles[mk] if col == 0 else "",
+                ylim=(0, 1.0),
+            )
+            ax.tick_params(axis="x", labelsize=12, rotation=15)
+
+    fig.suptitle(
+        "Distance-bucket classification - pair model vs single model",
+        fontsize=22, y=0.995,
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.97])
+    fig.savefig(out_path, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+    print(f"saved: {out_path}")
+
+
 if __name__ == "__main__":
     REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-    OUT_PATH = REPO_ROOT / "docs" / "experiment" / "figures" / \
-        "mmp-graph-vs-chemprop-baseline-kelly-10splits.png"
-    render_figure(OUT_PATH)
+    FIG_DIR = REPO_ROOT / "docs" / "experiment" / "figures"
+    render_figure(FIG_DIR / "mmp-graph-vs-chemprop-baseline-kelly-10splits.png")
+    render_distance_bucket_figure(
+        FIG_DIR / "mmp-graph-vs-chemprop-distance-buckets-kelly-10splits.png"
+    )
