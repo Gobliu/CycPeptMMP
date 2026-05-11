@@ -45,7 +45,7 @@ All five `<source>_pairs.pkl` files are produced by
    HELM connectivity block (rejects cross-library pairs whose lariat /
    length connectivity differs).
 4. Categorise by which of three independent properties differ at the
-   single differing position: **D/L stereo**, **N-methylation**,
+   single differing position: **D/L flip**, **N-methylation**,
    **residue identity**. Combining with `n_changes in {1, 2, 3}` gives
    a 7-category scheme.
 
@@ -54,15 +54,15 @@ filter at use time with `df[df.pampa_diff.abs() >= ...]`.
 
 ### The 7 categories
 
-| `n_changes` | category                                      | meaning                                     |
-| ----------: | --------------------------------------------- | ------------------------------------------- |
-|           1 | D/L flip                                      | stereo flip only                            |
-|           1 | methylation                                   | add/remove backbone N-methyl                |
-|           1 | residue substitution                          | swap residue identity                       |
-|           2 | D/L flip + methylation                        | stereo + methyl change at the same position |
-|           2 | D/L flip + residue substitution               | stereo + residue swap at the same position  |
-|           2 | methylation + residue substitution            | methyl + residue swap at the same position  |
-|           3 | D/L flip + methylation + residue substitution | all three change at the same position       |
+| `n_changes` | category                                      | meaning                                       |
+| ----------: | --------------------------------------------- | --------------------------------------------- |
+|           1 | D/L flip                                      | D/L flip only                                 |
+|           1 | methylation                                   | add/remove backbone N-methyl                  |
+|           1 | residue substitution                          | swap residue identity                         |
+|           2 | D/L flip + methylation                        | D/L flip + methyl change at the same position |
+|           2 | D/L flip + residue substitution               | D/L flip + residue swap at the same position  |
+|           2 | methylation + residue substitution            | methyl + residue swap at the same position    |
+|           3 | D/L flip + methylation + residue substitution | all three change at the same position         |
 
 Peptoid residues (N-substituted glycines) decode as
 `(code, False, False)` — peptoid alpha-carbon is achiral, so peptoid changes
@@ -95,7 +95,7 @@ and changes the underlying residue in one Hamming-1 step.
   exist only between L2 and L3 (the only library pair that shares HELM
   connectivity), and those are pure methylation flips at scaffold
   position 3 (`D-MeLeu^3 <-> D-Leu^3`).
-- **Wang** has full residue/stereo/methyl freedom but only 62 peptides
+- **Wang** has full residue / D/L / methyl freedom but only 62 peptides
   -> broad category coverage, tiny counts. No methylation+residue and no
   3-property pairs occur in this small sample.
 - **Naylor** fixes D/L state and N-methyl state at every position
@@ -107,7 +107,7 @@ and changes the underlying residue in one Hamming-1 step.
   variation is confined to position 3 (Library 2 only) -> no
   `methylation + residue substitution` pairs.
 - **Townsend** is the only source with peptoid residues co-located
-  with stereo-and-methyl positions, so all 7 categories are populated.
+  with D/L-and-methyl positions, so all 7 categories are populated.
 
 ### Townsend hex / hep split
 
@@ -192,20 +192,20 @@ tau = 0.3, across the 7,268 single-property D/L-flip pairs):
 
 ## Independent cross-check via RDKit topology clustering
 
-`stereo_diff_matrices.pkl` is a stereo-flip-pair set built by RDKit
+`stereo_diff_matrices.pkl` is a D/L-flip-pair set built by RDKit
 topology clustering (`Chem.RemoveStereochemistry` + canonical SMILES) —
 **independent** of the Sequence-Hamming pipeline that produces
-`<source>_pairs.pkl`. The two pipelines should agree on 1-stereo-flip
-pairs (same data, different mechanism); confirmed agreement on the
-1,166 within-library variable-position Kelly flips, 486 Furukawa
-flips, and the full 2,208 Kelly figure (incl. sub-library bit flips)
-gives high confidence in both pipelines. Detail and per-source numbers
-in [`stereo-flip-pairs.md`](stereo-flip-pairs.md).
+`<source>_pairs.pkl`. The two pipelines should agree on single
+D/L-flip pairs (same data, different mechanism); confirmed agreement
+on the 1,166 within-library variable-position Kelly flips, 486
+Furukawa flips, and the full 2,208 Kelly figure (incl. sub-library bit
+flips) gives high confidence in both pipelines. Detail and per-source
+numbers in [`stereo-flip-pairs.md`](stereo-flip-pairs.md).
 
 Naylor contributes zero single-source clusters — by design, every
-Naylor row has fixed stereo at every position. Wang and Naylor share
-two mixed clusters (cluster ids 192 and 203), the only cross-source
-multi-member topology clusters in the dataset.
+Naylor row has fixed chirality at every position. Wang and Naylor
+share two mixed clusters (cluster ids 192 and 203), the only
+cross-source multi-member topology clusters in the dataset.
 
 ## Files
 
@@ -216,7 +216,7 @@ multi-member topology clusters in the dataset.
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.pkl`         | 104 Naylor pairs                                                           |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl`       | 6,306 Furukawa pairs                                                       |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl`       | 18,191 Townsend pairs                                                      |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | RDKit-topology stereo-flip pair set, all sources — independent cross-check |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | RDKit-topology D/L-flip pair set, all sources — independent cross-check |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D.csv`       | per-peptide table (5,160 rows, `PAMPA`, `PAMPA_norm`, `strat_split_0..9`)  |
 | `scripts/data_analysis/compute_<source>_pairs.py`                | builds `<source>_pairs.pkl` from `CycPeptMPDB-4D.csv`                      |
 | `scripts/data_analysis/cluster_by_topology.py`                   | builds topology clusters                                                   |

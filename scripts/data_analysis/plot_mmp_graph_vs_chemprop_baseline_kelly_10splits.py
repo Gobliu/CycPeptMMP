@@ -124,7 +124,7 @@ def render_figure(out_path):
     rand_f1_s = [0.005, 0.005, 0.016, 0.015]
 
     # ---- Section 5: distance-bucketed F1 ----
-    bucket_labels = ["d=1 stereo", "d=1 methyl", "d=2", "d=3"]
+    bucket_labels = ["d=1 D/L flip", "d=1 methyl", "d=2", "d=3"]
     pair_f1_r2  = [0.465, 0.585, 0.631, 0.695]
     base_f1_r2  = [0.232, 0.413, 0.524, 0.607]
     rand_f1_r2  = [0.120, 0.187, 0.204, 0.235]
@@ -214,7 +214,7 @@ def render_distance_bucket_figure(out_path):
     """Plot the two distance-bucketed classification tables in
     docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md (sec. 5):
     R2_test and R3_test, four metrics each (acc, prec, rec, F1)."""
-    bucket_labels = ["d=1 stereo", "d=1 methyl", "d=2", "d=3", "all"]
+    bucket_labels = ["d=1 D/L flip", "d=1 methyl", "d=2", "d=3", "all"]
 
     # R2_test
     r2 = {

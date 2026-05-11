@@ -16,7 +16,9 @@ the registry.
                  signal while keeping magnitudes optimizer-friendly).
 
   PairHead   : two pre-extracted feature tensors (f_A, f_B) -> predicted
-               ΔPAMPA. Concat-MLP: (B, 2*out_dim) -> (B, head_hidden) -> (B, 1).
+               ΔPAMPA. Two-hidden-layer concat-MLP:
+                 (B, 2*out_dim) -> (B, head_hidden)
+                                -> (B, head_hidden) -> (B, 1).
                Not antisymmetric by construction — antisymmetry is learned
                via the swap-augmented training loss.
 
@@ -143,9 +145,140 @@ class _PaiNN3DBackbone(nn.Module):
 # (n_peptides, out_dim)`, then add one entry below. Train-script dispatch
 # (loader / sampler / collate) is registered separately in the train script.
 # ---------------------------------------------------------------------------
+class _AttentiveFPPairBackbone(nn.Module):
+    """AttentiveFP encoder over OGB-featurized peptides.
+
+    Replaces chemprop's D-MPNN with PyG's AttentiveFP for the 2D
+    pair-graph siamese-F architecture. Inputs are PyG ``Batch`` objects
+    produced by ``src.matched_molecular_pair_graph_pyg_loader``:
+
+        batch.x          (sum_atoms, 9)   long   — OGB atom feats (incl. chirality)
+        batch.edge_index (2, sum_edges)   long
+        batch.edge_attr  (sum_edges, 3)   long   — OGB bond feats (incl. E/Z stereo)
+        batch.batch      (sum_atoms,)     long   — peptide assignment in [0, n_peptides)
+
+    Forward returns ``(n_peptides, hidden_dim)`` per-graph embeddings —
+    the GRU readout output of PyG's AttentiveFP with ``out_channels``
+    set equal to ``hidden_channels`` so the head sees feature vectors,
+    not scalar predictions.
+
+    PyG + ogb imports are lazy so the file can be imported under the
+    chemprop env (where PyG may be absent) without triggering an
+    ImportError; the lazy import only fires when this backbone is
+    actually instantiated.
+    """
+
+    def __init__(self, cfg: dict):
+        super().__init__()
+        from torch_geometric.nn.models import AttentiveFP
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
+        hidden = int(cfg["hidden_dim"])
+        self.atom_encoder = AtomEncoder(emb_dim=hidden)
+        self.bond_encoder = BondEncoder(emb_dim=hidden)
+        self.gnn = AttentiveFP(
+            in_channels=hidden,
+            hidden_channels=hidden,
+            out_channels=hidden,
+            edge_dim=hidden,
+            num_layers=cfg["num_layers"],
+            num_timesteps=cfg["num_timesteps"],
+            dropout=cfg["dropout"],
+        )
+        self.out_dim: int = hidden
+
+    def forward(self, batch) -> torch.Tensor:
+        x = self.atom_encoder(batch.x)
+        edge_attr = self.bond_encoder(batch.edge_attr)
+        return self.gnn(x, batch.edge_index, edge_attr, batch.batch)
+
+
+class _GINVNPairBackbone(nn.Module):
+    """GIN with virtual node (GINEConv variant) as the per-peptide encoder.
+
+    Mirrors OGB's canonical 2D GNN baseline (Hu et al., 2020). Inputs
+    are PyG ``Batch`` objects with OGB categorical atom/bond features
+    (same featurization as the AttentiveFP pair backbone). Forward
+    returns ``(n_peptides, emb_dim)`` per-graph embeddings via mean
+    pooling — no scalar regression head; the pair head sees feature
+    vectors.
+
+    PyG / ogb imports are lazy so this module can be imported under the
+    chemprop env without triggering an ImportError.
+    """
+
+    def __init__(self, cfg: dict):
+        super().__init__()
+        from torch.nn import functional as F  # noqa: F401  (used by forward via self)
+        from torch_geometric.nn import GINEConv, global_add_pool, global_mean_pool
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
+        num_layers = int(cfg["num_layers"])
+        emb_dim = int(cfg["emb_dim"])
+        if num_layers < 2:
+            raise ValueError("GIN-VN needs num_layers >= 2")
+        self.num_layers = num_layers
+        self.dropout = float(cfg["dropout"])
+        self.atom_encoder = AtomEncoder(emb_dim=emb_dim)
+        self.bond_encoders = nn.ModuleList(
+            [BondEncoder(emb_dim=emb_dim) for _ in range(num_layers)]
+        )
+        self.convs = nn.ModuleList()
+        self.bns = nn.ModuleList()
+        for _ in range(num_layers):
+            mlp = nn.Sequential(
+                nn.Linear(emb_dim, 2 * emb_dim),
+                nn.BatchNorm1d(2 * emb_dim),
+                nn.ReLU(),
+                nn.Linear(2 * emb_dim, emb_dim),
+            )
+            self.convs.append(GINEConv(mlp, train_eps=True))
+            self.bns.append(nn.BatchNorm1d(emb_dim))
+        self.virtual_node_emb = nn.Embedding(1, emb_dim)
+        nn.init.zeros_(self.virtual_node_emb.weight)
+        self.virtual_node_mlps = nn.ModuleList()
+        for _ in range(num_layers - 1):
+            self.virtual_node_mlps.append(
+                nn.Sequential(
+                    nn.Linear(emb_dim, 2 * emb_dim),
+                    nn.BatchNorm1d(2 * emb_dim),
+                    nn.ReLU(),
+                    nn.Linear(2 * emb_dim, emb_dim),
+                    nn.BatchNorm1d(emb_dim),
+                    nn.ReLU(),
+                )
+            )
+        graph_pool = cfg["graph_pool"]
+        self._graph_pool = global_mean_pool if graph_pool == "mean" else global_add_pool
+        self._global_add_pool = global_add_pool
+        self.out_dim: int = emb_dim
+
+    def forward(self, batch) -> torch.Tensor:
+        from torch.nn import functional as F
+        h = self.atom_encoder(batch.x)
+        n_graphs = int(batch.batch.max().item()) + 1
+        vn = self.virtual_node_emb(
+            torch.zeros(n_graphs, dtype=torch.long, device=h.device)
+        )
+        for layer in range(self.num_layers):
+            h = h + vn[batch.batch]
+            edge_attr = self.bond_encoders[layer](batch.edge_attr)
+            h = self.convs[layer](h, batch.edge_index, edge_attr)
+            h = self.bns[layer](h)
+            if layer < self.num_layers - 1:
+                h = F.relu(h)
+                h = F.dropout(h, p=self.dropout, training=self.training)
+                vn_in = self._global_add_pool(h, batch.batch) + vn
+                vn = self.virtual_node_mlps[layer](vn_in)
+                vn = F.dropout(vn, p=self.dropout, training=self.training)
+            else:
+                h = F.dropout(h, p=self.dropout, training=self.training)
+        return self._graph_pool(h, batch.batch)
+
+
 _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
-    "chemprop2d": _ChempropBackbone,
-    "painn3d":    _PaiNN3DBackbone,
+    "chemprop2d":  _ChempropBackbone,
+    "painn3d":     _PaiNN3DBackbone,
+    "attentivefp": _AttentiveFPPairBackbone,
+    "gin_vn":      _GINVNPairBackbone,
 }
 
 
@@ -183,11 +316,16 @@ class PairHead(nn.Module):
 
     def __init__(self, head_cfg: dict, in_dim: int):
         super().__init__()
+        h = head_cfg["hidden_dim"]
+        d = head_cfg["dropout"]
         self.net = nn.Sequential(
-            nn.Linear(in_dim, head_cfg["hidden_dim"]),
+            nn.Linear(in_dim, h),
             nn.ReLU(),
-            nn.Dropout(head_cfg["dropout"]),
-            nn.Linear(head_cfg["hidden_dim"], 1),
+            nn.Dropout(d),
+            nn.Linear(h, h),
+            nn.ReLU(),
+            nn.Dropout(d),
+            nn.Linear(h, 1),
         )
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:

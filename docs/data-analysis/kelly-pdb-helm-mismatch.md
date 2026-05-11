@@ -63,17 +63,17 @@ PDB residue codes: `LEU`/`MLE` = Leu / N-methyl-Leu; `ALA`/`MAL` = Ala / N-methy
 
 1. Parse `Original_Name_in_Source_Literature` (`L1_<sublib>.<v1>.<v2>.<v3>.<v4>.<tail>`,
    `L4_<v1>.<v2>.<v3>.<v4>.<tail>`) per `kelly-name-decoding.md`.
-2. Derive the design-implied `Concatenated` 12-char key (stereo + methyl
+2. Derive the design-implied `Concatenated` 12-char key (D/L + methyl
    pattern) and the 4-char `Methylation pattern`.
 3. Look up the matching row in Kelly 2021 SI004 (L1, by `Sub-Library` +
-   `Concatenated`) or SI002 (L4, by `Library` + structured stereo+methyl
+   `Concatenated`) or SI002 (L4, by `Library` + structured D/L + methyl
    columns). All 9 found.
 4. SI's structured `methyl4..methyl7` columns agree with the HELM-derived
    pattern; both disagree with the PDB residue list at positions 6 and/or 7.
 
 The SI's `SMILES` column is NOT directly comparable — it represents a
 "ThrCleaved" dehydroamino-acid form (open-ring `C/C=C(/...)`) used during
-MS deconvolution, not the synthesized lariat. The structured stereo+methyl
+MS deconvolution, not the synthesized lariat. The structured D/L + methyl
 columns are the reliable signal.
 
 ## Files

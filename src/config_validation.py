@@ -8,7 +8,7 @@ from typing import Any
 
 # Mirror of `_BACKBONE_REGISTRY` in src/matched_molecular_pair_graph_model.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
-_BACKBONE_KINDS = ("chemprop2d", "painn3d")
+_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn")
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +54,10 @@ def validate_matched_molecular_pair_graph_config(cfg: Any) -> None:
         _validate_painn3d(backbone_block)
         _validate_paths_painn3d(paths)
         _validate_data_painn3d(data)
+    elif kind == "attentivefp":
+        _validate_attentivefp(backbone_block)
+    elif kind == "gin_vn":
+        _validate_gin_vn(backbone_block)
 
 
 # ---------------------------------------------------------------------------
@@ -61,9 +65,10 @@ def validate_matched_molecular_pair_graph_config(cfg: Any) -> None:
 # ---------------------------------------------------------------------------
 def _validate_paths_common(p: dict) -> None:
     _require(p, "split_csv",       "paths", str)
-    _require(p, "graph_pkl",       "paths", str)
     _require(p, "experiments_dir", "paths", str)
     # paths.load_checkpoint is optional (only present when resuming).
+    # paths.graph_pkl removed -- pair-graph PKL paths now live under
+    #   data.sources.<src>.graph_pkl (multi-source loader).
 
 
 def _validate_paths_painn3d(p: dict) -> None:
@@ -74,6 +79,28 @@ def _validate_data_common(d: dict) -> None:
     split_k = _require(d, "split_k", "data", int)
     if not 0 <= split_k <= 9:
         raise ValueError(f"data.split_k must be in 0..9, got {split_k}")
+    sources = _require(d, "sources", "data", dict)
+    if not sources:
+        raise ValueError("data.sources must be a non-empty mapping")
+    for name, cfg in sources.items():
+        if not isinstance(cfg, dict):
+            raise ValueError(
+                f"data.sources[{name!r}] must be a mapping with keys "
+                f"'graph_pkl' and 'pair_dist_cutoff'; got {type(cfg).__name__}"
+            )
+        if "graph_pkl" not in cfg or not isinstance(cfg["graph_pkl"], str):
+            raise ValueError(
+                f"data.sources[{name!r}].graph_pkl must be a string path"
+            )
+        if "pair_dist_cutoff" not in cfg or not isinstance(cfg["pair_dist_cutoff"], int):
+            raise ValueError(
+                f"data.sources[{name!r}].pair_dist_cutoff must be an int (1, 2, or 3)"
+            )
+        if cfg["pair_dist_cutoff"] not in (1, 2, 3):
+            raise ValueError(
+                f"data.sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; "
+                f"got {cfg['pair_dist_cutoff']}"
+            )
 
 
 def _validate_data_painn3d(d: dict) -> None:
@@ -108,9 +135,39 @@ def _validate_painn3d(c: dict) -> None:
     _require(c, "cutoff",    "backbone.painn3d", (int, float))
 
 
+def _validate_attentivefp(c: dict) -> None:
+    _require(c, "hidden_dim",    "backbone.attentivefp", int)
+    _require(c, "num_layers",    "backbone.attentivefp", int)
+    _require(c, "num_timesteps", "backbone.attentivefp", int)
+    _require(c, "dropout",       "backbone.attentivefp", (int, float))
+
+
+def _validate_gin_vn(c: dict) -> None:
+    _require(c, "num_layers", "backbone.gin_vn", int)
+    _require(c, "emb_dim",    "backbone.gin_vn", int)
+    _require(c, "dropout",    "backbone.gin_vn", (int, float))
+    pool = _require(c, "graph_pool", "backbone.gin_vn", str)
+    if pool not in ("mean", "sum"):
+        raise ValueError(
+            f"backbone.gin_vn.graph_pool must be 'mean' or 'sum'; got {pool!r}"
+        )
+
+
 def _validate_head(h: dict) -> None:
     _require(h, "hidden_dim", "head", int)
     _require(h, "dropout",    "head", (int, float))
+    # task_type defaults to regression when absent (backwards compatible)
+    task_type = h.get("task_type", "regression")
+    if task_type not in {"regression", "classification"}:
+        raise ValueError(
+            f"head.task_type must be 'regression' or 'classification'; got {task_type!r}"
+        )
+    if task_type == "classification":
+        # sigma_delta calibrates Δ_meas -> P(POS) via Gaussian CDF; required for
+        # soft-label generation. Default 0.336 corresponds to τ=0.43 at 90% CI.
+        _require(h, "sigma_delta", "head", (int, float))
+        if h["sigma_delta"] <= 0:
+            raise ValueError(f"head.sigma_delta must be > 0; got {h['sigma_delta']}")
 
 
 def _validate_training(t: dict) -> None:
@@ -122,6 +179,16 @@ def _validate_training(t: dict) -> None:
     _require(t, "patience",        "training", int)
     _require(t, "delta",           "training", (int, float))
     _require(t, "swap_aug",        "training", bool)
+    _require(t, "gradient_clip_max_norm", "training", (int, float))
+    # Optional LR-schedule fields (chemprop-style Noam: linear warmup + cosine
+    # decay to a non-zero floor). When all three are absent or zero, the
+    # train script falls back to plain CosineAnnealingLR(T_max=max_epochs).
+    if "warmup_epochs" in t and not isinstance(t["warmup_epochs"], int):
+        raise TypeError(f"training.warmup_epochs must be int; got {type(t['warmup_epochs']).__name__}")
+    if "init_lr" in t and not isinstance(t["init_lr"], (int, float)):
+        raise TypeError(f"training.init_lr must be number; got {type(t['init_lr']).__name__}")
+    if "final_lr" in t and not isinstance(t["final_lr"], (int, float)):
+        raise TypeError(f"training.final_lr must be number; got {type(t['final_lr']).__name__}")
     balance_by_zone = _require(t, "balance_by_zone", "training", bool)
     bs              = t["batch_size"]
     if balance_by_zone and bs % 2 != 0:
@@ -130,6 +197,17 @@ def _validate_training(t: dict) -> None:
             f"training.balance_by_zone=True (sampler buckets are "
             f"directional vs HARD); got {bs}"
         )
+    # Optional: training.sampler overrides balance_by_zone when set.
+    if "sampler" in t:
+        if not isinstance(t["sampler"], str):
+            raise TypeError(
+                f"training.sampler must be str; got {type(t['sampler']).__name__}"
+            )
+        if t["sampler"] not in ("node_uniform",):
+            raise ValueError(
+                f"training.sampler={t['sampler']!r} not recognised; "
+                f"supported: 'node_uniform' (or omit to use balance_by_zone)"
+            )
     # training.version (str | int) is optional — auto-versioning falls back to
     # `get_next_version(experiments_dir)` if absent.
 

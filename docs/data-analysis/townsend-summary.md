@@ -27,7 +27,7 @@ F (resin) toward the N-terminus, and three positions are kept-separate
 during synthesis (these define the sub-library), with the remaining
 variable positions being split-and-pooled. Position labels below match
 the SI tables (Y = kept-separate amine, X = pool, Pro = kept-separate
-stereo, L-Phe = fixed).
+chirality, L-Phe = fixed).
 
 **Hexamer library** (1,041 rows; 12 sub-libraries; 150 theoretical
 compounds each = 5 x 6 x 5; HELM connectivity `1:R1-6:R2`):
@@ -37,26 +37,26 @@ compounds each = 5 x 6 x 5; HELM connectivity `1:R1-6:R2`):
 | 1 | Y¹ | kept-separate amine | 6: A, dA, meA, Me_dA, bHph, Pr_Gly |
 | 2 | X^2 | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 3 | X^3 | pool | 6: L, dL, meL, Me_dL, Bn_Gly, bHph |
-| 4 | Pro⁴ | kept-separate stereo | 2: P, dP |
+| 4 | Pro⁴ | kept-separate chirality | 2: P, dP |
 | 5 | X⁵ | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 6 | L-Phe⁶ | fixed (resin) | F |
 
-Sub-library = (Y¹ amine, Pro⁴ stereo) -> 6 x 2 = 12.
+Sub-library = (Y¹ amine, Pro⁴ chirality) -> 6 x 2 = 12.
 
 **Heptamer library** (1,919 rows; 24 sub-libraries; 150 theoretical
 compounds each = 5 x 6 x 5; HELM connectivity `1:R1-7:R2`):
 
 | pos | label | role | options |
 |---:|---|---|---|
-| 1 | Pro¹ | kept-separate stereo | 2: P, dP |
+| 1 | Pro¹ | kept-separate chirality | 2: P, dP |
 | 2 | Y^2 | kept-separate amine | 6: A, dA, meA, Me_dA, bHph, Pr_Gly |
 | 3 | X^3 | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 4 | X⁴ | pool | 6: L, dL, meL, Me_dL, Bn_Gly, bHph |
-| 5 | Pro⁵ | kept-separate stereo | 2: P, dP |
+| 5 | Pro⁵ | kept-separate chirality | 2: P, dP |
 | 6 | X⁶ | pool | 5: L, dL, meL, Me_dL, Bn_Gly |
 | 7 | L-Phe⁷ | fixed (resin) | F |
 
-Sub-library = (Pro¹ stereo, Y^2 amine, Pro⁵ stereo) -> 2 x 6 x 2 = 24.
+Sub-library = (Pro¹ chirality, Y^2 amine, Pro⁵ chirality) -> 2 x 6 x 2 = 24.
 SI uses three- or four-letter codes (`DBD`, `DDAL`, `DDMAD`, …) of the
 form `<Pro⁵><Y^2-code><Pro¹>`; this script uses the canonical residue
 strings directly (e.g. `hep/P/Me_dA/dP`).
@@ -131,7 +131,7 @@ underlying residue, all in one Hamming-1 step.
 
 ## Position breakdown
 
-**Hex** — pos 4 (Pro⁴, only P/dP) admits stereo flips only; pos 6
+**Hex** — pos 4 (Pro⁴, only P/dP) admits D/L flips only; pos 6
 (L-Phe⁶) is fixed and never changes:
 
 | category | pos 1 | pos 2 | pos 3 | pos 4 | pos 5 |
@@ -144,7 +144,7 @@ underlying residue, all in one Hamming-1 step.
 | methylation + residue substitution             | 237 |  46 | 190 |   0 | 154 |
 | D/L flip + methylation + residue substitution  | 240 |  53 | 176 |   0 | 154 |
 
-**Hep** — pos 1 (Pro¹) and pos 5 (Pro⁵) each admit stereo flips only;
+**Hep** — pos 1 (Pro¹) and pos 5 (Pro⁵) each admit D/L flips only;
 pos 7 (L-Phe⁷) is fixed:
 
 | category | pos 1 | pos 2 | pos 3 | pos 4 | pos 5 | pos 6 |
@@ -181,20 +181,62 @@ The script enumerates all Hamming-1 pairs without filtering by
 sub-library, so both halves are present in `townsend_pairs.pkl`. To
 slice: `cross_sublib = (df['sublib_i'] != df['sublib_j'])`.
 
+## Pair graph (new rule, dis <= 3)
+
+Built by `scripts/data_analysis/build_townsend_pair_graph.py` using the
+residue-axis distance metric defined in
+[`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md).
+Unlike `townsend_pairs.pkl` (Hamming-1 only), the graph also includes
+multi-position pairs whose total distance is at most 3.
+
+PAMPA values in the graph are `PAMPA_norm` (clipped, scaled to [-1, 1]).
+
+| stat | hex + hep |
+|---|---:|
+| Peptides | 2,960 (1,041 hex + 1,919 hep) |
+| All ordered pairs | 4,379,320 |
+| Skipped (different ring topology, every hex↔hep pair) | 1,997,679 |
+| Skipped (dis > 3) | 2,230,739 |
+| **Edges (dis ≤ 3)** | **150,902** |
+
+Edge breakdown:
+
+| dis | edges |  | n_pos_changed | edges |
+| --: | ----: | -- | ------------: | ----: |
+| 1 | 7,832 |  | 1 (Hamming-1) | 18,191 |
+| 2 | 35,230 |  | 2 | 90,409 |
+| 3 | 107,840 |  | 3 | 42,302 |
+
+Zone breakdown (τ = 0.43 in PAMPA_norm units): HARD 112,236, POS 21,815, NEG 16,851.
+
+By library pair: hep ↔ hep 101,781, hex ↔ hex 49,121. **Zero hex ↔ hep
+edges by construction** (different HELM connectivity → topology check
+rejects every cross-length pair).
+
+The Hamming-1 subset (n_pos_changed = 1) numbers match `townsend_pairs.pkl`
+exactly: 18,191 total, of which 7,832 score new-rule dist=1 and 10,359
+score new-rule dist=2. The 1,775 legacy `n=3` pairs (`Me_dL ↔ Bn_Gly`-style,
+`Me_dA ↔ bHph`-style) all collapse to dist=2 under the new rule because
+the α-side D/L flip and methyl axes have no counterpart on the peptoid or
+β side; see the Departures section in `peptide-pair-distance.md`.
+
 ## Files
 
 | file | content |
 |---|---|
-| `scripts/data_analysis/compute_townsend_pairs.py` | Sequence-based enumeration with per-pair HELM verification, length-split, sub-library inference |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl` | 18,191 Townsend pairs (no PAMPA filter) |
+| `scripts/data_analysis/compute_townsend_pairs.py` | Sequence-based Hamming-1 enumeration (legacy 7-category scheme) with HELM verification |
+| `scripts/data_analysis/build_townsend_pair_graph.py` | New-rule pair graph builder (dis ≤ 3, hex/hep split via HELM connectivity check) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl` | 18,191 Hamming-1 pairs (legacy 7-category scheme) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.log` | per-category, per-position, per-length, per-sub-library counts |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl` | 150,902 edges (dis ≤ 3, includes Hamming-1 + multi-position) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.log` | by-dis / by-n_pos_changed / by-zone / by-library-pair counts |
 
 ## Comparison to Townsend's own matched-pair analysis (SI §5.2)
 
-The SI's Tables S4 (hex stereoinversions), S5 (hep), S6 (hex other
+The SI's Tables S4 (hex D/L inversions), S5 (hep), S6 (hex other
 substitutions), S7 (hep other) cover:
 
-- L<->D stereoinversion at Ala, NMe-Ala, Leu, NMe-Leu, Pro
+- L<->D flip at Ala, NMe-Ala, Leu, NMe-Leu, Pro
 - Residue substitutions: Ala->bHph, Leu->bHph, Leu->Bn_Gly, NMe-Leu->Bn_Gly
 - Methylation (buried in Table S6/S7 as `L/D-Leu to L/D-NMe-Leu`)
 

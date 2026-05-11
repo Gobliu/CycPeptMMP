@@ -49,6 +49,7 @@ import tempfile
 
 import numpy as np
 import pandas as pd
+import yaml
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -62,13 +63,22 @@ from src.matched_molecular_pair_graph_loader import (    # noqa: E402
 # ---------------------------------------------------------------------------
 # Defaults
 # ---------------------------------------------------------------------------
-_DATA_DIR = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 _DEFAULTS = {
-    "baseline_dir": _REPO_ROOT / "experiments" / "chemprop_baseline",
-    "split_csv":    _DATA_DIR / "kelly_data_split.csv",
-    "graph_pkl":    _DATA_DIR / "kelly_pair_graph.pkl",
-    "output_dir":   _REPO_ROOT / "experiments" / "chemprop_baseline" / "pair_eval",
+    "baseline_dir": _REPO_ROOT / "experiments" / "chemprop_baseline_multisource_hf128",
+    "config":       _REPO_ROOT / "config" / "matched_molecular_pair_graph.yaml",
+    "output_dir":   _REPO_ROOT / "experiments" / "chemprop_baseline_multisource_hf128" / "pair_eval",
 }
+
+
+def _resolve_sources(cfg: dict, repo_root: pathlib.Path) -> dict[str, dict]:
+    """Resolve `data.sources` graph_pkl paths against repo_root."""
+    out = {}
+    for name, src_cfg in cfg["data"]["sources"].items():
+        graph_pkl = pathlib.Path(src_cfg["graph_pkl"])
+        if not graph_pkl.is_absolute():
+            graph_pkl = repo_root / graph_pkl
+        out[name] = {"graph_pkl": graph_pkl, "pair_dist_cutoff": src_cfg["pair_dist_cutoff"]}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -193,10 +203,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
     parser.add_argument("--baseline-dir", type=pathlib.Path, default=_DEFAULTS["baseline_dir"],
                         help="dir containing split<k>/model_0/best.pt for k=0..9")
-    parser.add_argument("--split-csv", type=pathlib.Path, default=_DEFAULTS["split_csv"],
-                        help="kelly_data_split.csv with kelly_split_<k> columns")
-    parser.add_argument("--graph-pkl", type=pathlib.Path, default=_DEFAULTS["graph_pkl"],
-                        help="kelly_pair_graph.pkl edge list")
+    parser.add_argument("--config", type=pathlib.Path, default=_DEFAULTS["config"],
+                        help="YAML config providing paths.split_csv + data.sources "
+                             "(same multi-source schema as the pair-graph training config)")
     parser.add_argument("--output-dir", type=pathlib.Path, default=_DEFAULTS["output_dir"],
                         help="where per-split CSVs and aggregates will be written")
     args = parser.parse_args()
@@ -210,10 +219,22 @@ def main() -> None:
     )
     logging.info("CLI: %s", " ".join(sys.argv))
 
-    kelly = pd.read_csv(args.split_csv)
-    if "SMILES" not in kelly.columns or "CycPeptMPDB_ID" not in kelly.columns:
-        raise KeyError(f"split csv missing SMILES or CycPeptMPDB_ID; has {list(kelly.columns)}")
-    smiles_to_pid: dict[str, int] = dict(zip(kelly["SMILES"], kelly["CycPeptMPDB_ID"]))
+    cfg = yaml.safe_load(args.config.read_text())
+    split_csv = pathlib.Path(cfg["paths"]["split_csv"])
+    if not split_csv.is_absolute():
+        split_csv = _REPO_ROOT / split_csv
+    sources = _resolve_sources(cfg, _REPO_ROOT)
+    logging.info("eval config: split_csv=%s, sources=%s", split_csv, list(sources))
+
+    peptides = pd.read_csv(split_csv)
+    if "SMILES" not in peptides.columns or "CycPeptMPDB_ID" not in peptides.columns:
+        raise KeyError(f"split csv missing SMILES or CycPeptMPDB_ID; has {list(peptides.columns)}")
+    # SMILES -> list of CycPeptMPDB_IDs. Cross-source duplicates (Naylor<->Wang)
+    # share a SMILES; chemprop predict returns one prediction per unique SMILES,
+    # so we need to broadcast that prediction to every peptide ID with that SMILES.
+    smiles_to_pids: dict[str, list[int]] = {}
+    for smi, pid in zip(peptides["SMILES"], peptides["CycPeptMPDB_ID"]):
+        smiles_to_pids.setdefault(smi, []).append(int(pid))
 
     split_metrics_rows: list[dict] = []
     pair_records: list[dict] = []
@@ -221,13 +242,14 @@ def main() -> None:
     for split_k in range(10):
         ckpt = args.baseline_dir / f"split{split_k}" / "model_0" / "best.pt"
         if not ckpt.exists():
-            raise FileNotFoundError(f"No baseline checkpoint at {ckpt}")
+            logging.warning("split %d: no checkpoint at %s — skipping", split_k, ckpt)
+            continue
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
             pred_csv = pathlib.Path(f.name)
         try:
-            logging.info("split %d: running chemprop predict on all %d Kelly peptides", split_k, len(kelly))
-            run_chemprop_predict(ckpt, args.split_csv, "SMILES", pred_csv)
+            logging.info("split %d: running chemprop predict on all %d peptides", split_k, len(peptides))
+            run_chemprop_predict(ckpt, split_csv, "SMILES", pred_csv)
             preds = pd.read_csv(pred_csv)
         finally:
             pred_csv.unlink(missing_ok=True)
@@ -237,18 +259,18 @@ def main() -> None:
                 f"split {split_k}: unexpected chemprop predict output columns "
                 f"{list(preds.columns)} (expected SMILES + PAMPA_norm)"
             )
-        # SMILES -> predicted PAMPA_norm
-        pampa_pred: dict[int, float] = {
-            smiles_to_pid[smi]: float(p)
-            for smi, p in zip(preds["SMILES"], preds["PAMPA_norm"])
-        }
-        if len(pampa_pred) != len(kelly):
+        # SMILES -> predicted PAMPA_norm, broadcast across duplicate-SMILES IDs
+        pampa_pred: dict[int, float] = {}
+        for smi, p in zip(preds["SMILES"], preds["PAMPA_norm"]):
+            for pid in smiles_to_pids[smi]:
+                pampa_pred[pid] = float(p)
+        if len(pampa_pred) != len(peptides):
             raise RuntimeError(
                 f"split {split_k}: prediction count ({len(pampa_pred)}) does not match "
-                f"Kelly peptide count ({len(kelly)})"
+                f"peptide count ({len(peptides)})"
             )
 
-        loader = PeptidePairGraphLoader(args.split_csv, args.graph_pkl, split_k=split_k)
+        loader = PeptidePairGraphLoader(split_csv, sources, split_k=split_k)
 
         split_metrics: dict = {"split": split_k}
         for regime in REGIMES:

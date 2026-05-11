@@ -27,22 +27,24 @@
 set -euo pipefail
 
 REPO_ROOT="/home/liuw/GitHub/EnsemFormer"
-TEMPLATE_CFG="$REPO_ROOT/config/matched_molecular_pair_graph.yaml"
-OUT_BASE="$REPO_ROOT/experiments/mmp_graph"
+TEMPLATE_CFG="${TEMPLATE_CFG:-$REPO_ROOT/config/matched_molecular_pair_graph.yaml}"
+OUT_BASE="${OUT_BASE:-$REPO_ROOT/experiments/mmp_graph}"
+EXPERIMENTS_DIR_REL="${EXPERIMENTS_DIR_REL:-experiments/mmp_graph}"
 
 mkdir -p "$OUT_BASE"
 
 source /home/liuw/miniforge3/etc/profile.d/conda.sh
-conda activate chemprop
+# Default to chemprop env; override via CONDA_ENV=ensemformer for painn3d runs.
+conda activate "${CONDA_ENV:-chemprop}"
 
 echo "===== pair-graph multi-split run started: $(date -Is) ====="
+echo "conda env: ${CONDA_ENV:-chemprop}"
 
-for k in {0..9}; do
+for k in $(seq "${START_K:-0}" 9); do
     OUT="$OUT_BASE/split${k}"
-    if [ -d "$OUT" ] && [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then
-        echo "[$(date -Is)] split $k: $OUT exists and is non-empty; skipping"
-        continue
-    fi
+    # No resume-skip: the train script auto-versions the per-run subdir
+    # ($OUT/run_<n>) and refuses to clobber an existing checkpoint, so each
+    # invocation lands cleanly in a fresh run_<n> alongside any prior runs.
     mkdir -p "$OUT"
 
     # Per-split config: only split_k and experiments_dir change; everything
@@ -51,7 +53,7 @@ for k in {0..9}; do
     TMP_CFG=$(mktemp -t "mmp_graph_split${k}_XXXXXX.yaml")
     sed -E \
         -e "s|^( *split_k:).*$|\1 ${k}|" \
-        -e "s|^( *experiments_dir:).*$|\1 experiments/mmp_graph/split${k}|" \
+        -e "s|^( *experiments_dir:).*$|\1 ${EXPERIMENTS_DIR_REL}/split${k}|" \
         "$TEMPLATE_CFG" > "$TMP_CFG"
 
     echo

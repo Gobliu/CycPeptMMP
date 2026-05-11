@@ -1,9 +1,13 @@
-# Stereo-flip pair analysis
+# D/L-flip pair analysis
 
-Peptides sharing the same 2D topology but differing in stereochemistry form
-**flip pairs**. The number of chiral-center differences between two stereoisomers
+Peptides sharing the same 2D topology but differing in chirality form
+**D/L-flip pairs**. The number of chiral-center differences between two stereoisomers
 is the **flip count**. 1-flip pairs (single L/D switch) are the cleanest test of
-whether a model captures stereochemistry on a fixed scaffold.
+whether a model captures chirality on a fixed scaffold.
+
+(File name keeps the legacy `stereo-flip-pairs` slug; the data artifacts
+`stereo_diff_matrices.pkl` / `compute_stereo_diff_matrices.py` are also
+unchanged. In prose we use "D/L flip" for the axis.)
 
 ## Role: independent cross-check for the per-source pair pipeline
 
@@ -13,7 +17,7 @@ the Sequence-based Hamming-1 pipeline that produces
 `<source>_pairs.pkl[category=='D/L flip']`. The two methods should agree
 on the set of 1-flip pairs (same data, different mechanism). Discrepancies
 flag edge cases worth investigating — Sequence/HELM parsing bugs, atom
-canonicalisation issues, or subtle stereo-center cases that one method
+canonicalisation issues, or subtle chiral-center cases that one method
 catches and the other misses. Confirmed agreement (e.g. Kelly: 1,166
 within-library variable-position D/L flips match exactly between the two
 pipelines) gives high confidence in both.
@@ -79,7 +83,7 @@ Source: run of `scripts/data_analysis/compute_stereo_diff_matrices.py`.
 | **1-flip pairs**      | **7006** (mean \|DeltaPAMPA\| = 0.585) |
 
 Non-monotonic trend in mean |DeltaPAMPA| vs flip count — peaks at 2–3 flips, then
-decreases — suggests stereochemistry effects are **not additive**, consistent
+decreases — suggests chirality effects are **not additive**, consistent
 with chameleon folding.
 
 Baseline for interpreting signal size: intra-report PAMPA std ~ 0.206
@@ -113,7 +117,7 @@ Pair-level: 76144 / 76151 (99.99%) same-source; 7005 / 7006 1-flip pairs same-so
 
 **Implications**
 
-1. Stereo-flip ranking is **within-report** by construction -> the noise floor is the 0.206 intra-report sigma, not the 0.867 inter-report sigma (paper Table 1). Cross-source calibration bias is **not** a confounder for flip-pair losses / metrics.
+1. D/L-flip ranking is **within-report** by construction -> the noise floor is the 0.206 intra-report sigma, not the 0.867 inter-report sigma (paper Table 1). Cross-source calibration bias is **not** a confounder for flip-pair losses / metrics.
 2. **Wang / Naylor contribute <0.1% of the flip-pair signal** (7 pairs out of 7006 involve either). Pair-ranking effectively trains on Townsend + Kelly + Furukawa only. Wang / Naylor remain valuable as chemical-space diversity + LOSO probes on absolute scale, not for ranking.
 
 ## 1-flip pairs by stratified split

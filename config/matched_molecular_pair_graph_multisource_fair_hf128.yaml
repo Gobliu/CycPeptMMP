@@ -1,0 +1,66 @@
+# Pair-graph siamese-F regression on multi-source CycPeptMPDB-4D at
+# hf=128 with fair-sweep ep=500 / pat=100 hp (matching the Kelly
+# fair-sweep ep=500 run, except data.sources now spans all 5 sources
+# with their per-source pair_dist_cutoffs). Tests whether multi-source
+# pair-graph training helps Kelly evaluation, parallel to the
+# chemprop_baseline_multisource_fair_hf128_ep2000 vs Kelly-only run.
+
+paths:
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+  cache_pt:  data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # unused for chemprop2d backbone
+  experiments_dir: experiments/mmp_graph_multisource_fair_hf128/split0
+
+data:
+  split_k: 0
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      pair_dist_cutoff: 2
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      pair_dist_cutoff: 2
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      pair_dist_cutoff: 1
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      pair_dist_cutoff: 3
+  frame_envs: [hexane, water]
+  cutoff:     5.0
+
+backbone:
+  kind: chemprop2d
+  chemprop2d:
+    hidden_dim:  128
+    depth:       3
+    dropout:     0.0
+    aggregation: norm
+    batch_norm:  false
+  painn3d:
+    hidden_nf:   300
+    n_layers:    3
+    n_rbf:       20
+    cutoff:      5.0
+
+head:
+  hidden_dim: 512
+  dropout:    0.2
+  task_type:  regression
+
+training:
+  seed:            42
+  batch_size:      50
+  lr:              1.0e-3
+  weight_decay:    0.0
+  warmup_epochs:   2
+  init_lr:         1.0e-4
+  final_lr:        1.0e-4
+  max_epochs:      500
+  patience:        100
+  gradient_clip_max_norm: 1000000000.0
+  delta:           0.0
+  swap_aug:        true
+  balance_by_zone: true

@@ -1,0 +1,29 @@
+# GIN-VN single-peptide baseline at dropout=0.0 (ablation vs OGB default
+# dropout=0.5). Tests whether GIN-VN's lead on the pair-graph task is
+# architectural or driven by regularization. All other hp match the
+# AttentiveFP / GIN-VN(p=0.5) single-peptide configs.
+
+paths:
+  split_csv:       /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_canonical.csv
+  experiments_dir: experiments/pyg_baseline_kelly_gin_vn_drop0/split0
+
+data:
+  split_k: 0
+
+model:
+  kind: gin_vn
+  hp:
+    num_layers: 5
+    emb_dim:    128
+    dropout:    0.0
+    graph_pool: mean
+
+training:
+  seed:          42
+  batch_size:    50
+  warmup_epochs: 2
+  init_lr:       1.0e-4
+  max_lr:        1.0e-3
+  final_lr:      1.0e-4
+  max_epochs:    2000
+  patience:      200

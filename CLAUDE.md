@@ -62,12 +62,15 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/code/error-handling-exceptions.md`
 
 ### Data Analysis
+- `docs/data-analysis/csv-prep-pipeline.md`
 - `docs/data-analysis/matched-molecular-pair-data-summary.md`
+- `docs/data-analysis/peptide-pair-graph-summary.md`
 - `docs/data-analysis/kelly-summary.md`
 - `docs/data-analysis/kelly-name-decoding.md`
 - `docs/data-analysis/wang-summary.md`
 - `docs/data-analysis/naylor-summary.md`
 - `docs/data-analysis/furukawa-summary.md`
+- `docs/data-analysis/furukawa-monomer-smiles.md`
 - `docs/data-analysis/townsend-summary.md`
 - `docs/data-analysis/stereo-flip-pairs.md`
 - `docs/data-analysis/kelly-pdb-helm-mismatch.md`
@@ -79,6 +82,14 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 
 ### Experiment
 - `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md`
+- `docs/experiment/mmp-graph-vs-chemprop-fair-hf128-kelly-10splits.md`
+- `docs/experiment/mmp-graph-vs-chemprop-multisource-training-kelly-eval-10splits.md`
+- `docs/experiment/mmp-graph-attentivefp-vs-chemprop2d-kelly-10splits-ep2000.md`
+- `docs/experiment/painn3d-vs-chemprop2d-kelly-split0-multiframe-eval.md`
+- `docs/experiment/mmp-graph-chemprop-hp-tuning-kelly.md`
+
+### Publication
+- `docs/publication-readiness-pair-graph.md`
 
 ## Working Constraints
 - `references/` is read-only. Inspect it only when explicitly requested; never edit.

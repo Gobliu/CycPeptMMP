@@ -92,7 +92,7 @@ position.
 | `scripts/data_analysis/compute_naylor_pairs.py`                                | Sequence-based enumeration with per-pair HELM verification                                                                                        |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.pkl`         | 104 Naylor pairs (no PAMPA filter)                                                                                                                |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pairs.log`         | per-category, per-position, per-cotest counts                                                                                                     |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources — Naylor contributes zero single-source clusters and only mixed Wang+Naylor cluster membership |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source D/L-flip pairs across all sources — Naylor contributes zero single-source clusters and only mixed Wang+Naylor cluster membership |
 
 ## Position breakdown
 

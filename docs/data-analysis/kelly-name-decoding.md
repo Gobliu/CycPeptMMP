@@ -47,11 +47,11 @@ a small modification.
 
 In L2–L4 the four backbone positions {1, 2, 3, 8} are fixed per library
 (the residues are the per-library scaffold). In L1 those slots become
-sublibrary-controlled stereo: positions 1, 2, 8, 9 each pick L or D
+sublibrary-controlled chirality: positions 1, 2, 8, 9 each pick L or D
 according to the sublibrary number, while Thr^3 stays L (1099 / 1099 in
 Table S9).
 
-### L1 sublibrary number -> 4-bit stereo pattern
+### L1 sublibrary number -> 4-bit D/L pattern
 
 From Table S5 (the 1NMe3 standard's L/D state in each L1 sublibrary):
 
@@ -80,7 +80,7 @@ Sublibraries 1–8 share Leu⁸ = L, sublibraries 9–16 share Leu⁸ = D —
 matches the SI synthesis text on page S8 ("sublibraries 1–8 from
 L-Leu-2CT and 9–16 from D-Leu-2CT").
 
-A change in L1 field 0 by `Deltasublib` is therefore an `n`-flip stereoisomer
+A change in L1 field 0 by `Deltasublib` is therefore an `n`-D/L-flip pair
 where `n` = `popcount(sublib_i - 1 XOR sublib_j - 1)` over the four
 sublibrary-controlled positions. Two sublibraries differing in one bit
 (e.g. 1 <-> 2, 1 <-> 3, 1 <-> 5, 1 <-> 9) are 1-flip pairs; arbitrary sublibrary
@@ -91,12 +91,12 @@ swaps are multi-flip.
 At each of the four variable positions the library installs one of 4
 residues. Empirically verified mapping:
 
-| value | residue at variable position | stereo | N-methyl |
-| ----- | ---------------------------- | ------ | -------- |
-| 1     | L-{Leu/Ala}                  | L      | no       |
-| 2     | D-{Leu/Ala}                  | D      | no       |
-| 3     | L-Me{Leu/Ala}                | L      | yes      |
-| 4     | D-Me{Leu/Ala}                | D      | yes      |
+| value | residue at variable position | D/L | N-methyl |
+| ----- | ---------------------------- | --- | -------- |
+| 1     | L-{Leu/Ala}                  | L   | no       |
+| 2     | D-{Leu/Ala}                  | D   | no       |
+| 3     | L-Me{Leu/Ala}                | L   | yes      |
+| 4     | D-Me{Leu/Ala}                | D   | yes      |
 
 (Side chain is Leu at three of the four variable positions and Ala at one;
 which physical position holds Ala is not relevant for pair categorisation.)
@@ -114,7 +114,7 @@ classify by the value pair `{A[k], B[k]}`:
 | `{1, 3}` or `{2, 4}` | methyl add/remove only                |      1 |
 | `{1, 4}` or `{2, 3}` | D/L flip + methylation (both at once) |      1 |
 
-Changes at L1 field 0 (sublibrary) are multi-flip stereoisomer pairs and
+Changes at L1 field 0 (sublibrary) are multi-D/L-flip pairs and
 are **not** counted as 1-modification pairs. L1 field 5 (tail) is excluded
 pending decoding.
 
@@ -179,7 +179,7 @@ Only L2 <-> L3 is enumerated as a cross-library pair source.
 ## TODO
 
 - **Decode L1 field 5 (tail, values 1–2).** Not yet pinned down. With the
-  four sublibrary-controlled stereo positions already accounting for Pro¹,
+  four sublibrary-controlled chirality positions already accounting for Pro¹,
   MeLeu^2, Leu⁸, Pro⁹, the remaining unverified DOFs are the lariat ester
   Pro at the branch position and possibly N-terminal acetylation state.
 - **Apply the same name-decoding approach to Furukawa**, whose names follow

@@ -36,8 +36,8 @@ defined by R⁶ (1.1 = A01, 1.2 = A02, …, 1.10 = A10). Within each
 sub-library: 10 R^2 x 4 R¹ = 40 compounds, numbered 01–40.
 
 **Library 2** (288 rows, 8 sub-libraries 2.1–2.8): the sub-library encodes
-three stereo choices simultaneously — Leu^3 stereo (L vs D), R¹ stereo
-(L vs D for Ala/Phe), Pro⁵ stereo (L vs D). Within each sub-library:
+three D/L choices simultaneously — Leu^3 D/L (L vs D), R¹ D/L
+(L vs D for Ala/Phe), Pro⁵ D/L (L vs D). Within each sub-library:
 3 R^2 x 2 (R¹ residue) x 2 (Leu^3 X = Me/H) x 3 R⁶ = 36 compounds.
 
 400 + 288 = **688**, exactly the CycPeptMPDB Furukawa row count.
@@ -150,10 +150,10 @@ Position 4 (`Nle`) never changes.
 | `scripts/data_analysis/compute_furukawa_pairs.py`                              | Sequence-based enumeration with per-pair HELM verification                                                                                 |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.pkl`       | 6,306 Furukawa pairs (no PAMPA filter)                                                                                                     |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pairs.log`       | per-category, per-position, per-library, per-cotest counts                                                                                 |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source stereo-flip pairs across all sources via RDKit topology clustering — independent cross-check for D/L-flip pairs in this file |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | within-source D/L-flip pairs across all sources via RDKit topology clustering — independent cross-check for D/L-flip pairs in this file |
 
 The 1-step `D/L flip` Furukawa pairs in `furukawa_pairs.pkl` overlap with
-the within-Furukawa stereo-flip pairs in `stereo_diff_matrices.pkl`. Kept
+the within-Furukawa D/L-flip pairs in `stereo_diff_matrices.pkl`. Kept
 here so the file is self-contained for the 1-residue-modification
 analysis.
 

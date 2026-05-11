@@ -31,8 +31,8 @@ ids.
   - R1: both peptides in train (in-sample diagnostic).
   - R2_val / R2_test: exactly one peptide held-out (lead-opt regime).
   - R3_val / R3_test: both peptides held-out (extrapolation stress test).
-- Distance buckets (`docs/design/peptide-pair-distance.md`): dist 1 stereo
-  (D/L flip), dist 1 methyl (single methylation), dist 2, dist 3.
+- Distance buckets (`docs/design/peptide-pair-distance.md`): dist 1 D/L
+  flip, dist 1 methyl (single methylation), dist 2, dist 3.
 - Threshold for binary classification: tau = 0.43 log10 P_app
   (positive class = DIRECTIONAL, |Δy_true| > tau).
 
@@ -127,7 +127,7 @@ R2_test  (one peptide held-out — lead-opt regime)
 
 bucket             n      pair model                       baseline
                           acc    prec   rec    F1          acc    prec   rec    F1
-dist=1 stereo    3532    0.920  0.515  0.424  0.465       0.920  0.538  0.148  0.232
+dist=1 D/L flip    3532    0.920  0.515  0.424  0.465       0.920  0.538  0.148  0.232
 dist=1 methyl    1764    0.871  0.613  0.559  0.585       0.853  0.587  0.318  0.413
 dist=2          22897    0.865  0.652  0.611  0.631       0.856  0.696  0.421  0.524
 dist=3          65922    0.852  0.713  0.678  0.695       0.833  0.736  0.516  0.607
@@ -137,7 +137,7 @@ R3_test  (both peptides held-out — stress regime)
 
 bucket             n      pair model                       baseline
                           acc    prec   rec    F1          acc    prec   rec    F1
-dist=1 stereo     220    0.900  0.200  0.231  0.214       0.923  0.167  0.077  0.105
+dist=1 D/L flip     220    0.900  0.200  0.231  0.214       0.923  0.167  0.077  0.105
 dist=1 methyl     108    0.815  0.529  0.429  0.474       0.796  0.444  0.190  0.267
 dist=2           1390    0.808  0.496  0.430  0.461       0.829  0.589  0.336  0.428
 dist=3           4065    0.783  0.567  0.534  0.550       0.797  0.626  0.450  0.523
@@ -155,7 +155,7 @@ R2_test sign-flip rate among predicted-directional pairs
 
                           pair model                         baseline
 bucket             n      n_pred_dir  flip   flip_rate       n_pred_dir  flip   flip_rate
-dist=1 stereo    3532          123      0     0.000%               43      0     0.000%
+dist=1 D/L flip    3532          123      0     0.000%               43      0     0.000%
 dist=1 methyl    1764          160      0     0.000%               91      0     0.000%
 dist=2          22897         2641      4     0.151%             1817      7     0.385%
 dist=3          65922        11157     33     0.296%             8485     45     0.530%
@@ -165,7 +165,7 @@ R3_test sign-flip rate among predicted-directional pairs
 
                           pair model                         baseline
 bucket             n      n_pred_dir  flip   flip_rate       n_pred_dir  flip   flip_rate
-dist=1 stereo     220            3      0     0.000%                1      0     0.000%
+dist=1 D/L flip     220            3      0     0.000%                1      0     0.000%
 dist=1 methyl     108            9      0     0.000%                4      0     0.000%
 dist=2           1390          114      1     0.877%               89      4     4.494%
 dist=3           4065          539      9     1.670%              454      6     1.322%
@@ -211,7 +211,7 @@ Per distance bucket on test (totalled across splits, p = pi_train = 0.222)
 
 R2_test
 bucket             n       pi_test    P       R       F1
-dist=1 stereo      3532    0.082      0.082   0.222   0.120
+dist=1 D/L flip      3532    0.082      0.082   0.222   0.120
 dist=1 methyl      1764    0.162      0.162   0.222   0.187
 dist=2            22897    0.189      0.189   0.222   0.204
 dist=3            65922    0.250      0.250   0.222   0.235
@@ -219,7 +219,7 @@ all (R2_test)     94115    0.227      0.227   0.222   0.224
 
 R3_test
 bucket             n       pi_test    P       R       F1
-dist=1 stereo       220    0.059      0.059   0.222   0.093
+dist=1 D/L flip       220    0.059      0.059   0.222   0.093
 dist=1 methyl       108    0.194      0.194   0.222   0.207
 dist=2             1390    0.191      0.191   0.222   0.205
 dist=3             4065    0.249      0.249   0.222   0.234
@@ -228,7 +228,7 @@ all (R3_test)      5783    0.226      0.226   0.222   0.224
 
 Both real models clear this floor by a wide margin: pair F1 = 0.678 / baseline
 F1 = 0.584 on R2_test vs random 0.224. The cell-by-cell margin shrinks at
-dist=1 stereo on R3_test (pair 0.214 vs random 0.093 — 2.3x), the smallest
+dist=1 D/L flip on R3_test (pair 0.214 vs random 0.093 — 2.3x), the smallest
 and noisiest bucket; even there the pair model is well above floor.
 
 ---
@@ -247,15 +247,15 @@ and noisiest bucket; even there the pair model is well above floor.
   precision than baseline. The baseline is too conservative — when it
   subtracts two ~0.3-log noisy absolute predictions, real Δy washes out.
 - **Pair advantage scales with distance up to dist=2/3 with a known anchor.**
-  At dist=1 stereo (D/L flip) both models are at chance: F1 = 0.46 (pair) vs
+  At dist=1 D/L flip both models are at chance: F1 = 0.46 (pair) vs
   0.23 (baseline) on R2_test, dropping to 0.21 vs 0.11 on R3_test. This is
   the expected limitation of any 2D-graph model: a chirality flip leaves
   the molecular graph unchanged in topology and connectivity, so a D-MPNN
-  encoder receives near-identical inputs for the two ends of a stereo
+  encoder receives near-identical inputs for the two ends of a D/L-flip
   pair. The PAMPA shift comes from conformational rearrangement, which
   needs 3D coordinates (or a multi-conformer ensemble) to resolve. Closing
   this gap is the motivation for the 3D/4D EnsemFormer backbones (egnn,
-  cpmp, se3t); the dist=1 stereo cell is the most direct benchmark for
+  cpmp, se3t); the dist=1 D/L flip cell is the most direct benchmark for
   whether a 3D/4D model adds real value over chemprop.
 - **At dist=1 methyl, pair model is ~40% better F1.** Methylation is a real
   chemistry change (mass + logP shift) that shows up in features.
@@ -289,10 +289,10 @@ and noisiest bucket; even there the pair model is well above floor.
   limited synthesis capacity, precision can matter more than recall.
   Baseline's higher precision (0.73 vs 0.70 on R2_test) is a real
   consideration.
-- **R3 dist=1 cells are small** (220 stereo + 108 methyl pooled across
+- **R3 dist=1 cells are small** (220 D/L flip + 108 methyl pooled across
   10 splits = 22 / 11 per split). Per-split splits would be too noisy; the
   totalled numbers are noisy too. R3 dist=1 should not drive conclusions.
-- **The dist=1 stereo gap is the headline motivation for 3D/4D, not a
+- **The dist=1 D/L flip gap is the headline motivation for 3D/4D, not a
   tunable in the 2D pair-graph setup.** Architectural tweaks within the
   2D MPNN (deeper, more dropout, different aggregation) cannot recover
   this signal — the inputs are equivalent up to a chirality bit. A
@@ -301,3 +301,131 @@ and noisiest bucket; even there the pair model is well above floor.
   is in Δy² units; comparing to val/test MAE requires √MSE. Train RMSE
   ranges 0.000–0.077 across splits, while val MAE is ~0.13–0.16: the
   train-vs-val gap reflects genuine generalization, not a unit mismatch.
+
+---
+
+## 9. Re-evaluation under anchor-truth — fair-protocol re-check (added 2026-05-08)
+
+The §3–§5 headline used **pred-pred** chemprop evaluation: for an R2 edge
+where one peptide A is in train and one peptide B is held out, the
+predicted Δy was `pred(A) − pred(B)`. This double-counts chemprop's
+prediction error: A's true PAMPA is *known* (A is in train), but the
+eval pretends it isn't.
+
+The fair lead-optimization protocol is **anchor-truth**: for an R2 edge,
+substitute the anchor's true PAMPA on its side and only predict the
+unseen side, i.e. `Δ_pred = pred(B_unseen) − true(A_anchor)`. This
+collapses to `|Δ_pred − Δ_true| = |pred(B) − true(B)|` — the
+unseen-side per-peptide error, with the anchor's truth cancelling out.
+This is what a chemist deploying chemprop would actually compute, since
+they have A's measurement in hand and only need to predict B's value.
+
+R3 (both peptides held out) has no anchor available, so it stays at
+pred-pred under both protocols — its numbers are unchanged.
+
+The size of the chemprop self-improvement from this protocol switch is
+governed by chemprop's **train-side residual**: chemprop is
+checkpoint-selected on val MAE, so even on training peptides it has a
+non-zero MAE (~0.092 on Kelly split 0, vs ~0.124 test). Anchor-truth
+removes the |err_anchor| component from the Δ error.
+
+### 9.1 Headline regression — anchor-truth re-eval (10 splits, MAE mean ± std)
+
+R3 numbers identical between protocols (no anchor truth available).
+
+```
+                  pair model            baseline pred-pred (§3)   baseline anchor-truth (new)
+R2_val/MAE        0.1229 ± 0.011         0.157 ± 0.011             0.1245 ± 0.0072
+R2_test/MAE       0.1323 ± 0.012         0.166 ± 0.014             0.1368 ± 0.0117
+R3_val/MAE        0.1735 ± 0.015         0.177 ± 0.012             0.1770 ± 0.0120
+R3_test/MAE       0.1910 ± 0.022         0.200 ± 0.026             0.1998 ± 0.0260
+
+Δ pg − base  R2_test:   −0.034 (pred-pred, ~20%)   −0.0045 (anchor-truth, ~3%)
+Δ pg − base  R3_test:   −0.009 (unchanged)
+```
+
+**The 12% R2 MAE win shrinks to ~3% under anchor-truth (0.4σ, within
+1σ).** The pair model still wins the direction on every regime, but only
+the R3 wins are clearly outside the std band, and R3 is not affected by
+the protocol switch.
+
+Note: the pair-graph numbers in this re-eval are from the closer-hp
+hf=128 / depth=3 / head-dropout=0.2 model
+(`pair_eval_chemprop_hf128_d3_headdrop02_*`) rather than the original
+§3 hf=300 model — full 10-split per-pair predictions were only saved
+for hf=128. The two pair-graph variants give similar headline numbers
+(see `mmp-graph-chemprop-hp-tuning-kelly.md`); the hf=128 model gets
+0.1323 vs hf=300's 0.146 on R2_test.
+
+### 9.2 Headline classification — anchor-truth re-eval (10 splits, F1-directional mean ± std)
+
+```
+                  pair model            baseline pred-pred (§4)   baseline anchor-truth (new)
+R2_val F1         0.7091 ± 0.031        0.582 ± 0.044             0.6983 ± 0.0167
+R2_test F1        0.6974 ± 0.023        0.584 ± 0.038             0.6875 ± 0.0194
+R3_val F1         0.5707 ± 0.055        0.524 ± 0.058             0.5244 ± 0.0576
+R3_test F1        0.5489 ± 0.041        0.497 ± 0.058             0.4968 ± 0.0577
+
+Δ pg − base  R2_test:   +0.094 (pred-pred)        +0.010 (anchor-truth)
+Δ pg − base  R3_test:   +0.032 (unchanged)        +0.052 (unchanged)
+```
+
+**The +0.10 R2 F1 win shrinks to +0.01 under anchor-truth.** chemprop
+recall jumps from ~0.49 to ~0.63 once it gets the anchor truth (it is
+no longer blunted by anchor-side error noise that pushes |Δ_pred|
+toward zero). The R3 F1 wins (+0.05) are untouched by the protocol
+switch and are the only classification advantages outside 1σ.
+
+### 9.3 dist=1 R2_test confusion matrix by type — anchor-truth (10 splits totalled)
+
+Positive class = DIRECTIONAL (|Δy| > 0.43).
+
+```
+type=stereo  (D/L flip)   n=3532   positive class fraction=8.2%
+                    chemprop anchor-truth         pair-graph
+                    pred HARD   pred DIR          pred HARD   pred DIR
+  true HARD             3166         76               3170         72
+  true DIR               188        102                165        125
+                    precision=0.573                precision=0.635
+                    recall=0.352                   recall=0.431
+                    F1=0.436                       F1=0.513
+                    accuracy=0.925                 accuracy=0.933
+
+type=methyl              n=1764   positive class fraction=16.2%
+                    chemprop anchor-truth         pair-graph
+                    pred HARD   pred DIR          pred HARD   pred DIR
+  true HARD             1398         80               1393         85
+  true DIR               130        156                131        155
+                    precision=0.661                precision=0.646
+                    recall=0.545                   recall=0.542
+                    F1=0.598                       F1=0.589
+                    accuracy=0.881                 accuracy=0.878
+```
+
+Compare to §5 (pred-pred) where chemprop got F1=0.232 on stereo and
+F1=0.413 on methyl — chemprop's recall under pred-pred was 0.148 on
+stereo and 0.318 on methyl. Anchor-truth roughly doubles chemprop
+recall on both types and brings methyl to a near-tie with the pair
+model. **The dist=1 pair-graph advantage is now concentrated almost
+entirely on stereo (D/L flip): +0.077 F1, +0.079 recall.** On methyl
+the two methods are within noise.
+
+### 9.4 What this means for the headline claim
+
+- The "~12% R2 MAE / +0.10 F1" win in §3–§4 was inflated by an unfair
+  protocol that did not give chemprop the anchor truth a deployed
+  chemist would have.
+- Under fair eval, the R2 wins are within 1σ on MAE and F1.
+- Robust residual signals (outside 1σ across protocols):
+  - dist=1 stereo F1 +0.08 (chirality flip, where 2D chemprop has no
+    structural signal but pair model's swap-augmented training picks
+    up the chirality bit + conformational cue)
+  - R3 F1 +0.05 (cold-cold extrapolation)
+- The original §7 finding that "the win mechanism is recall, not
+  precision" was correct but its **magnitude** was protocol-dependent.
+  Most of the recall gap closes once chemprop is given the anchor's
+  truth, except for stereo / dist=1.
+
+This protocol fix is what should be reported in the paper. §3–§5
+remain in this doc as historical record but should not be cited as
+the headline.

@@ -195,7 +195,7 @@ class PeptidePairGraph3DLoader:
     def __init__(
         self,
         split_csv: Path,
-        graph_pkl: Path,
+        sources: dict[str, dict],
         cache_pt: Path,
         frame_envs: list[str],
         cutoff: float,
@@ -210,10 +210,24 @@ class PeptidePairGraph3DLoader:
             if env not in ("hexane", "water"):
                 raise ValueError(f"frame_envs entry must be 'hexane' or 'water', got {env!r}")
 
-        peptides = pd.read_csv(split_csv)
-        edges = pd.read_pickle(graph_pkl)
+        # Local imports of the validation/loader helpers from the 2D loader,
+        # which live in the same package.
+        from src.matched_molecular_pair_graph_loader import (
+            _validate_sources, _load_and_filter_source,
+        )
+        _validate_sources(sources)
 
-        kelly_ids = peptides["CycPeptMPDB_ID"].astype(int).tolist()
+        peptides = pd.read_csv(split_csv)
+
+        logging.info("PeptidePairGraph3DLoader: loading %d source(s)...", len(sources))
+        edge_frames = [
+            _load_and_filter_source(name, Path(cfg["graph_pkl"]), cfg["pair_dist_cutoff"])
+            for name, cfg in sources.items()
+        ]
+        edges = pd.concat(edge_frames, ignore_index=True, sort=False)
+        logging.info("  combined edges across sources: %d", len(edges))
+
+        peptide_ids = peptides["CycPeptMPDB_ID"].astype(int).tolist()
         logging.info(
             "PeptidePairGraph3DLoader: loading 72-d cache for frame_envs=%s, cutoff=%.1f Å...",
             frame_envs, cutoff,
@@ -222,10 +236,10 @@ class PeptidePairGraph3DLoader:
             cache_path=cache_pt,
             frame_envs=frame_envs,
             cutoff=cutoff,
-            kelly_ids=kelly_ids,
+            kelly_ids=peptide_ids,   # arg name retained for back-compat with sampler internals
             seed=frame_seed,
         )
-        failed_ids = set(kelly_ids) - set(self.peptide_3d_lookup)
+        failed_ids = set(peptide_ids) - set(self.peptide_3d_lookup)
         if failed_ids:
             logging.warning(
                 "PeptidePairGraph3DLoader: %d peptides missing from cache: %s",
@@ -233,7 +247,7 @@ class PeptidePairGraph3DLoader:
             )
 
         # Per-peptide role under split_k
-        role_col = f"kelly_split_{split_k}"
+        role_col = f"strat_split_{split_k}"
         if role_col not in peptides.columns:
             raise KeyError(f"split csv missing column {role_col!r}")
         roles: dict[int, str] = dict(

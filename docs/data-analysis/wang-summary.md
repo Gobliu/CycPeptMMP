@@ -44,8 +44,8 @@ carrying an indole side chain).
 
 Script: `scripts/data_analysis/compute_wang_pairs.py`.
 Method: Hamming-1 on the residue list, categorised by which of the three
-independent properties at the differing position changed: D/L
-stereochemistry, N-methylation, residue identity. Up to all three can
+independent properties at the differing position changed: D/L flip,
+N-methylation, residue identity. Up to all three can
 change at the same position, so there are **7 categories** in total.
 
 No `|pampa_diff|` filter is applied during enumeration; all Hamming-1
@@ -69,7 +69,7 @@ Wang.
 
 Examples (one per non-empty category):
 
-- **D/L flip** — `Compound.46` vs `Compound.42`, position 4: `meL` <-> `Me_dL` (same Leu, both N-methyl, D-stereo flips)
+- **D/L flip** — `Compound.46` vs `Compound.42`, position 4: `meL` <-> `Me_dL` (same Leu, both N-methyl, chirality flips)
 - **methylation** — `Compound.62` vs `Compound.61`, position 2: `meT` <-> `T`
 - **residue substitution** — `Compound.36` vs `Compound.35`, position 5: `L` <-> `P`
 - **D/L flip + residue substitution** — `Compound.48` vs `Compound.47`, position 2: `Me_dL` <-> `Sar` (Leu->Gly, with `is_D` flag toggled — note Gly is achiral so the D/L flip is bookkeeping rather than physical chirality)
@@ -85,10 +85,10 @@ not concentrated at a single position.
 | `scripts/data_analysis/compute_wang_pairs.py`                                  | builds the Wang pair file from the `Sequence` column                                                      |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.pkl`           | 37 Wang pairs (no PAMPA filter)                                                                           |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pairs.log`           | per-category and per-position counts                                                                      |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | stereo-flip pair set across all sources, including 3 within-Wang and a few mixed Wang+Naylor stereo pairs |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/stereo_diff_matrices.pkl` | D/L-flip pair set across all sources, including 3 within-Wang and a few mixed Wang+Naylor D/L pairs |
 
 The 4 "D/L flip only" Wang rows in `wang_pairs.pkl` overlap with the
-within-Wang stereo-flip pairs in `stereo_diff_matrices.pkl`. Kept here so
+within-Wang D/L-flip pairs in `stereo_diff_matrices.pkl`. Kept here so
 the file is self-contained for the 1-residue-modification analysis.
 
 ## What is and is not in scope

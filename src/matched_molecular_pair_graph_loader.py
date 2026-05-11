@@ -1,10 +1,17 @@
 """Loader for the matched-molecular-pair graph training pipeline.
 
-Reads:
-  - kelly_data_split.csv  : per-peptide table with `kelly_split_<k>` columns
-                            (train / val / test per split) and SMILES.
-  - kelly_pair_graph.pkl  : edge list, one row per pair (id_i < id_j) with
-                            pampa_diff, zone, events, etc.
+Reads (multi-source):
+  - split_csv          : per-peptide table covering all sources, with
+                         `strat_split_<k>` columns (train / val / test per
+                         split) and SMILES. Canonical:
+                         CycPeptMPDB-4D_postWuXi.csv.
+  - one pair_graph.pkl per source: edge list (id_i < id_j) with pampa_diff,
+                                   zone, events, etc.
+
+Each source's pair_graph is filtered to its own `pair_dist_cutoff` (1 / 2 / 3
+residue-distance levels) and the filtered edge sets are concatenated into a
+single edge pool. See docs/data-analysis/peptide-pair-graph-summary.md for
+why the cutoffs vary across sources (per-peptide degree balancing).
 
 Produces:
   - smiles_lookup : {CycPeptMPDB_ID -> SMILES}
@@ -91,26 +98,69 @@ REGIMES = ("R1", "R2_val", "R2_test", "R3_val", "R3_test")
 # ---------------------------------------------------------------------------
 # Loader
 # ---------------------------------------------------------------------------
+def _load_and_filter_source(src_name: str, graph_pkl: Path, pair_dist_cutoff: int) -> pd.DataFrame:
+    """Load one source's pair-graph PKL, filter to dis <= pair_dist_cutoff, tag with `source` column."""
+    edges = pd.read_pickle(graph_pkl)
+    n_before = len(edges)
+    edges = edges[edges["dis"] <= pair_dist_cutoff].reset_index(drop=True)
+    edges["source"] = src_name
+    logging.info(
+        "  source %s: pair_dist_cutoff=%d -> %d edges (dropped %d with dis > %d)",
+        src_name, pair_dist_cutoff, len(edges), n_before - len(edges), pair_dist_cutoff,
+    )
+    return edges
+
+
+def _validate_sources(sources: dict[str, dict]) -> None:
+    if not sources:
+        raise ValueError("`sources` must be a non-empty dict of {source_name: {graph_pkl, pair_dist_cutoff}}")
+    for name, cfg in sources.items():
+        if not isinstance(cfg, dict):
+            raise ValueError(f"sources[{name!r}] must be a dict, got {type(cfg).__name__}")
+        for k in ("graph_pkl", "pair_dist_cutoff"):
+            if k not in cfg:
+                raise ValueError(f"sources[{name!r}] missing required key {k!r}")
+        cutoff = cfg["pair_dist_cutoff"]
+        if cutoff not in (1, 2, 3):
+            raise ValueError(
+                f"sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; got {cutoff}"
+            )
+
+
 class PeptidePairGraphLoader:
-    """Loads kelly_data_split.csv + kelly_pair_graph.pkl and bucket edges by regime.
+    """Loads multi-source split CSV + per-source pair_graph PKLs and bucket edges by regime.
 
     Parameters
     ----------
     split_csv : Path
-        Path to kelly_data_split.csv (Kelly-only, with `kelly_split_<k>` cols).
-    graph_pkl : Path
-        Path to kelly_pair_graph.pkl (edge list with id_i, id_j, pampa_diff,
-        zone, events, ...).
+        Path to the multi-source per-peptide CSV (e.g. CycPeptMPDB-4D_postWuXi.csv)
+        with `strat_split_<k>` columns and SMILES.
+    sources : dict[str, dict]
+        Mapping {source_name: {graph_pkl: Path | str, pair_dist_cutoff: int (1/2/3)}}.
+        Each source's PKL is filtered to its own cutoff before edges are merged.
     split_k : int
-        Which `kelly_split_<k>` column to use, k in 0..9.
+        Which `strat_split_<k>` column to use, k in 0..9.
     """
 
-    def __init__(self, split_csv: Path, graph_pkl: Path, split_k: int):
+    def __init__(
+        self,
+        split_csv: Path,
+        sources: dict[str, dict],
+        split_k: int,
+    ):
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
+        _validate_sources(sources)
 
         peptides = pd.read_csv(split_csv)
-        edges = pd.read_pickle(graph_pkl)
+
+        logging.info("PeptidePairGraphLoader: loading %d source(s)...", len(sources))
+        edge_frames = [
+            _load_and_filter_source(name, Path(cfg["graph_pkl"]), cfg["pair_dist_cutoff"])
+            for name, cfg in sources.items()
+        ]
+        edges = pd.concat(edge_frames, ignore_index=True, sort=False)
+        logging.info("  combined edges across sources: %d", len(edges))
 
         # SMILES lookup
         if "SMILES" not in peptides.columns:
@@ -128,7 +178,7 @@ class PeptidePairGraphLoader:
         self.molgraph_lookup: dict[int, MolGraph] = _build_molgraph_cache(peptides)
 
         # Per-peptide role under split_k
-        role_col = f"kelly_split_{split_k}"
+        role_col = f"strat_split_{split_k}"
         if role_col not in peptides.columns:
             raise KeyError(f"split csv missing column {role_col!r}")
         roles: dict[int, str] = dict(
@@ -196,6 +246,19 @@ class EdgeBatchSampler:
 
     With ``balance_by_zone=False`` one __iter__ is one full uniform pass
     over the R1 pool.
+
+    Optional ``sampler="node_uniform"`` overrides ``balance_by_zone`` and
+    samples each batch slot by (1) deterministically cycling through
+    peptides in shuffled order (without replacement at peptide level,
+    reshuffled when the list is exhausted), (2) drawing an edge uniformly
+    from the chosen peptide's incident edges (with replacement at edge
+    level). Each peptide is visited exactly
+    ``n_batches * batch_size / n_peptides`` times per epoch, equalising
+    per-peptide backbone exposure regardless of source-degree imbalance.
+    Edges within a high-degree peptide rotate stochastically across visits,
+    so any given edge may be drawn 0, 1, or several times per epoch. Epoch
+    length is fixed to ``len(R1) // batch_size`` so the backbone-step
+    budget is comparable to the edge-uniform samplers.
     """
 
     def __init__(
@@ -205,20 +268,45 @@ class EdgeBatchSampler:
         batch_size: int,
         balance_by_zone: bool,
         seed: int,
+        sampler: str | None = None,
     ):
+        # `sampler`, when set, takes precedence over `balance_by_zone`. Recognised
+        # values: "node_uniform" — for each batch slot, sample a peptide uniformly
+        # from those present in the R1 edge pool, then sample uniformly from the
+        # edges incident to it. Equalises per-peptide backbone exposure and
+        # naturally upweights edges touching low-degree peptides. `balance_by_zone`
+        # is ignored under `sampler="node_uniform"` because the zone balance is
+        # left to fall out of the natural pool distribution.
         if len(edges) == 0:
             raise ValueError("EdgeBatchSampler: empty training-pool edges")
         if batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
+        if sampler not in (None, "node_uniform"):
+            raise ValueError(
+                f"EdgeBatchSampler: unknown sampler={sampler!r}; "
+                f"supported: None (uses balance_by_zone), 'node_uniform'"
+            )
 
         self._edges = edges.reset_index(drop=True)
         self._molgraph_lookup = molgraph_lookup
         self._batch_size = batch_size
         self._balance_by_zone = balance_by_zone
+        self._sampler = sampler
         self._seed = seed
         self._rng = random.Random(seed)
 
-        if balance_by_zone:
+        if sampler == "node_uniform":
+            # Build peptide -> list of incident edge indices over the R1 pool.
+            pep_to_edges: dict[int, list[int]] = {}
+            for idx, row in self._edges.iterrows():
+                for pid in (int(row["id_i"]), int(row["id_j"])):
+                    pep_to_edges.setdefault(pid, []).append(idx)
+            self._pep_to_edges = pep_to_edges
+            self._peptides = list(pep_to_edges.keys())
+            # Epoch length matches the edge-uniform pool size so backbone-step
+            # budget is comparable to the existing samplers.
+            self._n_batches = len(self._edges) // batch_size
+        elif balance_by_zone:
             if batch_size % 2 != 0:
                 raise ValueError(
                     f"batch_size must be divisible by 2 for balanced sampling; got {batch_size}"
@@ -237,12 +325,16 @@ class EdgeBatchSampler:
             self._n_batches = len(self._edges) // batch_size
 
     def __iter__(self) -> Iterator:
-        if self._balance_by_zone:
+        if self._sampler == "node_uniform":
+            yield from self._iter_node_uniform()
+        elif self._balance_by_zone:
             yield from self._iter_balanced()
         else:
             yield from self._iter_uniform()
 
     def __len__(self) -> int:
+        if self._sampler == "node_uniform":
+            return self._n_batches
         if self._balance_by_zone:
             return self._n_batches
         return (len(self._edges) + self._batch_size - 1) // self._batch_size
@@ -262,6 +354,25 @@ class EdgeBatchSampler:
                 for _ in range(self._per_bucket):
                     batch_idx.append(next(cycled[b]))
             self._rng.shuffle(batch_idx)
+            yield self._build_batch(batch_idx)
+
+    def _iter_node_uniform(self):
+        """Per batch slot: deterministically rotate through peptides in
+        shuffled order (without replacement at peptide level), then sample
+        uniformly from the chosen peptide's incident edges (with replacement
+        at edge level). The peptide cycler reshuffles when the list is
+        exhausted, so over the epoch each peptide is visited exactly
+        ``n_batches * batch_size / n_peptides`` times — equal per-peptide
+        backbone exposure regardless of degree. Edges within a high-degree
+        peptide are still randomly sampled across visits, so any given edge
+        may be drawn 0, 1, or several times per epoch."""
+        pep_cycle = self._cycle(self._peptides)
+        for _ in range(self._n_batches):
+            batch_idx: list[int] = []
+            for _ in range(self._batch_size):
+                p = next(pep_cycle)
+                e = self._rng.choice(self._pep_to_edges[p])
+                batch_idx.append(e)
             yield self._build_batch(batch_idx)
 
     def _cycle(self, idx_list: list[int]) -> Iterator[int]:
