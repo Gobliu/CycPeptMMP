@@ -161,7 +161,7 @@ class PyGLoader:
             from src.mmp_edge_sampler import load_edge_pools
             self.edge_pools, self.peptide_source = load_edge_pools(
                 split_csv, sources, split_k,
-                valid_pids=set(self.all_pids),
+                featurized_pids=set(self.all_pids),
             )
 
     # -----------------------------------------------------------------------

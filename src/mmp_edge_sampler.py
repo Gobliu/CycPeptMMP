@@ -97,7 +97,7 @@ def load_edge_pools(
     split_csv: Path,
     sources: dict[str, dict],
     split_k: int,
-    valid_pids: set[int] | None = None,
+    featurized_pids: set[int] | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[int, str]]:
     """Load multi-source pair-graph PKLs + bucket edges by regime.
 
@@ -106,7 +106,7 @@ def load_edge_pools(
                    ``strat_split_<k>`` columns.
         sources:   {source_name: {graph_pkl, pair_dist_cutoff}}.
         split_k:   which ``strat_split_<k>`` column to use, k in 0..9.
-        valid_pids: optional set of pids that have a usable featurization.
+        featurized_pids: optional set of pids that have a usable featurization.
                     Edges incident to a pid NOT in this set are dropped
                     before regime bucketing. Used by the 3D pipeline where
                     some peptides are excluded from the trajectory cache.
@@ -140,9 +140,9 @@ def load_edge_pools(
 
     # Drop edges incident to a peptide missing from the featurizer.
     n_dropped_missing = 0
-    if valid_pids is not None:
+    if featurized_pids is not None:
         n_before = len(edges)
-        keep = edges["id_i"].astype(int).isin(valid_pids) & edges["id_j"].astype(int).isin(valid_pids)
+        keep = edges["id_i"].astype(int).isin(featurized_pids) & edges["id_j"].astype(int).isin(featurized_pids)
         edges = edges[keep].reset_index(drop=True)
         n_dropped_missing = n_before - len(edges)
         if n_dropped_missing:
