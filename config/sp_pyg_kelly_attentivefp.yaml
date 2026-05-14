@@ -1,10 +1,10 @@
-# PyG 2D-GNN single-peptide baseline on Kelly-only PAMPA_norm regression.
+# Single-peptide baseline (AttentiveFP) on Kelly-only PAMPA_norm regression.
 # Same training-budget hp as the chemprop / pair-graph fair-sweep
-# (mmp_kelly_fair_hf128.yaml) so any cross-method
-# comparison is hp-fair on the training-budget axis.
+# (mmp_kelly_fair_hf128.yaml) so any cross-method comparison is hp-fair
+# on the training-budget axis.
 #
-# To switch model: change `model.kind` and replace `model.hp` with the
-# corresponding block (see commented templates below).
+# To switch backbone: change `backbone.kind` and add the matching
+# per-kind block (chemprop2d / attentivefp / gin_vn / graphgps).
 
 paths:
   split_csv:       /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_canonical.csv
@@ -13,36 +13,18 @@ paths:
 data:
   split_k: 0
 
-model:
+backbone:
   kind: attentivefp
-  hp:
+  attentivefp:
     hidden_dim:    128
     num_layers:    2
     num_timesteps: 2
     dropout:       0.0
 
-#  # ---- alternate: GIN-VN ----
-#  kind: gin_vn
-#  hp:
-#    num_layers: 5
-#    emb_dim:    300
-#    dropout:    0.5
-#    graph_pool: mean
-#
-#  # ---- alternate: GraphGPS ----
-#  kind: graphgps
-#  hp:
-#    channels:     64
-#    pe_dim:       8
-#    walk_length:  20
-#    num_layers:   10
-#    attn_heads:   4
-#    attn_dropout: 0.5
-#    graph_pool:   mean
-
 training:
   seed:          42
   batch_size:    50
+  target_col:    PAMPA_norm
   warmup_epochs: 2
   init_lr:       1.0e-4
   max_lr:        1.0e-3

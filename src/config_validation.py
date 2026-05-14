@@ -10,6 +10,9 @@ from typing import Any
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
 _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
+# Mirror of `_SP_MODEL_REGISTRY` in src/sp_models.py (no painn3d on SP side).
+_SP_BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -60,6 +63,62 @@ def validate_mmp_config(cfg: Any) -> None:
         _validate_gin_vn(backbone_block)
     elif kind == "graphgps":
         _validate_graphgps(backbone_block)
+
+
+def validate_sp_config(cfg: Any) -> None:
+    """Validate config for `scripts/main_train_sp.py`.
+
+    Schema:
+      paths:    split_csv, experiments_dir
+      data:     split_k
+      backbone: kind in _SP_BACKBONE_KINDS + matching per-kind block
+      training: seed, batch_size, target_col, warmup_epochs, init_lr,
+                max_lr, final_lr, max_epochs, patience
+    """
+    if not isinstance(cfg, dict):
+        raise TypeError(f"Top-level config: expected mapping, got {type(cfg).__name__}")
+
+    paths    = _require_mapping(cfg, "paths",    "config")
+    data     = _require_mapping(cfg, "data",     "config")
+    backbone = _require_mapping(cfg, "backbone", "config")
+    training = _require_mapping(cfg, "training", "config")
+
+    kind = _require(backbone, "kind", "backbone", str)
+    if kind not in _SP_BACKBONE_KINDS:
+        raise ValueError(
+            f"backbone.kind must be one of {list(_SP_BACKBONE_KINDS)}; got {kind!r}"
+        )
+
+    _require(paths, "split_csv",       "paths", str)
+    _require(paths, "experiments_dir", "paths", str)
+
+    split_k = _require(data, "split_k", "data", int)
+    if not 0 <= split_k <= 9:
+        raise ValueError(f"data.split_k must be in 0..9, got {split_k}")
+
+    _validate_sp_training(training)
+
+    backbone_block = _require_mapping(backbone, kind, "backbone")
+    if kind == "chemprop2d":
+        _validate_chemprop2d(backbone_block)
+    elif kind == "attentivefp":
+        _validate_attentivefp(backbone_block)
+    elif kind == "gin_vn":
+        _validate_gin_vn(backbone_block)
+    elif kind == "graphgps":
+        _validate_sp_graphgps(backbone_block)
+
+
+def _validate_sp_training(t: dict) -> None:
+    _require(t, "seed",          "training", int)
+    _require(t, "batch_size",    "training", int)
+    _require(t, "target_col",    "training", str)
+    _require(t, "warmup_epochs", "training", int)
+    _require(t, "init_lr",       "training", (int, float))
+    _require(t, "max_lr",        "training", (int, float))
+    _require(t, "final_lr",      "training", (int, float))
+    _require(t, "max_epochs",    "training", int)
+    _require(t, "patience",      "training", int)
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +227,40 @@ def _validate_graphgps(c: dict) -> None:
     if hidden % heads != 0:
         raise ValueError(
             f"backbone.graphgps.hidden_dim ({hidden}) must be divisible by "
+            f"attn_heads ({heads})"
+        )
+    pool = _require(c, "graph_pool", "backbone.graphgps", str)
+    if pool not in ("mean", "sum"):
+        raise ValueError(
+            f"backbone.graphgps.graph_pool must be 'mean' or 'sum'; got {pool!r}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# SP graphgps validator — separate from MMP graphgps because the SP class
+# (src.sp_models.GraphGPSBaseline) uses a different hp signature:
+# (channels, pe_dim, walk_length, num_layers, attn_heads, attn_dropout,
+# graph_pool) — channels-includes-pe vs MMP's hidden_dim-plus-RWSE.
+# ---------------------------------------------------------------------------
+def _validate_sp_graphgps(c: dict) -> None:
+    channels = _require(c, "channels",   "backbone.graphgps", int)
+    pe_dim   = _require(c, "pe_dim",     "backbone.graphgps", int)
+    walk     = _require(c, "walk_length","backbone.graphgps", int)
+    _require(c, "num_layers",            "backbone.graphgps", int)
+    heads    = _require(c, "attn_heads", "backbone.graphgps", int)
+    _require(c, "attn_dropout",          "backbone.graphgps", (int, float))
+    if pe_dim <= 0 or pe_dim >= channels:
+        raise ValueError(
+            f"backbone.graphgps.pe_dim must be in (0, channels); "
+            f"got pe_dim={pe_dim}, channels={channels}"
+        )
+    if walk <= 0:
+        raise ValueError(
+            f"backbone.graphgps.walk_length must be > 0; got {walk}"
+        )
+    if channels % heads != 0:
+        raise ValueError(
+            f"backbone.graphgps.channels ({channels}) must be divisible by "
             f"attn_heads ({heads})"
         )
     pool = _require(c, "graph_pool", "backbone.graphgps", str)

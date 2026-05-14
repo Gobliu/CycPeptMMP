@@ -1,25 +1,29 @@
-"""2D-GNN baselines on PyG: AttentiveFP, GIN-VN, GraphGPS.
+"""Single-peptide regression backbones: chemprop2d + 3 PyG variants.
 
-Single dispatch entry point: ``build_pyg_baseline(kind, hp)``. All three
-models output a scalar regression target on a PyG mini-batch and share
-the same I/O contract:
+Single dispatch entry point: ``build_sp_model(kind, hp)``. Every model
+takes a backbone-specific batch (chemprop ``BatchMolGraph`` for
+chemprop2d, PyG ``Batch`` for the others) and returns ``(B,)`` —
+predicted scalar target per peptide.
 
-    forward(data) -> (B,) tensor of predicted PAMPA_norm
+Backbones registered in ``_SP_MODEL_REGISTRY``:
 
-Featurization assumed: OGB ``smiles2graph`` (categorical 9-atom feats,
-3-bond feats), wrapped in ``torch_geometric.data.Data`` with fields
-``x`` (N, 9, long), ``edge_index`` (2, E, long), ``edge_attr`` (E, 3,
-long), ``batch`` (N,). For GraphGPS the data also carries ``pe`` (N,
-walk_length, float) from ``AddRandomWalkPE``.
+    chemprop2d   — D-MPNN; reuses ``_ChempropBackbone`` from
+                   ``src.mmp_model`` (chemprop ``MPNN.fingerprint``) +
+                   a scalar regression head.
+    attentivefp  — Xiong et al., J Med Chem 2020.
+    gin_vn       — Xu et al., ICLR 2019 + virtual-node trick
+                   (Gilmer 2017); OGB-canonical 2D baseline.
+    graphgps     — Rampášek et al., NeurIPS 2022; local GINEConv +
+                   global self-attention + RWPE.
 
-References (architectural):
-    AttentiveFP   — Xiong et al., J Med Chem 2020. PyG class
-                    ``torch_geometric.nn.models.AttentiveFP``.
-    GIN-VN        — Xu et al., ICLR 2019 (GIN); Gilmer et al. 2017
-                    (virtual node). OGB-canonical 2D baseline.
-    GraphGPS      — Rampášek et al., NeurIPS 2022. Local MPNN
-                    (GINEConv) interleaved with global self-attention
-                    + random-walk positional encoding.
+Featurization expected (provided by the per-backbone loader):
+  * chemprop2d                       — chemprop ``BatchMolGraph``.
+  * attentivefp / gin_vn / graphgps  — PyG ``Batch`` from OGB
+    ``smiles2graph``; for graphgps the batch also carries ``pe``
+    (N, walk_length) from ``AddRandomWalkPE``.
+
+PyG / ogb / chemprop imports are all lazy inside each class so the
+module file imports cleanly under any env subset.
 """
 
 from __future__ import annotations
@@ -28,33 +32,46 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from torch_geometric.nn import (
-    AttentiveFP as _AttentiveFP,
-    GINEConv,
-    GPSConv,
-    global_add_pool,
-    global_mean_pool,
-)
-from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
-
 
 # ---------------------------------------------------------------------------
-# Dispatch
+# chemprop2d — D-MPNN fingerprint + scalar head
 # ---------------------------------------------------------------------------
-def build_pyg_baseline(kind: str, hp: dict) -> nn.Module:
-    """Return a 2D-GNN baseline module given ``kind`` and its hp dict.
+class ChempropBaseline(nn.Module):
+    """Chemprop D-MPNN encoder + scalar regression head.
 
-    Args:
-        kind: one of {"attentivefp", "gin_vn", "graphgps"}.
-        hp:   model-specific hyperparameter dict (validated by the caller).
+    Reuses ``src.mmp_model._ChempropBackbone`` (chemprop ``MPNN``
+    wrapper returning ``(B, hidden_dim)`` graph fingerprints) and adds a
+    single ``nn.Linear(hidden_dim, 1)`` so the model outputs ``(B,)``
+    scalar predictions. Same architecture as the MMP chemprop2d
+    backbone — only the readout head differs (scalar here, paired-
+    feature there).
+
+    Hyperparameters mirror ``backbone.chemprop2d`` in the MMP config:
+        hidden_dim, depth, dropout, aggregation, batch_norm
     """
-    if kind == "attentivefp":
-        return AttentiveFPBaseline(**hp)
-    if kind == "gin_vn":
-        return GINVirtualNodeBaseline(**hp)
-    if kind == "graphgps":
-        return GraphGPSBaseline(**hp)
-    raise ValueError(f"unknown 2D baseline kind: {kind!r}")
+
+    def __init__(
+        self,
+        hidden_dim: int,
+        depth: int,
+        dropout: float,
+        aggregation: str,
+        batch_norm: bool,
+    ) -> None:
+        super().__init__()
+        from src.mmp_model import _ChempropBackbone  # lazy: pulls in chemprop
+        self.backbone = _ChempropBackbone({
+            "hidden_dim":  hidden_dim,
+            "depth":       depth,
+            "dropout":     dropout,
+            "aggregation": aggregation,
+            "batch_norm":  batch_norm,
+        })
+        self.head = nn.Linear(self.backbone.out_dim, 1)
+
+    def forward(self, bmg) -> torch.Tensor:
+        feats = self.backbone(bmg)                       # (B, hidden_dim)
+        return self.head(feats).squeeze(-1)              # (B,)
 
 
 # ---------------------------------------------------------------------------
@@ -79,6 +96,8 @@ class AttentiveFPBaseline(nn.Module):
         dropout: float,
     ) -> None:
         super().__init__()
+        from torch_geometric.nn import AttentiveFP as _AttentiveFP
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
         self.atom_encoder = AtomEncoder(emb_dim=hidden_dim)
         self.bond_encoder = BondEncoder(emb_dim=hidden_dim)
         self.gnn = _AttentiveFP(
@@ -107,8 +126,8 @@ class GINVirtualNodeBaseline(nn.Module):
 
     Adapted from the OGB ``examples/graphproppred/mol/conv.py`` reference,
     minus the ogb-specific dataset glue, with bond features routed
-    through GINEConv (i.e. GIN-VN-edge variant — strictly stronger and
-    used by every modern OGB-Mol leaderboard entry).
+    through GINEConv (GIN-VN-edge variant — strictly stronger and used
+    by every modern OGB-Mol leaderboard entry).
 
     Hyperparameters (OGB-canonical):
         num_layers   5
@@ -125,12 +144,16 @@ class GINVirtualNodeBaseline(nn.Module):
         graph_pool: str,
     ) -> None:
         super().__init__()
+        from torch_geometric.nn import GINEConv, global_add_pool, global_mean_pool
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
         if num_layers < 2:
             raise ValueError("GIN-VN needs num_layers >= 2")
         self.num_layers = num_layers
         self.dropout = dropout
         self.atom_encoder = AtomEncoder(emb_dim=emb_dim)
-        self.bond_encoders = nn.ModuleList([BondEncoder(emb_dim=emb_dim) for _ in range(num_layers)])
+        self.bond_encoders = nn.ModuleList(
+            [BondEncoder(emb_dim=emb_dim) for _ in range(num_layers)]
+        )
         self.convs = nn.ModuleList()
         self.bns = nn.ModuleList()
         for _ in range(num_layers):
@@ -157,6 +180,7 @@ class GINVirtualNodeBaseline(nn.Module):
                 )
             )
         self.pool = global_mean_pool if graph_pool == "mean" else global_add_pool
+        self._global_add_pool = global_add_pool
         self.head = nn.Linear(emb_dim, 1)
 
     def forward(self, data) -> torch.Tensor:
@@ -173,7 +197,7 @@ class GINVirtualNodeBaseline(nn.Module):
             if layer < self.num_layers - 1:
                 h = F.relu(h)
                 h = F.dropout(h, p=self.dropout, training=self.training)
-                vn_in = global_add_pool(h, data.batch) + vn
+                vn_in = self._global_add_pool(h, data.batch) + vn
                 vn = self.virtual_node_mlps[layer](vn_in)
                 vn = F.dropout(vn, p=self.dropout, training=self.training)
             else:
@@ -214,6 +238,8 @@ class GraphGPSBaseline(nn.Module):
         graph_pool: str,
     ) -> None:
         super().__init__()
+        from torch_geometric.nn import GINEConv, GPSConv, global_add_pool, global_mean_pool
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
         self.atom_encoder = AtomEncoder(emb_dim=channels - pe_dim)
         self.pe_proj = nn.Linear(walk_length, pe_dim)
         self.bond_encoder = BondEncoder(emb_dim=channels)
@@ -249,3 +275,32 @@ class GraphGPSBaseline(nn.Module):
             h = conv(h, data.edge_index, data.batch, edge_attr=edge_attr)
         g = self.pool(h, data.batch)
         return self.head(g).squeeze(-1)
+
+
+# ---------------------------------------------------------------------------
+# Registry — single source of truth for SP backbone selection.
+# Adding a new backbone: write the class with `forward(batch) -> (B,)`,
+# then add one entry below. The loader / collate / to_device dispatch
+# lives in scripts/main_train_sp.py (_SP_BACKEND).
+# ---------------------------------------------------------------------------
+_SP_MODEL_REGISTRY: dict[str, type[nn.Module]] = {
+    "chemprop2d":  ChempropBaseline,
+    "attentivefp": AttentiveFPBaseline,
+    "gin_vn":      GINVirtualNodeBaseline,
+    "graphgps":    GraphGPSBaseline,
+}
+
+
+def build_sp_model(kind: str, hp: dict) -> nn.Module:
+    """Return a SP backbone instance for ``kind`` and its hp dict.
+
+    Args:
+        kind: one of the keys in ``_SP_MODEL_REGISTRY``.
+        hp:   model-specific hyperparameter dict (validated by the
+              caller via ``src.config_validation._validate_sp_<kind>``).
+    """
+    if kind not in _SP_MODEL_REGISTRY:
+        raise ValueError(
+            f"sp model.kind must be one of {sorted(_SP_MODEL_REGISTRY)}; got {kind!r}"
+        )
+    return _SP_MODEL_REGISTRY[kind](**hp)

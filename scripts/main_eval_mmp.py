@@ -17,7 +17,7 @@ For each split whose checkpoint is available at
      DIRECTIONAL MAE, 2x2 confusion matrix on |Δy|>0.43, accuracy /
      precision / recall / F1, per-modification-type MAE).
 
-Output schema is identical to scripts/main_eval_sp_chemprop.py
+Output schema is identical to scripts/main_eval_sp.py
 so the two pickles can be merged on (split, regime, id_i, id_j) for
 row-by-row pair-vs-baseline diffing. Per-peptide columns
 `pampa_pred_i` / `pampa_pred_j` are NaN for the pair model (it
@@ -62,7 +62,7 @@ _TAU = 0.43
 
 
 # ---------------------------------------------------------------------------
-# Metrics  (kept identical to scripts/main_eval_sp_chemprop.py
+# Metrics  (kept identical to scripts/main_eval_sp.py
 # so the two outputs share schema; will refactor into src/pair_metrics.py
 # later if needed)
 # ---------------------------------------------------------------------------
