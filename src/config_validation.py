@@ -28,7 +28,7 @@ def validate_mmp_config(cfg: Any) -> None:
       backbone: kind in {chemprop2d, painn3d} + matching per-kind block
       head:     hidden_dim, dropout
       training: seed, batch_size, lr, weight_decay, max_epochs, patience,
-                delta, swap_aug, balance_by_zone
+                delta, swap_aug
     """
     if not isinstance(cfg, dict):
         raise TypeError(f"Top-level config: expected mapping, got {type(cfg).__name__}")
@@ -276,32 +276,11 @@ def _validate_training(t: dict) -> None:
         raise TypeError(f"training.init_lr must be number; got {type(t['init_lr']).__name__}")
     if "final_lr" in t and not isinstance(t["final_lr"], (int, float)):
         raise TypeError(f"training.final_lr must be number; got {type(t['final_lr']).__name__}")
-    balance_by_zone = _require(t, "balance_by_zone", "training", bool)
-    bs              = t["batch_size"]
-    if balance_by_zone and bs % 2 != 0:
-        raise ValueError(
-            f"training.batch_size must be divisible by 2 when "
-            f"training.balance_by_zone=True (sampler buckets are "
-            f"directional vs HARD); got {bs}"
-        )
-    # Optional: training.sampler overrides balance_by_zone when set.
-    if "sampler" in t:
-        if not isinstance(t["sampler"], str):
-            raise TypeError(
-                f"training.sampler must be str; got {type(t['sampler']).__name__}"
-            )
-        if t["sampler"] not in ("node_uniform", "node_balanced_uniform"):
-            raise ValueError(
-                f"training.sampler={t['sampler']!r} not recognised; "
-                f"supported: 'node_uniform', 'node_balanced_uniform' (or omit to use balance_by_zone)"
-            )
-        if t["sampler"] == "node_balanced_uniform":
-            if "target_source" not in t or not isinstance(t["target_source"], str):
-                raise ValueError(
-                    "training.sampler='node_balanced_uniform' requires training.target_source (str)"
-                )
     # training.version (str | int) is optional — auto-versioning falls back to
     # `get_next_version(experiments_dir)` if absent.
+    # `balance_by_zone`, `sampler`, `target_source` keys may appear in older
+    # configs; the current MMP edge sampler does node-uniform unconditionally
+    # and ignores them. No validation needed.
 
 
 # ---------------------------------------------------------------------------

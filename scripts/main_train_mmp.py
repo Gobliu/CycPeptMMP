@@ -148,18 +148,14 @@ def _build_train_sampler(loader, edges_R1, training_cfg: dict):
     """Single MMP edge sampler used by all backbones — featurization-agnostic.
 
     Hooks into ``loader.collate`` (chemprop BMG / PyG Batch / 3D dict, depending
-    on the loader). The sampler builds 2*B-pid lists from R1 edges and calls
-    collate to featurize.
+    on the loader). The sampler builds 2*B-pid lists from R1 edges via
+    node-uniform scheduling and calls collate to featurize.
     """
     return MMPEdgeSampler(
         edges=edges_R1,
         collate_fn=loader.collate,
         batch_size=training_cfg["batch_size"],
-        balance_by_zone=training_cfg["balance_by_zone"],
         seed=training_cfg["seed"],
-        sampler=training_cfg.get("sampler"),
-        peptide_source=getattr(loader, "peptide_source", None),
-        target_source=training_cfg.get("target_source"),
     )
 
 

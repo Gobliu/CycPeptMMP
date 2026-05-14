@@ -1,7 +1,7 @@
 """Matched-molecular-pair edge pool loader + edge sampler.
 
 Featurization-agnostic — works with any of ``src.chemprop_loader``,
-``src.pyg_loader``, ``src.3d_loader`` because the sampler takes a
+``src.pyg_loader``, ``src.three_d_loader`` because the sampler takes a
 ``collate_fn(pids) -> batch`` callable rather than knowing about the
 underlying featurization.
 
@@ -10,9 +10,10 @@ Public surface
 * ``REGIMES`` — tuple of the 5 regime labels.
 * ``load_edge_pools(split_csv, sources, split_k)`` — read pair-graph
   PKLs, bucket edges by regime, return ``(edge_pools, peptide_source)``.
-* ``MMPEdgeSampler(edges, collate_fn, batch_size, ...)`` — iterates
-  R1 training-pool edges; supports uniform / balance_by_zone /
-  node_uniform / node_balanced_uniform scheduling.
+* ``MMPEdgeSampler(edges, collate_fn, batch_size, seed)`` — iterates
+  R1 training-pool edges in node-uniform mode (each batch slot rotates
+  through peptides in shuffled order; an incident edge is then sampled
+  uniformly from that peptide's neighbours).
 """
 
 from __future__ import annotations
@@ -139,7 +140,6 @@ def load_edge_pools(
     logging.info("  combined edges across sources: %d", len(edges))
 
     # Drop edges incident to a peptide missing from the featurizer.
-    n_dropped_missing = 0
     if featurized_pids is not None:
         n_before = len(edges)
         keep = edges["id_i"].astype(int).isin(featurized_pids) & edges["id_j"].astype(int).isin(featurized_pids)
@@ -180,7 +180,7 @@ def load_edge_pools(
 
 
 # ---------------------------------------------------------------------------
-# MMP edge sampler (single class, featurization-agnostic)
+# MMP edge sampler (node-uniform; single sampling strategy)
 # ---------------------------------------------------------------------------
 class MMPEdgeSampler:
     """Iterate R1 training-pool edges in batches; yields pair-style batches.
@@ -194,25 +194,18 @@ class MMPEdgeSampler:
     per-peptide feature tensor produced by the backbone over those 2*B
     peptides. ``delta_y`` is a 1-d float tensor of ``pampa_diff`` values.
 
-    Scheduling modes:
-      * default (uniform):        one __iter__ is one full uniform pass over
-                                  the R1 pool.
-      * ``balance_by_zone=True``: each batch contains ``batch_size//2`` edges
-                                  from each of {directional = NEG∪POS, HARD}.
-      * ``sampler="node_uniform"``: each batch slot rotates through peptides
-                                    in shuffled order (no replacement at
-                                    peptide level), then samples an incident
-                                    edge uniformly. Equalises per-peptide
-                                    backbone exposure regardless of degree.
-      * ``sampler="node_balanced_uniform"``: half of each batch slot is from
-                                              target-source peptides, the
-                                              other half from non-target.
-                                              Requires ``peptide_source`` +
-                                              ``target_source``.
+    Sampling: **node-uniform**. Each batch slot deterministically cycles
+    through R1-pool peptides in shuffled order (no replacement at peptide
+    level — the cycler reshuffles when the list is exhausted), then draws
+    one edge uniformly from that peptide's incident edges (with replacement
+    at edge level). Effect: every peptide gets equal per-epoch backbone
+    exposure regardless of degree, which corrects for multi-source degree
+    imbalance. Epoch length: ``len(edges) // batch_size``.
 
-    The featurization step is fully decoupled: ``collate_fn`` is any callable
-    that takes a list of pids and returns a batch (chemprop BatchMolGraph,
-    PyG Batch, 3D dict, etc.). Same sampler class works for all 3 backends.
+    The featurization step is fully decoupled: ``collate_fn`` is any
+    callable that takes a list of pids and returns a batch (chemprop
+    BatchMolGraph, PyG Batch, 3D dict, etc.). Same sampler class works
+    for all 3 backends.
     """
 
     def __init__(
@@ -220,139 +213,29 @@ class MMPEdgeSampler:
         edges: pd.DataFrame,
         collate_fn: Callable[[list[int]], object],
         batch_size: int,
-        balance_by_zone: bool,
         seed: int,
-        sampler: str | None = None,
-        peptide_source: dict[int, str] | None = None,
-        target_source: str | None = None,
     ) -> None:
         if len(edges) == 0:
             raise ValueError("MMPEdgeSampler: empty training-pool edges")
         if batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
-        if sampler not in (None, "node_uniform", "node_balanced_uniform"):
-            raise ValueError(
-                f"MMPEdgeSampler: unknown sampler={sampler!r}; "
-                f"supported: None, 'node_uniform', 'node_balanced_uniform'"
-            )
-        if sampler == "node_balanced_uniform":
-            if target_source is None:
-                raise ValueError(
-                    "sampler='node_balanced_uniform' requires target_source"
-                )
-            if peptide_source is None:
-                raise ValueError(
-                    "sampler='node_balanced_uniform' requires peptide_source"
-                )
-            if batch_size % 2 != 0:
-                raise ValueError(
-                    f"batch_size must be divisible by 2 for "
-                    f"node_balanced_uniform; got {batch_size}"
-                )
 
         self._edges = edges.reset_index(drop=True)
         self._collate_fn = collate_fn
         self._batch_size = batch_size
-        self._balance_by_zone = balance_by_zone
-        self._sampler = sampler
         self._seed = seed
         self._rng = random.Random(seed)
-        self._peptide_source = peptide_source
-        self._target_source = target_source
 
-        if sampler in ("node_uniform", "node_balanced_uniform"):
-            pep_to_edges: dict[int, list[int]] = {}
-            for idx, row in self._edges.iterrows():
-                for pid in (int(row["id_i"]), int(row["id_j"])):
-                    pep_to_edges.setdefault(pid, []).append(idx)
-            self._pep_to_edges = pep_to_edges
-            self._peptides = list(pep_to_edges.keys())
-            self._n_batches = len(self._edges) // batch_size
-            if sampler == "node_balanced_uniform":
-                target_pep = [
-                    p for p in self._peptides if peptide_source.get(p) == target_source
-                ]
-                other_pep = [
-                    p for p in self._peptides if peptide_source.get(p) != target_source
-                ]
-                if not target_pep:
-                    raise ValueError(
-                        f"node_balanced_uniform: no R1-pool peptides for "
-                        f"target_source={target_source!r}"
-                    )
-                if not other_pep:
-                    raise ValueError(
-                        f"node_balanced_uniform: no R1-pool peptides outside "
-                        f"target_source={target_source!r}"
-                    )
-                self._target_pep = target_pep
-                self._other_pep = other_pep
-                self._per_half = batch_size // 2
-                # Cap n_batches so each target peptide sees the same expected
-                # per-epoch visit count as it would under node_uniform on the
-                # full pool. Without this cap a small target source over-
-                # saturates and overfits in epoch 1.
-                avg_visits_per_peptide = (
-                    batch_size * (len(self._edges) // batch_size) // len(self._peptides)
-                )
-                self._n_batches = max(
-                    1, avg_visits_per_peptide * len(target_pep) // self._per_half,
-                )
-        elif balance_by_zone:
-            if batch_size % 2 != 0:
-                raise ValueError(
-                    f"batch_size must be divisible by 2 for balanced sampling; "
-                    f"got {batch_size}"
-                )
-            self._per_bucket = batch_size // 2
-            directional_mask = self._edges.zone.isin(("NEG", "POS"))
-            self._bucket_indices: dict[str, list[int]] = {
-                "directional": list(self._edges.index[directional_mask]),
-                "HARD":        list(self._edges.index[self._edges.zone == "HARD"]),
-            }
-            for bucket, idx_list in self._bucket_indices.items():
-                if not idx_list:
-                    raise ValueError(
-                        f"R1 pool has no {bucket!r} edges; cannot use "
-                        f"balanced sampling"
-                    )
-            self._n_batches = len(self._edges) // batch_size
+        # peptide -> list of incident edge row indices
+        pep_to_edges: dict[int, list[int]] = {}
+        for idx, row in self._edges.iterrows():
+            for pid in (int(row["id_i"]), int(row["id_j"])):
+                pep_to_edges.setdefault(pid, []).append(idx)
+        self._pep_to_edges = pep_to_edges
+        self._peptides = list(pep_to_edges.keys())
+        self._n_batches = len(self._edges) // batch_size
 
     def __iter__(self) -> Iterator:
-        if self._sampler == "node_uniform":
-            yield from self._iter_node_uniform()
-        elif self._sampler == "node_balanced_uniform":
-            yield from self._iter_node_balanced_uniform()
-        elif self._balance_by_zone:
-            yield from self._iter_balanced()
-        else:
-            yield from self._iter_uniform()
-
-    def __len__(self) -> int:
-        if self._sampler in ("node_uniform", "node_balanced_uniform"):
-            return self._n_batches
-        if self._balance_by_zone:
-            return self._n_batches
-        return (len(self._edges) + self._batch_size - 1) // self._batch_size
-
-    # ---- iter strategies ----
-    def _iter_uniform(self):
-        order = list(self._edges.index)
-        self._rng.shuffle(order)
-        for start in range(0, len(order), self._batch_size):
-            yield self._build_batch(order[start:start + self._batch_size])
-
-    def _iter_balanced(self):
-        cycled = {b: self._cycle(idx) for b, idx in self._bucket_indices.items()}
-        for _ in range(self._n_batches):
-            batch_idx: list[int] = []
-            for bucket in ("directional", "HARD"):
-                for _ in range(self._per_bucket):
-                    batch_idx.append(next(cycled[bucket]))
-            self._rng.shuffle(batch_idx)
-            yield self._build_batch(batch_idx)
-
-    def _iter_node_uniform(self):
         pep_cycle = self._cycle(self._peptides)
         for _ in range(self._n_batches):
             batch_idx: list[int] = []
@@ -362,21 +245,11 @@ class MMPEdgeSampler:
                 batch_idx.append(e)
             yield self._build_batch(batch_idx)
 
-    def _iter_node_balanced_uniform(self):
-        target_cycle = self._cycle(self._target_pep)
-        other_cycle = self._cycle(self._other_pep)
-        for _ in range(self._n_batches):
-            batch_idx: list[int] = []
-            for _ in range(self._per_half):
-                p = next(target_cycle)
-                batch_idx.append(self._rng.choice(self._pep_to_edges[p]))
-            for _ in range(self._per_half):
-                p = next(other_cycle)
-                batch_idx.append(self._rng.choice(self._pep_to_edges[p]))
-            self._rng.shuffle(batch_idx)
-            yield self._build_batch(batch_idx)
+    def __len__(self) -> int:
+        return self._n_batches
 
     def _cycle(self, idx_list: list[int]) -> Iterator[int]:
+        """Infinite stream over ``idx_list``, reshuffled each cycle."""
         local_rng = random.Random(self._rng.random())
         while True:
             order = list(idx_list)
