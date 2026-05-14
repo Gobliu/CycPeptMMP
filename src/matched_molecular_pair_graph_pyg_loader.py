@@ -72,14 +72,33 @@ def smiles_to_pyg_data(smi: str) -> Data:
     )
 
 
-def _build_pyg_cache(peptides: pd.DataFrame) -> dict[int, Data]:
+def _build_pyg_cache(
+    peptides: pd.DataFrame,
+    rwse_walk_length: int | None = None,
+) -> dict[int, Data]:
     """Pre-featurize every peptide once. ``peptides`` needs
     ``CycPeptMPDB_ID`` and ``SMILES`` columns.
+
+    When ``rwse_walk_length`` is set, each ``Data`` object also gets
+    ``random_walk_pe`` of shape ``(num_nodes, rwse_walk_length)`` — the
+    Random Walk Structural Encoding used by the GraphGPS backbone.
+    Other PyG-loader consumers (attentivefp, gin_vn) pass ``None``.
     """
+    rwse_transform = None
+    if rwse_walk_length is not None:
+        if rwse_walk_length <= 0:
+            raise ValueError(
+                f"rwse_walk_length must be > 0; got {rwse_walk_length}"
+            )
+        from torch_geometric.transforms import AddRandomWalkPE
+        rwse_transform = AddRandomWalkPE(walk_length=rwse_walk_length)
     cache: dict[int, Data] = {}
     for pid, smi in zip(peptides["CycPeptMPDB_ID"], peptides["SMILES"]):
         try:
-            cache[int(pid)] = smiles_to_pyg_data(smi)
+            data = smiles_to_pyg_data(smi)
+            if rwse_transform is not None:
+                data = rwse_transform(data)
+            cache[int(pid)] = data
         except Exception as exc:
             raise ValueError(
                 f"OGB smiles2graph failed for peptide {pid}: {smi!r}"
@@ -145,6 +164,7 @@ class PeptidePairGraphPyGLoader:
         split_csv: Path,
         sources: dict[str, dict],
         split_k: int,
+        rwse_walk_length: int | None = None,
     ):
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
@@ -176,7 +196,9 @@ class PeptidePairGraphPyGLoader:
             "PeptidePairGraphPyGLoader: pre-featurising %d peptides via OGB...",
             len(peptides),
         )
-        self.pyg_lookup: dict[int, Data] = _build_pyg_cache(peptides)
+        self.pyg_lookup: dict[int, Data] = _build_pyg_cache(
+            peptides, rwse_walk_length=rwse_walk_length,
+        )
 
         role_col = f"strat_split_{split_k}"
         if role_col not in peptides.columns:

@@ -8,7 +8,7 @@ from typing import Any
 
 # Mirror of `_BACKBONE_REGISTRY` in src/matched_molecular_pair_graph_model.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
-_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn")
+_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +58,8 @@ def validate_matched_molecular_pair_graph_config(cfg: Any) -> None:
         _validate_attentivefp(backbone_block)
     elif kind == "gin_vn":
         _validate_gin_vn(backbone_block)
+    elif kind == "graphgps":
+        _validate_graphgps(backbone_block)
 
 
 # ---------------------------------------------------------------------------
@@ -150,6 +152,28 @@ def _validate_gin_vn(c: dict) -> None:
     if pool not in ("mean", "sum"):
         raise ValueError(
             f"backbone.gin_vn.graph_pool must be 'mean' or 'sum'; got {pool!r}"
+        )
+
+
+def _validate_graphgps(c: dict) -> None:
+    hidden = _require(c, "hidden_dim",       "backbone.graphgps", int)
+    _require(c, "num_layers",                "backbone.graphgps", int)
+    heads  = _require(c, "attn_heads",       "backbone.graphgps", int)
+    _require(c, "dropout",                   "backbone.graphgps", (int, float))
+    walk   = _require(c, "rwse_walk_length", "backbone.graphgps", int)
+    if walk <= 0:
+        raise ValueError(
+            f"backbone.graphgps.rwse_walk_length must be > 0; got {walk}"
+        )
+    if hidden % heads != 0:
+        raise ValueError(
+            f"backbone.graphgps.hidden_dim ({hidden}) must be divisible by "
+            f"attn_heads ({heads})"
+        )
+    pool = _require(c, "graph_pool", "backbone.graphgps", str)
+    if pool not in ("mean", "sum"):
+        raise ValueError(
+            f"backbone.graphgps.graph_pool must be 'mean' or 'sum'; got {pool!r}"
         )
 
 

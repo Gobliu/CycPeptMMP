@@ -211,6 +211,17 @@ def _build_loader_attentivefp(cfg: dict, repo_root: pathlib.Path):
     )
 
 
+def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
+    """PyG loader with RWSE precomputed per peptide (graphgps backbone)."""
+    from src.matched_molecular_pair_graph_pyg_loader import PeptidePairGraphPyGLoader
+    return PeptidePairGraphPyGLoader(
+        split_csv=repo_root / cfg["paths"]["split_csv"],
+        sources=_resolve_sources(cfg, repo_root),
+        split_k=cfg["data"]["split_k"],
+        rwse_walk_length=int(cfg["backbone"]["graphgps"]["rwse_walk_length"]),
+    )
+
+
 def _build_train_sampler_attentivefp(loader, edges_R1, training_cfg: dict):
     from src.matched_molecular_pair_graph_pyg_loader import EdgeBatchSamplerPyG
     return EdgeBatchSamplerPyG(
@@ -283,6 +294,16 @@ _BACKEND = {
         "to_device":           _to_device_painn3d,
         "set_train_mode":      _set_train_mode_painn3d,
         "set_eval_mode":       _set_eval_mode_painn3d,
+    },
+    # graphgps shares the OGB-featurized PyG data path with attentivefp;
+    # only the loader differs (RWSE precompute) and the backbone class.
+    "graphgps": {
+        "build_loader":        _build_loader_graphgps,
+        "build_train_sampler": _build_train_sampler_attentivefp,
+        "collate_eval":        _collate_eval_attentivefp,
+        "to_device":           _to_device_attentivefp,
+        "set_train_mode":      _set_train_mode_noop,
+        "set_eval_mode":       _set_eval_mode_noop,
     },
 }
 

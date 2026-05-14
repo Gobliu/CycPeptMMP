@@ -274,11 +274,94 @@ class _GINVNPairBackbone(nn.Module):
         return self._graph_pool(h, batch.batch)
 
 
+class _GraphGPSPairBackbone(nn.Module):
+    """GraphGPS encoder over OGB-featurized peptides + RWSE positional encoding.
+
+    Hybrid graph transformer (Rampášek et al. 2022): each layer combines a
+    local MPNN (GINEConv) with global self-attention. Atom inputs are
+    OGB categorical features projected by ``AtomEncoder`` plus Random Walk
+    Structural Encoding (RWSE), projected to ``hidden_dim`` and added to
+    the atom embedding. Bond features go through ``BondEncoder`` and are
+    consumed by the inner GINEConv inside each ``GPSConv`` layer.
+
+    Inputs are PyG ``Batch`` objects from
+    ``src.matched_molecular_pair_graph_pyg_loader.PeptidePairGraphPyGLoader``
+    built with ``rwse_walk_length`` set; the loader attaches
+    ``batch.random_walk_pe`` of shape ``(sum_atoms, walk_length)``.
+
+    Forward returns ``(n_peptides, hidden_dim)`` per-graph embeddings via
+    mean or sum pool — no scalar regression head; the pair head sees
+    feature vectors.
+
+    PyG / ogb imports are lazy so this module can be imported under envs
+    where PyG is absent.
+    """
+
+    def __init__(self, cfg: dict):
+        super().__init__()
+        from torch_geometric.nn import (
+            GPSConv, GINEConv, global_mean_pool, global_add_pool,
+        )
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
+
+        hidden      = int(cfg["hidden_dim"])
+        num_layers  = int(cfg["num_layers"])
+        attn_heads  = int(cfg["attn_heads"])
+        dropout     = float(cfg["dropout"])
+        walk_length = int(cfg["rwse_walk_length"])
+        graph_pool  = cfg["graph_pool"]
+
+        if hidden % attn_heads != 0:
+            raise ValueError(
+                f"backbone.graphgps.hidden_dim ({hidden}) must be divisible by "
+                f"attn_heads ({attn_heads})"
+            )
+
+        self.atom_encoder = AtomEncoder(emb_dim=hidden)
+        self.bond_encoder = BondEncoder(emb_dim=hidden)
+        # RWSE projector: walk_length-d return-probability vector -> hidden
+        self.rwse_encoder = nn.Sequential(
+            nn.Linear(walk_length, hidden),
+            nn.ReLU(),
+            nn.Linear(hidden, hidden),
+        )
+
+        self.convs = nn.ModuleList()
+        for _ in range(num_layers):
+            gine_mlp = nn.Sequential(
+                nn.Linear(hidden, hidden),
+                nn.ReLU(),
+                nn.Linear(hidden, hidden),
+            )
+            mpnn = GINEConv(gine_mlp, edge_dim=hidden)
+            self.convs.append(
+                GPSConv(channels=hidden, conv=mpnn, heads=attn_heads, dropout=dropout)
+            )
+
+        if graph_pool == "mean":
+            self._graph_pool = global_mean_pool
+        elif graph_pool == "sum":
+            self._graph_pool = global_add_pool
+        else:
+            raise ValueError(
+                f"backbone.graphgps.graph_pool must be 'mean' or 'sum'; got {graph_pool!r}"
+            )
+        self.out_dim: int = hidden
+
+    def forward(self, batch) -> torch.Tensor:
+        x = self.atom_encoder(batch.x) + self.rwse_encoder(batch.random_walk_pe)
+        edge_attr = self.bond_encoder(batch.edge_attr)
+        for conv in self.convs:
+            x = conv(x, batch.edge_index, batch.batch, edge_attr=edge_attr)
+        return self._graph_pool(x, batch.batch)
+
+
 _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
     "chemprop2d":  _ChempropBackbone,
     "painn3d":     _PaiNN3DBackbone,
     "attentivefp": _AttentiveFPPairBackbone,
     "gin_vn":      _GINVNPairBackbone,
+    "graphgps":    _GraphGPSPairBackbone,
 }
 
 
