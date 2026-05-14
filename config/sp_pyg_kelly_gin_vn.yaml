@@ -1,5 +1,5 @@
 # PyG single-peptide baseline: GIN with virtual node (GINEConv variant).
-# Same training-budget hp as pyg_baseline_kelly_attentivefp.yaml so AFP vs
+# Same training-budget hp as sp_pyg_kelly_attentivefp.yaml so AFP vs
 # GIN-VN single-peptide is hp-fair on the training-budget axis.
 #
 # Model hp follow OGB's canonical 2D-GNN baseline (Hu et al. 2020) but
@@ -8,7 +8,7 @@
 
 paths:
   split_csv:       /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_canonical.csv
-  experiments_dir: experiments/pyg_baseline_kelly_gin_vn/split0
+  experiments_dir: experiments/sp_pyg_kelly_gin_vn/split0
 
 data:
   split_k: 0

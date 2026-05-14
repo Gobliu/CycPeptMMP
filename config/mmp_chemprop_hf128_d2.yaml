@@ -7,8 +7,8 @@
 # Run with:
 #   kind == chemprop2d:  conda activate chemprop
 #   kind == painn3d:     conda activate ensemformer
-#   python scripts/main_train_matched_molecular_pair_graph.py \
-#       --config config/matched_molecular_pair_graph.yaml
+#   python scripts/main_train_mmp.py \
+#       --config config/mmp.yaml
 #
 # See:
 #   docs/design/peptide-pair-distance.md       — distance rule

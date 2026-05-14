@@ -2,7 +2,7 @@
 # AttentiveFP per-peptide encoder, node_uniform sampler, cutoff=3, and the
 # noclip training-pair filter (all pairs with |pampa_i|==1 or |pampa_j|==1
 # dropped). Backbone counterpart to
-# matched_molecular_pair_graph_multisource_fair_hf128_nodeuniform_cutoff3_noclip.yaml
+# mmp_multisource_fair_hf128_nodeuniform_cutoff3_noclip.yaml
 # -- the per-backbone direct comparison to chemprop2d noclip in
 # docs/experiment/pampa-clipping-effect-on-pair-graph-training.md §8.
 #

@@ -2,8 +2,8 @@
 peptide featurization (OGB ``smiles2graph`` 9-d atom feats incl. chirality
 + 3-d bond feats incl. E/Z stereo).
 
-Parallel to ``matched_molecular_pair_graph_loader.py`` (chemprop-bound)
-and ``matched_molecular_pair_graph_3d_loader.py`` (painn3d). All three
+Parallel to ``mmp_chemprop_loader.py`` (chemprop-bound)
+and ``mmp_3d_loader.py`` (painn3d). All three
 files share the same regime-bucketing rules and per-source pair-graph
 filtering; only the per-peptide featurization + per-batch collate differ.
 
@@ -265,7 +265,7 @@ class EdgeBatchSamplerPyG:
     ):
         # `sampler`, when set, takes precedence over `balance_by_zone`.
         # Mirrors the chemprop ``EdgeBatchSampler`` API (see
-        # matched_molecular_pair_graph_loader.py). Supported value:
+        # mmp_chemprop_loader.py). Supported value:
         # "node_uniform" — for each batch slot, draw a peptide from a
         # without-replacement cycle of all R1-touching peptides (so each
         # peptide gets equal exposure regardless of degree), then draw one

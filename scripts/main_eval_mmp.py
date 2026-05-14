@@ -1,7 +1,7 @@
 """Pair-level evaluation of the matched-molecular-pair-graph siamese-F model.
 
 Backbone-agnostic: dispatches via the `_BACKEND` registry from
-scripts.main_train_matched_molecular_pair_graph (same registry the train
+scripts.main_train_mmp (same registry the train
 script uses). The per-run config.yaml dictates which backbone is loaded.
 
 For each split whose checkpoint is available at
@@ -17,7 +17,7 @@ For each split whose checkpoint is available at
      DIRECTIONAL MAE, 2x2 confusion matrix on |Δy|>0.43, accuracy /
      precision / recall / F1, per-modification-type MAE).
 
-Output schema is identical to scripts/main_eval_chemprop_baseline_pair.py
+Output schema is identical to scripts/main_eval_sp_chemprop.py
 so the two pickles can be merged on (split, regime, id_i, id_j) for
 row-by-row pair-vs-baseline diffing. Per-peptide columns
 `pampa_pred_i` / `pampa_pred_j` are NaN for the pair model (it
@@ -28,7 +28,7 @@ Run env depends on backbone.kind in the per-run config.yaml:
     painn3d    -> conda activate ensemformer
 
 Usage:
-    python scripts/main_eval_matched_molecular_pair_graph.py [--splits 0] \\
+    python scripts/main_eval_mmp.py [--splits 0] \\
         [--run-version 1]
 """
 
@@ -46,11 +46,11 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.matched_molecular_pair_graph_3d_loader import REGIMES                # noqa: E402
-from src.matched_molecular_pair_graph_model import (                          # noqa: E402
-    MatchedMolecularPairGraphModel,
+from src.mmp_3d_loader import REGIMES                # noqa: E402
+from src.mmp_model import (                          # noqa: E402
+    MMPModel,
 )
-from scripts.main_train_matched_molecular_pair_graph import _BACKEND          # noqa: E402
+from scripts.main_train_mmp import _BACKEND          # noqa: E402
 
 
 _DEFAULTS = {
@@ -62,7 +62,7 @@ _TAU = 0.43
 
 
 # ---------------------------------------------------------------------------
-# Metrics  (kept identical to scripts/main_eval_chemprop_baseline_pair.py
+# Metrics  (kept identical to scripts/main_eval_sp_chemprop.py
 # so the two outputs share schema; will refactor into src/pair_metrics.py
 # later if needed)
 # ---------------------------------------------------------------------------
@@ -238,7 +238,7 @@ def predict_edges_multiframe(
     Both modes: 2 * batch_size * n_frames peptide-instances per backbone call.
     With batch_size=8, n_frames=10: 160 instances/batch -- fits with headroom.
     """
-    from src.matched_molecular_pair_graph_3d_loader import collate_peptides_3d
+    from src.mmp_3d_loader import collate_peptides_3d
 
     if avg_mode not in ("cartesian", "embeddings"):
         raise ValueError(f"avg_mode must be 'cartesian' or 'embeddings'; got {avg_mode!r}")
@@ -347,7 +347,7 @@ def eval_one_split(split_k, runs_dir, run_version, n_frames, avg_mode, device):
             f"n_frames={n_frames} only meaningful for painn3d; got kind={kind!r}"
         )
 
-    model = MatchedMolecularPairGraphModel(
+    model = MMPModel(
         backbone_cfg=cfg["backbone"], head_cfg=cfg["head"],
     ).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)

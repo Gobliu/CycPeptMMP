@@ -1,16 +1,14 @@
-# Pair-graph siamese-F model on Kelly-only with OLD-baseline-matched hp,
-# task_type=regression. Same hp as
-# matched_molecular_pair_graph_kelly_old_match.yaml except the head outputs
-# Δy regression (MSE loss) instead of classification logits (BCE loss).
-#
-# Tests whether the pair-graph architecture (siamese-F encoder + concat-MLP
-# head + swap-aug) outperforms chemprop CLI single-peptide regression
-# under matched OLD-baseline hp on the same Kelly-only strat_split data.
+# Pair-graph siamese-F regression on Kelly-only with OLD-baseline-matched hp
+# at hf=128. Same as
+# mmp_kelly_old_match_regression.yaml except
+# backbone.chemprop2d.hidden_dim: 300 -> 128. Tests whether the pair-graph
+# regression gets the same hf=128 fair-chemprop F1 (~0.62 R2_test) under
+# matched OLD-hp training conditions, on Kelly-only strat_split.
 
 paths:
   split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
   cache_pt:  data/kelly_data_split_hexane+water_noH_chemprop72d.pt
-  experiments_dir: experiments/mmp_graph_regression_kelly_old_match/split0
+  experiments_dir: experiments/mmp_graph_reg_oldmatch_hf128_seed42/split0
 
 data:
   split_k: 0
@@ -24,7 +22,7 @@ data:
 backbone:
   kind: chemprop2d
   chemprop2d:
-    hidden_dim:  300
+    hidden_dim:  128
     depth:       3
     dropout:     0.0
     aggregation: norm
@@ -38,7 +36,7 @@ backbone:
 head:
   hidden_dim: 512
   dropout:    0.2
-  task_type:  regression       # <-- only difference vs old_match.yaml: regression head, MSE loss
+  task_type:  regression
 
 training:
   seed:            42

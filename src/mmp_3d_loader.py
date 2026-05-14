@@ -1,6 +1,6 @@
 """Loader for the 3D pair-graph training pipeline (PaiNN backbone).
 
-Mirror of ``src/matched_molecular_pair_graph_loader.py`` (chemprop / 2D), but
+Mirror of ``src/mmp_chemprop_loader.py`` (chemprop / 2D), but
 each peptide is featurized as ``(h, x, edges)`` for a 3D backbone:
   - ``h``     (N_atoms, 72)  chemprop MultiHotAtomFeaturizer.v2 features
                              (read directly from the preprocessed cache).
@@ -212,7 +212,7 @@ class PeptidePairGraph3DLoader:
 
         # Local imports of the validation/loader helpers from the 2D loader,
         # which live in the same package.
-        from src.matched_molecular_pair_graph_loader import (
+        from src.mmp_chemprop_loader import (
             _validate_sources, _load_and_filter_source,
         )
         _validate_sources(sources)

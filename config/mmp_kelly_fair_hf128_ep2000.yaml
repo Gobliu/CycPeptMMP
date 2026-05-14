@@ -1,6 +1,6 @@
 # Pair-graph siamese-F regression on Kelly-only at hf=128, fair-sweep hp
 # extended to ep=2000 / pat=200 (apples-to-apples vs chemprop ep=2000 run).
-# Same as matched_molecular_pair_graph_kelly_fair_hf128.yaml except
+# Same as mmp_kelly_fair_hf128.yaml except
 # max_epochs 500 -> 2000 and patience 100 -> 200.
 
 paths:

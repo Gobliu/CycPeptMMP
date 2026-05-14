@@ -41,8 +41,8 @@ Run env: depends on ``backbone.kind``:
     painn3d    -> conda activate ensemformer  (no chemprop dependency)
 
 Usage:
-    python scripts/main_train_matched_molecular_pair_graph.py \\
-        --config config/matched_molecular_pair_graph.yaml
+    python scripts/main_train_mmp.py \\
+        --config config/mmp.yaml
 """
 
 import argparse
@@ -60,16 +60,16 @@ from torch import nn
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.matched_molecular_pair_graph_3d_loader import (
+from src.mmp_3d_loader import (
     PeptidePairGraph3DLoader,
     EdgeBatchSampler3D,
     collate_peptides_3d,
 )
-# matched_molecular_pair_graph_loader imports chemprop at module level —
+# mmp_loader imports chemprop at module level —
 # import it lazily inside the chemprop2d backend helpers so the painn3d
 # path can run under the chemprop-free `ensemformer` env.
-from src.matched_molecular_pair_graph_model import MatchedMolecularPairGraphModel
-from src.config_validation import validate_matched_molecular_pair_graph_config
+from src.mmp_model import MMPModel
+from src.config_validation import validate_mmp_config
 from src.callbacks import EarlyStoppingCallback
 from src.loggers import LoggerCollection, CSVLogger, TensorBoardLogger
 from src.utils import seed_everything, get_next_version, print_parameters_count
@@ -109,7 +109,7 @@ def _resolve_sources(cfg: dict, repo_root: pathlib.Path) -> dict[str, dict]:
 
 
 def _build_loader_chemprop2d(cfg: dict, repo_root: pathlib.Path):
-    from src.matched_molecular_pair_graph_loader import PeptidePairGraphLoader
+    from src.mmp_chemprop_loader import PeptidePairGraphLoader
     return PeptidePairGraphLoader(
         split_csv=repo_root / cfg["paths"]["split_csv"],
         sources=_resolve_sources(cfg, repo_root),
@@ -130,7 +130,7 @@ def _build_loader_painn3d(cfg: dict, repo_root: pathlib.Path):
 
 
 def _build_train_sampler_chemprop2d(loader, edges_R1, training_cfg: dict):
-    from src.matched_molecular_pair_graph_loader import EdgeBatchSampler
+    from src.mmp_chemprop_loader import EdgeBatchSampler
     return EdgeBatchSampler(
         edges=edges_R1,
         molgraph_lookup=loader.molgraph_lookup,
@@ -203,7 +203,7 @@ def _set_eval_mode_noop(loader):
 
 
 def _build_loader_attentivefp(cfg: dict, repo_root: pathlib.Path):
-    from src.matched_molecular_pair_graph_pyg_loader import PeptidePairGraphPyGLoader
+    from src.mmp_pyg_loader import PeptidePairGraphPyGLoader
     return PeptidePairGraphPyGLoader(
         split_csv=repo_root / cfg["paths"]["split_csv"],
         sources=_resolve_sources(cfg, repo_root),
@@ -213,7 +213,7 @@ def _build_loader_attentivefp(cfg: dict, repo_root: pathlib.Path):
 
 def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
     """PyG loader with RWSE precomputed per peptide (graphgps backbone)."""
-    from src.matched_molecular_pair_graph_pyg_loader import PeptidePairGraphPyGLoader
+    from src.mmp_pyg_loader import PeptidePairGraphPyGLoader
     return PeptidePairGraphPyGLoader(
         split_csv=repo_root / cfg["paths"]["split_csv"],
         sources=_resolve_sources(cfg, repo_root),
@@ -223,7 +223,7 @@ def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
 
 
 def _build_train_sampler_attentivefp(loader, edges_R1, training_cfg: dict):
-    from src.matched_molecular_pair_graph_pyg_loader import EdgeBatchSamplerPyG
+    from src.mmp_pyg_loader import EdgeBatchSamplerPyG
     return EdgeBatchSamplerPyG(
         edges=edges_R1,
         pyg_lookup=loader.pyg_lookup,
@@ -235,7 +235,7 @@ def _build_train_sampler_attentivefp(loader, edges_R1, training_cfg: dict):
 
 
 def _collate_eval_attentivefp(loader, rows):
-    from src.matched_molecular_pair_graph_pyg_loader import collate_peptides_pyg
+    from src.mmp_pyg_loader import collate_peptides_pyg
     pids = (
         [int(p) for p in rows["id_i"]]
         + [int(p) for p in rows["id_j"]]
@@ -277,7 +277,7 @@ _BACKEND = {
         "set_eval_mode":       _set_eval_mode_noop,
     },
     # gin_vn shares the OGB-featurized PyG data path with attentivefp;
-    # only the backbone class (built by `MatchedMolecularPairGraphModel`)
+    # only the backbone class (built by `MMPModel`)
     # differs.
     "gin_vn": {
         "build_loader":        _build_loader_attentivefp,
@@ -315,7 +315,7 @@ def load_config(config_path: pathlib.Path) -> dict:
     """Load YAML and validate against the matched-molecular-pair-graph schema."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
-    validate_matched_molecular_pair_graph_config(cfg)
+    validate_mmp_config(cfg)
     return cfg
 
 
@@ -357,7 +357,7 @@ def setup_logging(run_dir: pathlib.Path, cfg: dict) -> None:
 # Training step (backbone-agnostic; only `to_device` is backend-specific)
 # ---------------------------------------------------------------------------
 def train_one_epoch(
-    model: MatchedMolecularPairGraphModel,
+    model: MMPModel,
     sampler,
     optimizer: torch.optim.Optimizer,
     criterion: nn.Module,
@@ -433,7 +433,7 @@ def train_one_epoch(
 # Eval step (one pool at a time; backbone-agnostic via collate_eval/to_device)
 # ---------------------------------------------------------------------------
 def evaluate_pool(
-    model: MatchedMolecularPairGraphModel,
+    model: MMPModel,
     edges,                              # pd.DataFrame with id_i, id_j, pampa_diff, zone, events
     *,
     loader,
@@ -596,7 +596,7 @@ def main(config_path: pathlib.Path) -> None:
 
     # 3. Model — backbone (registry-dispatched) + concat-MLP head.
     device = torch.device("cuda")
-    model = MatchedMolecularPairGraphModel(
+    model = MMPModel(
         backbone_cfg=cfg["backbone"],
         head_cfg=cfg["head"],
     ).to(device)
@@ -748,7 +748,7 @@ def main(config_path: pathlib.Path) -> None:
             logging.info("Early stopping at epoch %d.", epoch)
             break
 
-    # Test eval is NOT done here. Run scripts/main_eval_matched_molecular_pair_graph.py
+    # Test eval is NOT done here. Run scripts/main_eval_mmp.py
     # against this run's saved best checkpoint to produce per-regime / per-zone /
     # confusion-matrix reports — same convention as the chemprop baseline pipeline.
     logging.info("Done. Best %s: %.4f", val_metric_key, best_val)

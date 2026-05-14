@@ -1,6 +1,6 @@
 # PyG 2D-GNN single-peptide baseline on Kelly-only PAMPA_norm regression.
 # Same training-budget hp as the chemprop / pair-graph fair-sweep
-# (matched_molecular_pair_graph_kelly_fair_hf128.yaml) so any cross-method
+# (mmp_kelly_fair_hf128.yaml) so any cross-method
 # comparison is hp-fair on the training-budget axis.
 #
 # To switch model: change `model.kind` and replace `model.hp` with the
@@ -8,7 +8,7 @@
 
 paths:
   split_csv:       /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_canonical.csv
-  experiments_dir: experiments/pyg_baseline_kelly_attentivefp/split0
+  experiments_dir: experiments/sp_pyg_kelly_attentivefp/split0
 
 data:
   split_k: 0

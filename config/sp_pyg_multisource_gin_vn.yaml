@@ -1,11 +1,11 @@
 # GIN-VN single-peptide PAMPA_norm regression on multi-source
 # CycPeptMPDB-4D_postWuXi.csv (5142 peptides: Kelly + Wang + Naylor +
 # Furukawa + Townsend). Same hp as the Kelly-only GIN-VN single sweep
-# (pyg_baseline_kelly_gin_vn.yaml), only the split_csv path differs.
+# (sp_pyg_kelly_gin_vn.yaml), only the split_csv path differs.
 
 paths:
   split_csv:       /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
-  experiments_dir: experiments/pyg_baseline_multisource_gin_vn/split0
+  experiments_dir: experiments/sp_pyg_multisource_gin_vn/split0
 
 data:
   split_k: 0

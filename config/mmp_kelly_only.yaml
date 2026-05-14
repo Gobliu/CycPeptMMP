@@ -1,6 +1,6 @@
 # Matched-molecular-pair graph siamese-F training -- Kelly-only classifier.
 #
-# Same hyperparameters as config/matched_molecular_pair_graph.yaml but
+# Same hyperparameters as config/mmp.yaml but
 # uses ONLY the Kelly source (drops Townsend / Furukawa / Naylor / Wang
 # from data.sources). All other settings (backbone, head, training schedule)
 # are unchanged.
@@ -12,13 +12,13 @@
 #
 # Run with:
 #   conda activate chemprop
-#   python scripts/main_train_matched_molecular_pair_graph.py \
-#       --config config/matched_molecular_pair_graph_kelly_only.yaml
+#   python scripts/main_train_mmp.py \
+#       --config config/mmp_kelly_only.yaml
 #
 # Or for the 10-split sweep:
 #   OUT_BASE=experiments/mmp_graph_classifier_kelly \
 #   EXPERIMENTS_DIR_REL=experiments/mmp_graph_classifier_kelly \
-#   TEMPLATE_CFG=config/matched_molecular_pair_graph_kelly_only.yaml \
+#   TEMPLATE_CFG=config/mmp_kelly_only.yaml \
 #   bash scripts/train_pair_graph_all_splits.sh
 
 paths:

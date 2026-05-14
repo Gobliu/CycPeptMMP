@@ -1,6 +1,6 @@
 # Pair-graph siamese-F regression on Kelly-only with AttentiveFP backbone.
 # Same training-budget hp as the chemprop / pair-graph fair-sweep ep=2000
-# (matched_molecular_pair_graph_kelly_fair_hf128_ep2000.yaml) so AttentiveFP
+# (mmp_kelly_fair_hf128_ep2000.yaml) so AttentiveFP
 # vs chemprop2d as backbone is hp-fair on the training-budget axis.
 #
 # Run env: ensemformer  (PyG + ogb; no chemprop).

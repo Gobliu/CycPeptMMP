@@ -1,7 +1,7 @@
 """Pair-level evaluation of PyG 2D-baseline single-peptide regressors
 (AttentiveFP / GIN-VN / GraphGPS).
 
-Same anchor-truth pair eval as ``main_eval_chemprop_baseline_pair.py``,
+Same anchor-truth pair eval as ``main_eval_sp_chemprop.py``,
 but the per-peptide predictions come from the PyG trainer's already-
 written ``per_peptide_predictions.csv`` instead of ``chemprop predict``.
 
@@ -30,11 +30,11 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.matched_molecular_pair_graph_loader import (    # noqa: E402
+from src.mmp_chemprop_loader import (    # noqa: E402
     PeptidePairGraphLoader,
     REGIMES,
 )
-from scripts.main_eval_chemprop_baseline_pair import (    # noqa: E402
+from scripts.main_eval_sp_chemprop import (    # noqa: E402
     compute_pair_metrics,
     extract_type,
     _resolve_sources,

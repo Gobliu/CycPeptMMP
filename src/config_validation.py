@@ -6,7 +6,7 @@ Fast-fail on missing or invalid YAML keys before any training setup runs.
 from typing import Any
 
 
-# Mirror of `_BACKBONE_REGISTRY` in src/matched_molecular_pair_graph_model.py.
+# Mirror of `_BACKBONE_REGISTRY` in src/mmp_model.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
 _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
@@ -14,8 +14,8 @@ _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-def validate_matched_molecular_pair_graph_config(cfg: Any) -> None:
-    """Validate config for `scripts/main_train_matched_molecular_pair_graph.py`.
+def validate_mmp_config(cfg: Any) -> None:
+    """Validate config for `scripts/main_train_mmp.py`.
 
     Raises KeyError / TypeError / ValueError on the first problem found.
 

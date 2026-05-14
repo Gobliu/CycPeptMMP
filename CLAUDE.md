@@ -5,6 +5,8 @@ IMPORTANT: Where to save what:
 - **Project notes, design decisions, working constraints** → this file (`CLAUDE.md` at repo root)
 - **Auto-memory (`~/.claude/.../memory/`)** → only user preferences, env setup, feedback. Never experiment results.
 
+**Terminology:** `sp` = single-peptide model (one peptide → predicts scalar `y`); `mmp` = matched-molecular-pair model (two peptides → predicts `Δy`). Used as prefixes in script and config names — `main_train_sp_*.py` / `main_train_mmp.py`, `config/sp_*.yaml` / `config/mmp_*.yaml`.
+
 ## Project Snapshot
 EnsemFormer trains CycloFormer for cyclic peptide membrane permeability regression from multi-conformer 3D molecular inputs.
 

@@ -22,7 +22,7 @@ the registry.
                Not antisymmetric by construction — antisymmetry is learned
                via the swap-augmented training loss.
 
-  MatchedMolecularPairGraphModel : composes Backbone + PairHead.
+  MMPModel : composes Backbone + PairHead.
 
 See docs/design/mmp-architecture-and-sampling-design.md §4 for the
 architecture rationale.
@@ -110,7 +110,7 @@ class _PaiNN3DBackbone(nn.Module):
 
     forward(batch) -> (n_peptides, hidden_nf), where ``batch`` is the dict
     produced by ``collate_peptides_3d`` from
-    ``src.matched_molecular_pair_graph_3d_loader``:
+    ``src.mmp_3d_loader``:
         h               (sum_atoms, 72)        float32
         x               (sum_atoms, 3)         float32
         edges           list[Tensor, Tensor]
@@ -150,7 +150,7 @@ class _AttentiveFPPairBackbone(nn.Module):
 
     Replaces chemprop's D-MPNN with PyG's AttentiveFP for the 2D
     pair-graph siamese-F architecture. Inputs are PyG ``Batch`` objects
-    produced by ``src.matched_molecular_pair_graph_pyg_loader``:
+    produced by ``src.mmp_pyg_loader``:
 
         batch.x          (sum_atoms, 9)   long   — OGB atom feats (incl. chirality)
         batch.edge_index (2, sum_edges)   long
@@ -285,7 +285,7 @@ class _GraphGPSPairBackbone(nn.Module):
     consumed by the inner GINEConv inside each ``GPSConv`` layer.
 
     Inputs are PyG ``Batch`` objects from
-    ``src.matched_molecular_pair_graph_pyg_loader.PeptidePairGraphPyGLoader``
+    ``src.mmp_pyg_loader.PeptidePairGraphPyGLoader``
     built with ``rwse_walk_length`` set; the loader attaches
     ``batch.random_walk_pe`` of shape ``(sum_atoms, walk_length)``.
 
@@ -418,7 +418,7 @@ class PairHead(nn.Module):
 # ---------------------------------------------------------------------------
 # Composed model
 # ---------------------------------------------------------------------------
-class MatchedMolecularPairGraphModel(nn.Module):
+class MMPModel(nn.Module):
     """Backbone + PairHead, composed.
 
     For training and per-pool eval the caller should:

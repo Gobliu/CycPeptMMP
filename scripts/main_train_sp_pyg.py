@@ -2,9 +2,9 @@
 GraphGPS) on Kelly-only PAMPA_norm regression.
 
 YAML-config-driven (same convention as
-``scripts/main_train_matched_molecular_pair_graph.py``). Output mirrors
+``scripts/main_train_mmp.py``). Output mirrors
 the chemprop CLI baseline so the existing pair-eval pipeline
-(``scripts/main_eval_chemprop_baseline_pair.py``) can consume it after
+(``scripts/main_eval_sp_chemprop.py``) can consume it after
 a small adapter:
 
     <experiments_dir>/
@@ -16,8 +16,8 @@ a small adapter:
 
 Run:
     conda activate ensemformer
-    python scripts/main_train_pyg_baseline.py \\
-        --config config/pyg_baseline_kelly_attentivefp.yaml
+    python scripts/main_train_sp_pyg.py \\
+        --config config/sp_pyg_kelly_attentivefp.yaml
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ from src.utils import seed_everything, get_next_version  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
     parser.add_argument("--config", type=pathlib.Path, required=True,
-                        help="YAML config; see config/pyg_baseline_kelly_attentivefp.yaml")
+                        help="YAML config; see config/sp_pyg_kelly_attentivefp.yaml")
     args = parser.parse_args()
 
     cfg = yaml.safe_load(args.config.read_text())

@@ -37,7 +37,7 @@ real diagnostic for the baseline, not training-set fit.
 
 Run:
     conda activate chemprop
-    python scripts/main_eval_chemprop_baseline_pair.py
+    python scripts/main_eval_sp_chemprop.py
 """
 
 import argparse
@@ -54,7 +54,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.matched_molecular_pair_graph_loader import (    # noqa: E402
+from src.mmp_chemprop_loader import (    # noqa: E402
     PeptidePairGraphLoader,
     REGIMES,
 )
@@ -65,7 +65,7 @@ from src.matched_molecular_pair_graph_loader import (    # noqa: E402
 # ---------------------------------------------------------------------------
 _DEFAULTS = {
     "baseline_dir": _REPO_ROOT / "experiments" / "chemprop_baseline_multisource_hf128",
-    "config":       _REPO_ROOT / "config" / "matched_molecular_pair_graph.yaml",
+    "config":       _REPO_ROOT / "config" / "mmp.yaml",
     "output_dir":   _REPO_ROOT / "experiments" / "chemprop_baseline_multisource_hf128" / "pair_eval",
 }
 
