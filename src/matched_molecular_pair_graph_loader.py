@@ -203,6 +203,14 @@ class PeptidePairGraphLoader:
         }
         n_dropped = edges.regime.isna().sum()
 
+        # Per-peptide source membership (each peptide belongs to exactly one source
+        # since pair edges are built within-source). Populated from the edges'
+        # `source` column so the sampler can support target-vs-rest balancing.
+        self.peptide_source: dict[int, str] = {}
+        for src_name, id_i, id_j in zip(edges["source"], edges["id_i"], edges["id_j"]):
+            self.peptide_source.setdefault(int(id_i), src_name)
+            self.peptide_source.setdefault(int(id_j), src_name)
+
         self._split_k = split_k
 
         logging.info(
@@ -269,23 +277,39 @@ class EdgeBatchSampler:
         balance_by_zone: bool,
         seed: int,
         sampler: str | None = None,
+        peptide_source: dict[int, str] | None = None,
+        target_source: str | None = None,
     ):
-        # `sampler`, when set, takes precedence over `balance_by_zone`. Recognised
-        # values: "node_uniform" — for each batch slot, sample a peptide uniformly
-        # from those present in the R1 edge pool, then sample uniformly from the
-        # edges incident to it. Equalises per-peptide backbone exposure and
-        # naturally upweights edges touching low-degree peptides. `balance_by_zone`
-        # is ignored under `sampler="node_uniform"` because the zone balance is
-        # left to fall out of the natural pool distribution.
+        # `sampler`, when set, takes precedence over `balance_by_zone`. Recognised values:
+        #   "node_uniform"   — for each batch slot, sample a peptide uniformly from
+        #                      those present in the R1 edge pool, then sample uniformly
+        #                      from the edges incident to it. Equalises per-peptide
+        #                      backbone exposure.
+        #   "node_balanced_uniform" — half of each batch slot is drawn from the designated
+        #                      target source's peptides (node-uniform within target),
+        #                      the other half is drawn from all non-target peptides
+        #                      (node-uniform within non-target). Used for the
+        #                      Naylor-target experiment to give the small target
+        #                      source 50% per-batch presence in cp-balanced-style.
+        # `balance_by_zone` is ignored when a sampler is set.
         if len(edges) == 0:
             raise ValueError("EdgeBatchSampler: empty training-pool edges")
         if batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
-        if sampler not in (None, "node_uniform"):
+        if sampler not in (None, "node_uniform", "node_balanced_uniform"):
             raise ValueError(
                 f"EdgeBatchSampler: unknown sampler={sampler!r}; "
-                f"supported: None (uses balance_by_zone), 'node_uniform'"
+                f"supported: None (uses balance_by_zone), 'node_uniform', 'node_balanced_uniform'"
             )
+        if sampler == "node_balanced_uniform":
+            if target_source is None:
+                raise ValueError("sampler='node_balanced_uniform' requires target_source to be set")
+            if peptide_source is None:
+                raise ValueError("sampler='node_balanced_uniform' requires peptide_source mapping")
+            if batch_size % 2 != 0:
+                raise ValueError(
+                    f"batch_size must be divisible by 2 for node_balanced_uniform sampling; got {batch_size}"
+                )
 
         self._edges = edges.reset_index(drop=True)
         self._molgraph_lookup = molgraph_lookup
@@ -294,8 +318,10 @@ class EdgeBatchSampler:
         self._sampler = sampler
         self._seed = seed
         self._rng = random.Random(seed)
+        self._peptide_source = peptide_source
+        self._target_source = target_source
 
-        if sampler == "node_uniform":
+        if sampler in ("node_uniform", "node_balanced_uniform"):
             # Build peptide -> list of incident edge indices over the R1 pool.
             pep_to_edges: dict[int, list[int]] = {}
             for idx, row in self._edges.iterrows():
@@ -306,6 +332,29 @@ class EdgeBatchSampler:
             # Epoch length matches the edge-uniform pool size so backbone-step
             # budget is comparable to the existing samplers.
             self._n_batches = len(self._edges) // batch_size
+            if sampler == "node_balanced_uniform":
+                target_pep = [p for p in self._peptides if peptide_source.get(p) == target_source]
+                other_pep  = [p for p in self._peptides if peptide_source.get(p) != target_source]
+                if not target_pep:
+                    raise ValueError(
+                        f"node_balanced_uniform: no R1-pool peptides found for target_source={target_source!r}"
+                    )
+                if not other_pep:
+                    raise ValueError(
+                        f"node_balanced_uniform: no R1-pool peptides outside target_source={target_source!r}"
+                    )
+                self._target_pep = target_pep
+                self._other_pep  = other_pep
+                self._per_half = batch_size // 2
+                # Match per-peptide visit count to what node_uniform on the
+                # full pool would give for any one peptide. Without this cap,
+                # node_balanced_uniform with a small target source would visit each
+                # target peptide ~ (n_other / n_target) more times per epoch
+                # than node_uniform's average — over-saturating the small
+                # source and inducing extreme epoch-1 overfit. Cap below
+                # restores node_uniform-equivalent target-side exposure.
+                avg_visits_per_peptide = batch_size * (len(self._edges) // batch_size) // len(self._peptides)
+                self._n_batches = max(1, avg_visits_per_peptide * len(target_pep) // self._per_half)
         elif balance_by_zone:
             if batch_size % 2 != 0:
                 raise ValueError(
@@ -327,13 +376,15 @@ class EdgeBatchSampler:
     def __iter__(self) -> Iterator:
         if self._sampler == "node_uniform":
             yield from self._iter_node_uniform()
+        elif self._sampler == "node_balanced_uniform":
+            yield from self._iter_node_balanced_uniform()
         elif self._balance_by_zone:
             yield from self._iter_balanced()
         else:
             yield from self._iter_uniform()
 
     def __len__(self) -> int:
-        if self._sampler == "node_uniform":
+        if self._sampler in ("node_uniform", "node_balanced_uniform"):
             return self._n_batches
         if self._balance_by_zone:
             return self._n_batches
@@ -373,6 +424,28 @@ class EdgeBatchSampler:
                 p = next(pep_cycle)
                 e = self._rng.choice(self._pep_to_edges[p])
                 batch_idx.append(e)
+            yield self._build_batch(batch_idx)
+
+    def _iter_node_balanced_uniform(self):
+        """Half of each batch is sampled node-uniformly from the target-source
+        peptides; the other half is sampled node-uniformly from all non-target
+        peptides. Within each half, the cycler rotates through the relevant
+        peptide list (reshuffled each cycle); an incident edge is then drawn
+        uniformly from the chosen peptide. Used when the experimental design
+        requires a small target source to receive 50% per-batch presence
+        regardless of source-size imbalance (Naylor-target balanced-50/50 case).
+        """
+        target_cycle = self._cycle(self._target_pep)
+        other_cycle  = self._cycle(self._other_pep)
+        for _ in range(self._n_batches):
+            batch_idx: list[int] = []
+            for _ in range(self._per_half):
+                p = next(target_cycle)
+                batch_idx.append(self._rng.choice(self._pep_to_edges[p]))
+            for _ in range(self._per_half):
+                p = next(other_cycle)
+                batch_idx.append(self._rng.choice(self._pep_to_edges[p]))
+            self._rng.shuffle(batch_idx)
             yield self._build_batch(batch_idx)
 
     def _cycle(self, idx_list: list[int]) -> Iterator[int]:

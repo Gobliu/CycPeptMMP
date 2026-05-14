@@ -138,6 +138,8 @@ def _build_train_sampler_chemprop2d(loader, edges_R1, training_cfg: dict):
         balance_by_zone=training_cfg["balance_by_zone"],
         seed=training_cfg["seed"],
         sampler=training_cfg.get("sampler"),
+        peptide_source=getattr(loader, "peptide_source", None),
+        target_source=training_cfg.get("target_source"),
     )
 
 
@@ -447,6 +449,14 @@ def evaluate_pool(
     """
     model.eval()
     edges = edges.reset_index(drop=True)
+    if len(edges) == 0:
+        # Empty regime pool (can happen when the held-out source is small
+        # enough that e.g. R3_val has zero within-val pairs). Skip eval but
+        # populate placeholder keys so downstream code that pulls e.g.
+        # R3_val/MAE for logging doesn't KeyError.
+        if task_type == "regression":
+            return {f"{regime_name}/n": 0, f"{regime_name}/MAE": float("nan"), f"{regime_name}/RMSE": float("nan")}
+        return {f"{regime_name}/n": 0, f"{regime_name}/BCE": float("nan"), f"{regime_name}/F1_directional": float("nan")}
     preds_chunks, truths_chunks, zones_all, types_all = [], [], [], []
 
     with torch.no_grad():

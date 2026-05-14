@@ -203,11 +203,16 @@ def _validate_training(t: dict) -> None:
             raise TypeError(
                 f"training.sampler must be str; got {type(t['sampler']).__name__}"
             )
-        if t["sampler"] not in ("node_uniform",):
+        if t["sampler"] not in ("node_uniform", "node_balanced_uniform"):
             raise ValueError(
                 f"training.sampler={t['sampler']!r} not recognised; "
-                f"supported: 'node_uniform' (or omit to use balance_by_zone)"
+                f"supported: 'node_uniform', 'node_balanced_uniform' (or omit to use balance_by_zone)"
             )
+        if t["sampler"] == "node_balanced_uniform":
+            if "target_source" not in t or not isinstance(t["target_source"], str):
+                raise ValueError(
+                    "training.sampler='node_balanced_uniform' requires training.target_source (str)"
+                )
     # training.version (str | int) is optional — auto-versioning falls back to
     # `get_next_version(experiments_dir)` if absent.
 

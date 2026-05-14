@@ -74,11 +74,15 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/data-analysis/townsend-summary.md`
 - `docs/data-analysis/stereo-flip-pairs.md`
 - `docs/data-analysis/kelly-pdb-helm-mismatch.md`
+- `docs/data-analysis/duplicated-peptides.md`
+- `docs/data-analysis/length6-sources-summary.md`
 
 ### Design
 - `docs/design/mmp-architecture-and-sampling-design.md`
 - `docs/design/peptide-pair-distance.md`
 - `docs/design/mmp-pair-training-signal-and-augmentation.md`
+- `docs/design/cross-source-bias-cancellation-plan.md`
+- `docs/design/evaluation-metrics.md`
 
 ### Experiment
 - `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md`
@@ -87,6 +91,9 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/experiment/mmp-graph-attentivefp-vs-chemprop2d-kelly-10splits-ep2000.md`
 - `docs/experiment/painn3d-vs-chemprop2d-kelly-split0-multiframe-eval.md`
 - `docs/experiment/mmp-graph-chemprop-hp-tuning-kelly.md`
+- `docs/experiment/mmp-graph-chemprop2d-multisource-sampler-cutoff-10splits.md`
+- `docs/experiment/pg-vs-cp-small-target-naylor-tec-wang-bockus-10folds.md`
+- `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`
 
 ### Publication
 - `docs/publication-readiness-pair-graph.md`
