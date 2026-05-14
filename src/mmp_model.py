@@ -145,7 +145,7 @@ class _PaiNN3DBackbone(nn.Module):
 # (n_peptides, out_dim)`, then add one entry below. Train-script dispatch
 # (loader / sampler / collate) is registered separately in the train script.
 # ---------------------------------------------------------------------------
-class _AttentiveFPPairBackbone(nn.Module):
+class _AttentiveFPBackbone(nn.Module):
     """AttentiveFP encoder over OGB-featurized peptides.
 
     Replaces chemprop's D-MPNN with PyG's AttentiveFP for the 2D
@@ -192,7 +192,7 @@ class _AttentiveFPPairBackbone(nn.Module):
         return self.gnn(x, batch.edge_index, edge_attr, batch.batch)
 
 
-class _GINVNPairBackbone(nn.Module):
+class _GINVNBackbone(nn.Module):
     """GIN with virtual node (GINEConv variant) as the per-peptide encoder.
 
     Mirrors OGB's canonical 2D GNN baseline (Hu et al., 2020). Inputs
@@ -274,7 +274,7 @@ class _GINVNPairBackbone(nn.Module):
         return self._graph_pool(h, batch.batch)
 
 
-class _GraphGPSPairBackbone(nn.Module):
+class _GraphGPSBackbone(nn.Module):
     """GraphGPS encoder over OGB-featurized peptides + RWSE positional encoding.
 
     Hybrid graph transformer (Rampášek et al. 2022): each layer combines a
@@ -359,9 +359,9 @@ class _GraphGPSPairBackbone(nn.Module):
 _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
     "chemprop2d":  _ChempropBackbone,
     "painn3d":     _PaiNN3DBackbone,
-    "attentivefp": _AttentiveFPPairBackbone,
-    "gin_vn":      _GINVNPairBackbone,
-    "graphgps":    _GraphGPSPairBackbone,
+    "attentivefp": _AttentiveFPBackbone,
+    "gin_vn":      _GINVNBackbone,
+    "graphgps":    _GraphGPSBackbone,
 }
 
 

@@ -106,7 +106,7 @@ def validate_sp_config(cfg: Any) -> None:
     elif kind == "gin_vn":
         _validate_gin_vn(backbone_block)
     elif kind == "graphgps":
-        _validate_sp_graphgps(backbone_block)
+        _validate_graphgps(backbone_block)
     elif kind == "painn3d":
         _validate_painn3d(backbone_block)
         _validate_paths_painn3d(paths)
@@ -231,40 +231,6 @@ def _validate_graphgps(c: dict) -> None:
     if hidden % heads != 0:
         raise ValueError(
             f"backbone.graphgps.hidden_dim ({hidden}) must be divisible by "
-            f"attn_heads ({heads})"
-        )
-    pool = _require(c, "graph_pool", "backbone.graphgps", str)
-    if pool not in ("mean", "sum"):
-        raise ValueError(
-            f"backbone.graphgps.graph_pool must be 'mean' or 'sum'; got {pool!r}"
-        )
-
-
-# ---------------------------------------------------------------------------
-# SP graphgps validator — separate from MMP graphgps because the SP class
-# (src.sp_models.GraphGPSBaseline) uses a different hp signature:
-# (channels, pe_dim, walk_length, num_layers, attn_heads, attn_dropout,
-# graph_pool) — channels-includes-pe vs MMP's hidden_dim-plus-RWSE.
-# ---------------------------------------------------------------------------
-def _validate_sp_graphgps(c: dict) -> None:
-    channels = _require(c, "channels",   "backbone.graphgps", int)
-    pe_dim   = _require(c, "pe_dim",     "backbone.graphgps", int)
-    walk     = _require(c, "walk_length","backbone.graphgps", int)
-    _require(c, "num_layers",            "backbone.graphgps", int)
-    heads    = _require(c, "attn_heads", "backbone.graphgps", int)
-    _require(c, "attn_dropout",          "backbone.graphgps", (int, float))
-    if pe_dim <= 0 or pe_dim >= channels:
-        raise ValueError(
-            f"backbone.graphgps.pe_dim must be in (0, channels); "
-            f"got pe_dim={pe_dim}, channels={channels}"
-        )
-    if walk <= 0:
-        raise ValueError(
-            f"backbone.graphgps.walk_length must be > 0; got {walk}"
-        )
-    if channels % heads != 0:
-        raise ValueError(
-            f"backbone.graphgps.channels ({channels}) must be divisible by "
             f"attn_heads ({heads})"
         )
     pool = _require(c, "graph_pool", "backbone.graphgps", str)

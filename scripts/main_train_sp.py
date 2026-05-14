@@ -76,7 +76,7 @@ def _build_loader_pyg(cfg: dict):
 
 def _build_loader_graphgps(cfg: dict):
     from src.sp_pyg_loader import SPPyGLoader
-    walk_length = int(cfg["backbone"]["graphgps"]["walk_length"])
+    walk_length = int(cfg["backbone"]["graphgps"]["rwse_walk_length"])
     return SPPyGLoader(
         split_csv=_resolve_split_csv(cfg),
         target_col=cfg["training"]["target_col"],

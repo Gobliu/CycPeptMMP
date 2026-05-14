@@ -59,9 +59,9 @@ def _build_pyg_cache(
                 f"rwse_walk_length must be > 0; got {rwse_walk_length}"
             )
         from torch_geometric.transforms import AddRandomWalkPE
-        rwse_transform = AddRandomWalkPE(
-            walk_length=rwse_walk_length, attr_name="pe",
-        )
+        # Default attr_name is `random_walk_pe`, matching the MMP loader so
+        # both pipelines feed the same `_GraphGPSBackbone.forward`.
+        rwse_transform = AddRandomWalkPE(walk_length=rwse_walk_length)
     cache: dict[int, Data] = {}
     for pid, smi, y in zip(
         peptides["CycPeptMPDB_ID"], peptides["SMILES"], peptides[target_col],
