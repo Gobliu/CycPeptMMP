@@ -194,9 +194,10 @@ def main() -> None:
 
     best_val_mae = _run_training(cfg, model, loader, hooks, run_dir, device)
     logging.info("training done | best_val_mae=%.4f", best_val_mae)
-
-    _write_per_peptide_predictions(model, loader, hooks, run_dir, device)
-    logging.info("predictions written: %s", run_dir / "per_peptide_predictions.csv")
+    logging.info(
+        "Run scripts/main_infer_sp.py against this run dir to write "
+        "per_peptide_predictions.csv."
+    )
 
 
 # ===========================================================================
@@ -295,27 +296,6 @@ def _eval_mae(model, loader, hooks, device, batch_size) -> float:
         abs_err += (pred - y).abs().sum().item()
         n += y.size(0)
     return abs_err / max(n, 1)
-
-
-@torch.no_grad()
-def _write_per_peptide_predictions(model, loader, hooks, run_dir, device) -> None:
-    """Write predictions for *every* peptide (train + val + test) so the
-    pair-eval downstream has predictions for both endpoints of every
-    edge. Output schema: CycPeptMPDB_ID, SMILES, true, pred, role.
-    """
-    model.eval()
-    hooks["set_eval_mode"](loader)
-    preds: list[np.ndarray] = []
-    for batch_in, _ in loader.iter_peptide_batches(
-        loader.all_pids, batch_size=256, shuffle=False, seed=0,
-    ):
-        batch_in = hooks["to_device"](batch_in, device)
-        preds.append(model(batch_in).cpu().numpy())
-    preds_arr = np.concatenate(preds, axis=0)
-    df = pd.DataFrame(loader.meta)
-    df = df.rename(columns={"y": "true"})
-    df["pred"] = preds_arr
-    df.to_csv(run_dir / "per_peptide_predictions.csv", index=False)
 
 
 # ===========================================================================
