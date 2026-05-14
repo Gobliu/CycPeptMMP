@@ -78,6 +78,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/data-analysis/length6-sources-summary.md`
 
 ### Design
+- `docs/design/2d-3d-backbone-inventory.md`
 - `docs/design/mmp-architecture-and-sampling-design.md`
 - `docs/design/peptide-pair-distance.md`
 - `docs/design/mmp-pair-training-signal-and-augmentation.md`
