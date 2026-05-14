@@ -60,14 +60,8 @@ from torch import nn
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.mmp_3d_loader import (
-    PeptidePairGraph3DLoader,
-    EdgeBatchSampler3D,
-    collate_peptides_3d,
-)
-# mmp_loader imports chemprop at module level —
-# import it lazily inside the chemprop2d backend helpers so the painn3d
-# path can run under the chemprop-free `ensemformer` env.
+from src.three_d_loader import Loader3D
+from src.mmp_edge_sampler import MMPEdgeSampler
 from src.mmp_model import MMPModel
 from src.config_validation import validate_mmp_config
 from src.callbacks import EarlyStoppingCallback
@@ -109,31 +103,57 @@ def _resolve_sources(cfg: dict, repo_root: pathlib.Path) -> dict[str, dict]:
 
 
 def _build_loader_chemprop2d(cfg: dict, repo_root: pathlib.Path):
-    from src.mmp_chemprop_loader import PeptidePairGraphLoader
-    return PeptidePairGraphLoader(
+    from src.chemprop_loader import ChempropLoader
+    return ChempropLoader(
         split_csv=repo_root / cfg["paths"]["split_csv"],
-        sources=_resolve_sources(cfg, repo_root),
         split_k=cfg["data"]["split_k"],
+        sources=_resolve_sources(cfg, repo_root),
+    )
+
+
+def _build_loader_pyg(cfg: dict, repo_root: pathlib.Path):
+    """PyG loader for attentivefp / gin_vn (no RWSE)."""
+    from src.pyg_loader import PyGLoader
+    return PyGLoader(
+        split_csv=repo_root / cfg["paths"]["split_csv"],
+        split_k=cfg["data"]["split_k"],
+        sources=_resolve_sources(cfg, repo_root),
+    )
+
+
+def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
+    """PyG loader with RWSE precomputed per peptide (graphgps backbone)."""
+    from src.pyg_loader import PyGLoader
+    return PyGLoader(
+        split_csv=repo_root / cfg["paths"]["split_csv"],
+        split_k=cfg["data"]["split_k"],
+        sources=_resolve_sources(cfg, repo_root),
+        rwse_walk_length=int(cfg["backbone"]["graphgps"]["rwse_walk_length"]),
     )
 
 
 def _build_loader_painn3d(cfg: dict, repo_root: pathlib.Path):
-    return PeptidePairGraph3DLoader(
+    return Loader3D(
         split_csv=repo_root / cfg["paths"]["split_csv"],
-        sources=_resolve_sources(cfg, repo_root),
-        cache_pt=repo_root  / cfg["paths"]["cache_pt"],
+        split_k=cfg["data"]["split_k"],
+        cache_pt=repo_root / cfg["paths"]["cache_pt"],
         frame_envs=cfg["data"]["frame_envs"],
         cutoff=cfg["data"]["cutoff"],
-        split_k=cfg["data"]["split_k"],
         frame_seed=cfg["training"]["seed"],
+        sources=_resolve_sources(cfg, repo_root),
     )
 
 
-def _build_train_sampler_chemprop2d(loader, edges_R1, training_cfg: dict):
-    from src.mmp_chemprop_loader import EdgeBatchSampler
-    return EdgeBatchSampler(
+def _build_train_sampler(loader, edges_R1, training_cfg: dict):
+    """Single MMP edge sampler used by all backbones — featurization-agnostic.
+
+    Hooks into ``loader.collate`` (chemprop BMG / PyG Batch / 3D dict, depending
+    on the loader). The sampler builds 2*B-pid lists from R1 edges and calls
+    collate to featurize.
+    """
+    return MMPEdgeSampler(
         edges=edges_R1,
-        molgraph_lookup=loader.molgraph_lookup,
+        collate_fn=loader.collate,
         batch_size=training_cfg["batch_size"],
         balance_by_zone=training_cfg["balance_by_zone"],
         seed=training_cfg["seed"],
@@ -143,45 +163,25 @@ def _build_train_sampler_chemprop2d(loader, edges_R1, training_cfg: dict):
     )
 
 
-def _build_train_sampler_painn3d(loader, edges_R1, training_cfg: dict):
-    return EdgeBatchSampler3D(
-        edges=edges_R1,
-        peptide_3d_lookup=loader.peptide_3d_lookup,
-        batch_size=training_cfg["batch_size"],
-        balance_by_zone=training_cfg["balance_by_zone"],
-        seed=training_cfg["seed"],
-    )
+def _collate_eval(loader, rows):
+    """rows: DataFrame slice with id_i, id_j. Returns (batch, idx_A, idx_B).
 
-
-def _collate_eval_chemprop2d(loader, rows):
-    """rows: DataFrame slice with id_i, id_j. Returns (bmg, idx_A, idx_B).
-
-    Pack A peptides at [0, n) then B peptides at [n, 2n) so the backbone
-    runs once over 2n peptides; the head picks A vs B via idx_A / idx_B.
+    Pack A peptides at [0, n) then B peptides at [n, 2n) so the backbone runs
+    once over 2n peptides; the head picks A vs B via idx_A / idx_B.
     """
-    from chemprop.data import BatchMolGraph
     pids = (
         [int(p) for p in rows["id_i"]]
         + [int(p) for p in rows["id_j"]]
     )
-    bmg = BatchMolGraph([loader.molgraph_lookup[p] for p in pids])
-    n = len(rows)
-    return bmg, torch.arange(0, n), torch.arange(n, 2 * n)
-
-
-def _collate_eval_painn3d(loader, rows):
-    pids = (
-        [int(p) for p in rows["id_i"]]
-        + [int(p) for p in rows["id_j"]]
-    )
-    batch = collate_peptides_3d(loader.peptide_3d_lookup, pids)
+    batch = loader.collate(pids)
     n = len(rows)
     return batch, torch.arange(0, n), torch.arange(n, 2 * n)
 
 
-def _to_device_chemprop2d(batch, device):
-    batch.to(device)  # chemprop BMG: in-place
-    return batch
+def _to_device_default(batch, device):
+    """chemprop BatchMolGraph (in-place .to) and PyG Batch (returns moved batch)
+    both expose .to(device) on the batch object."""
+    return batch.to(device)
 
 
 def _to_device_painn3d(batch: dict, device) -> dict:
@@ -194,103 +194,49 @@ def _to_device_painn3d(batch: dict, device) -> dict:
     }
 
 
-def _set_train_mode_noop(loader):
+def _set_mode_noop(loader):
     pass
-
-
-def _set_eval_mode_noop(loader):
-    pass
-
-
-def _build_loader_attentivefp(cfg: dict, repo_root: pathlib.Path):
-    from src.mmp_pyg_loader import PeptidePairGraphPyGLoader
-    return PeptidePairGraphPyGLoader(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        sources=_resolve_sources(cfg, repo_root),
-        split_k=cfg["data"]["split_k"],
-    )
-
-
-def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
-    """PyG loader with RWSE precomputed per peptide (graphgps backbone)."""
-    from src.mmp_pyg_loader import PeptidePairGraphPyGLoader
-    return PeptidePairGraphPyGLoader(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        sources=_resolve_sources(cfg, repo_root),
-        split_k=cfg["data"]["split_k"],
-        rwse_walk_length=int(cfg["backbone"]["graphgps"]["rwse_walk_length"]),
-    )
-
-
-def _build_train_sampler_attentivefp(loader, edges_R1, training_cfg: dict):
-    from src.mmp_pyg_loader import EdgeBatchSamplerPyG
-    return EdgeBatchSamplerPyG(
-        edges=edges_R1,
-        pyg_lookup=loader.pyg_lookup,
-        batch_size=training_cfg["batch_size"],
-        balance_by_zone=training_cfg["balance_by_zone"],
-        seed=training_cfg["seed"],
-        sampler=training_cfg.get("sampler"),
-    )
-
-
-def _collate_eval_attentivefp(loader, rows):
-    from src.mmp_pyg_loader import collate_peptides_pyg
-    pids = (
-        [int(p) for p in rows["id_i"]]
-        + [int(p) for p in rows["id_j"]]
-    )
-    batch = collate_peptides_pyg(loader.pyg_lookup, pids)
-    n = len(rows)
-    return batch, torch.arange(0, n), torch.arange(n, 2 * n)
-
-
-def _to_device_attentivefp(batch, device):
-    return batch.to(device)
 
 
 def _set_train_mode_painn3d(loader):
-    """Switch the per-epoch frame sampler back to random-sampling mode."""
-    loader.peptide_3d_lookup.set_mode("random")
+    loader.set_train_mode()
 
 
 def _set_eval_mode_painn3d(loader):
-    """Switch the per-epoch frame sampler to deterministic rep-frame mode."""
-    loader.peptide_3d_lookup.set_mode("rep")
+    loader.set_eval_mode()
 
 
 _BACKEND = {
     "chemprop2d": {
         "build_loader":        _build_loader_chemprop2d,
-        "build_train_sampler": _build_train_sampler_chemprop2d,
-        "collate_eval":        _collate_eval_chemprop2d,
-        "to_device":           _to_device_chemprop2d,
-        "set_train_mode":      _set_train_mode_noop,
-        "set_eval_mode":       _set_eval_mode_noop,
+        "build_train_sampler": _build_train_sampler,
+        "collate_eval":        _collate_eval,
+        "to_device":           _to_device_default,
+        "set_train_mode":      _set_mode_noop,
+        "set_eval_mode":       _set_mode_noop,
     },
     "attentivefp": {
-        "build_loader":        _build_loader_attentivefp,
-        "build_train_sampler": _build_train_sampler_attentivefp,
-        "collate_eval":        _collate_eval_attentivefp,
-        "to_device":           _to_device_attentivefp,
-        "set_train_mode":      _set_train_mode_noop,
-        "set_eval_mode":       _set_eval_mode_noop,
+        "build_loader":        _build_loader_pyg,
+        "build_train_sampler": _build_train_sampler,
+        "collate_eval":        _collate_eval,
+        "to_device":           _to_device_default,
+        "set_train_mode":      _set_mode_noop,
+        "set_eval_mode":       _set_mode_noop,
     },
     # gin_vn shares the OGB-featurized PyG data path with attentivefp;
-    # only the backbone class (built by `MMPModel`)
-    # differs.
+    # only the backbone class (built by `MMPModel`) differs.
     "gin_vn": {
-        "build_loader":        _build_loader_attentivefp,
-        "build_train_sampler": _build_train_sampler_attentivefp,
-        "collate_eval":        _collate_eval_attentivefp,
-        "to_device":           _to_device_attentivefp,
-        "set_train_mode":      _set_train_mode_noop,
-        "set_eval_mode":       _set_eval_mode_noop,
+        "build_loader":        _build_loader_pyg,
+        "build_train_sampler": _build_train_sampler,
+        "collate_eval":        _collate_eval,
+        "to_device":           _to_device_default,
+        "set_train_mode":      _set_mode_noop,
+        "set_eval_mode":       _set_mode_noop,
     },
     "painn3d": {
         "build_loader":        _build_loader_painn3d,
-        "build_train_sampler": _build_train_sampler_painn3d,
-        "collate_eval":        _collate_eval_painn3d,
+        "build_train_sampler": _build_train_sampler,
+        "collate_eval":        _collate_eval,
         "to_device":           _to_device_painn3d,
         "set_train_mode":      _set_train_mode_painn3d,
         "set_eval_mode":       _set_eval_mode_painn3d,
@@ -299,11 +245,11 @@ _BACKEND = {
     # only the loader differs (RWSE precompute) and the backbone class.
     "graphgps": {
         "build_loader":        _build_loader_graphgps,
-        "build_train_sampler": _build_train_sampler_attentivefp,
-        "collate_eval":        _collate_eval_attentivefp,
-        "to_device":           _to_device_attentivefp,
-        "set_train_mode":      _set_train_mode_noop,
-        "set_eval_mode":       _set_eval_mode_noop,
+        "build_train_sampler": _build_train_sampler,
+        "collate_eval":        _collate_eval,
+        "to_device":           _to_device_default,
+        "set_train_mode":      _set_mode_noop,
+        "set_eval_mode":       _set_mode_noop,
     },
 }
 

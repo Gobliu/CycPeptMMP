@@ -24,7 +24,7 @@ Featurization (provided by the per-backbone loader, dispatched in
     ``smiles2graph``; for graphgps the batch also carries
     ``random_walk_pe`` (N, walk_length) from ``AddRandomWalkPE``.
   * painn3d                          — dict ``{h, x, edges,
-    atom_to_peptide, n_peptides}`` from ``src.sp_3d_loader``.
+    atom_to_peptide, n_peptides}`` from ``src.three_d_loader``.
 """
 
 from __future__ import annotations

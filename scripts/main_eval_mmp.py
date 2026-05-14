@@ -8,8 +8,8 @@ For each split whose checkpoint is available at
 `experiments/mmp_graph/split<k>/run_<v>/best_epoch_ckpt.pth`:
 
   1. Load the saved config + best-checkpoint state dict.
-  2. Build the loader (chemprop2d -> PeptidePairGraphLoader; painn3d ->
-     PeptidePairGraph3DLoader) and the matching collate via the registry.
+  2. Build the loader (chemprop2d -> ChempropLoader; painn3d ->
+     Loader3D) and the matching collate via the registry.
   3. For every edge in pools[regime] (R1, R2_val, R2_test, R3_val,
      R3_test), batch through the model's backbone + head and return
      symmetrized predictions  delta_y_pred = 0.5 * (model(A,B) − model(B,A)).
@@ -46,7 +46,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.mmp_3d_loader import REGIMES                # noqa: E402
+from src.mmp_edge_sampler import REGIMES             # noqa: E402
 from src.mmp_model import (                          # noqa: E402
     MMPModel,
 )
@@ -238,7 +238,7 @@ def predict_edges_multiframe(
     Both modes: 2 * batch_size * n_frames peptide-instances per backbone call.
     With batch_size=8, n_frames=10: 160 instances/batch -- fits with headroom.
     """
-    from src.mmp_3d_loader import collate_peptides_3d
+    from src.three_d_loader import collate_peptides_3d
 
     if avg_mode not in ("cartesian", "embeddings"):
         raise ValueError(f"avg_mode must be 'cartesian' or 'embeddings'; got {avg_mode!r}")

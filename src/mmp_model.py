@@ -110,7 +110,7 @@ class _PaiNN3DBackbone(nn.Module):
 
     forward(batch) -> (n_peptides, hidden_nf), where ``batch`` is the dict
     produced by ``collate_peptides_3d`` from
-    ``src.mmp_3d_loader``:
+    ``src.three_d_loader``:
         h               (sum_atoms, 72)        float32
         x               (sum_atoms, 3)         float32
         edges           list[Tensor, Tensor]
@@ -150,7 +150,7 @@ class _AttentiveFPBackbone(nn.Module):
 
     Replaces chemprop's D-MPNN with PyG's AttentiveFP for the 2D
     pair-graph siamese-F architecture. Inputs are PyG ``Batch`` objects
-    produced by ``src.mmp_pyg_loader``:
+    produced by ``src.pyg_loader``:
 
         batch.x          (sum_atoms, 9)   long   — OGB atom feats (incl. chirality)
         batch.edge_index (2, sum_edges)   long
@@ -285,7 +285,7 @@ class _GraphGPSBackbone(nn.Module):
     consumed by the inner GINEConv inside each ``GPSConv`` layer.
 
     Inputs are PyG ``Batch`` objects from
-    ``src.mmp_pyg_loader.PeptidePairGraphPyGLoader``
+    ``src.pyg_loader.PyGLoader``
     built with ``rwse_walk_length`` set; the loader attaches
     ``batch.random_walk_pe`` of shape ``(sum_atoms, walk_length)``.
 

@@ -1,6 +1,6 @@
 """Preprocess CycPeptMPDB trajectory PDB files into the 72-d chemprop cache.
 
-Builds the cache consumed by ``PeptidePairGraph3DLoader`` (PaiNN-side MMP-3D
+Builds the cache consumed by ```Loader3D` (PaiNN-side 3D featurization, from src.three_d_loader; MMP-3D
 training): one ``.pt`` file with chemprop ``MultiHotAtomFeaturizer.v2`` 72-d
 atom features, all trajectory frames per env, and per-env rep-frame indices.
 

@@ -57,47 +57,47 @@ def _resolve_split_csv(cfg: dict) -> pathlib.Path:
 
 
 def _build_loader_chemprop(cfg: dict):
-    from src.sp_chemprop_loader import SPChempropLoader
-    return SPChempropLoader(
+    from src.chemprop_loader import ChempropLoader
+    return ChempropLoader(
         split_csv=_resolve_split_csv(cfg),
-        target_col=cfg["training"]["target_col"],
         split_k=cfg["data"]["split_k"],
+        target_col=cfg["training"]["target_col"],
     )
 
 
 def _build_loader_pyg(cfg: dict):
-    from src.sp_pyg_loader import SPPyGLoader
-    return SPPyGLoader(
+    from src.pyg_loader import PyGLoader
+    return PyGLoader(
         split_csv=_resolve_split_csv(cfg),
-        target_col=cfg["training"]["target_col"],
         split_k=cfg["data"]["split_k"],
+        target_col=cfg["training"]["target_col"],
     )
 
 
 def _build_loader_graphgps(cfg: dict):
-    from src.sp_pyg_loader import SPPyGLoader
+    from src.pyg_loader import PyGLoader
     walk_length = int(cfg["backbone"]["graphgps"]["rwse_walk_length"])
-    return SPPyGLoader(
+    return PyGLoader(
         split_csv=_resolve_split_csv(cfg),
-        target_col=cfg["training"]["target_col"],
         split_k=cfg["data"]["split_k"],
+        target_col=cfg["training"]["target_col"],
         rwse_walk_length=walk_length,
     )
 
 
 def _build_loader_painn3d(cfg: dict):
-    from src.sp_3d_loader import SP3DLoader
+    from src.three_d_loader import Loader3D
     cache_pt = pathlib.Path(cfg["paths"]["cache_pt"])
     if not cache_pt.is_absolute():
         cache_pt = _REPO_ROOT / cache_pt
-    return SP3DLoader(
+    return Loader3D(
         split_csv=_resolve_split_csv(cfg),
-        target_col=cfg["training"]["target_col"],
+        split_k=cfg["data"]["split_k"],
         cache_pt=cache_pt,
         frame_envs=cfg["data"]["frame_envs"],
         cutoff=cfg["data"]["cutoff"],
-        split_k=cfg["data"]["split_k"],
         frame_seed=cfg["training"]["seed"],
+        target_col=cfg["training"]["target_col"],
     )
 
 
@@ -265,7 +265,7 @@ def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) 
     model.train()
     hooks["set_train_mode"](loader)
     total_loss, total_n = 0.0, 0
-    for batch_in, y in loader.iter_batches(
+    for batch_in, y in loader.iter_peptide_batches(
         loader.train_pids, batch_size, shuffle=True, seed=seed,
     ):
         batch_in = hooks["to_device"](batch_in, device)
@@ -286,7 +286,7 @@ def _eval_mae(model, loader, hooks, device, batch_size) -> float:
     model.eval()
     hooks["set_eval_mode"](loader)
     abs_err, n = 0.0, 0
-    for batch_in, y in loader.iter_batches(
+    for batch_in, y in loader.iter_peptide_batches(
         loader.val_pids, batch_size, shuffle=False, seed=0,
     ):
         batch_in = hooks["to_device"](batch_in, device)
@@ -306,7 +306,7 @@ def _write_per_peptide_predictions(model, loader, hooks, run_dir, device) -> Non
     model.eval()
     hooks["set_eval_mode"](loader)
     preds: list[np.ndarray] = []
-    for batch_in, _ in loader.iter_batches(
+    for batch_in, _ in loader.iter_peptide_batches(
         loader.all_pids, batch_size=256, shuffle=False, seed=0,
     ):
         batch_in = hooks["to_device"](batch_in, device)

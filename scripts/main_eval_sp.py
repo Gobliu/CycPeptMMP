@@ -46,10 +46,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.mmp_chemprop_loader import (    # noqa: E402
-    PeptidePairGraphLoader,
-    REGIMES,
-)
+from src.mmp_edge_sampler import REGIMES, load_edge_pools  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -231,14 +228,14 @@ def main() -> None:
             zip(preds["CycPeptMPDB_ID"].astype(int), preds["pred"].astype(float))
         )
 
-        loader = PeptidePairGraphLoader(split_csv, sources, split_k=split_k)
+        edge_pools, _ = load_edge_pools(split_csv, sources, split_k=split_k)
 
         # Only IDs that actually appear in some edge need predictions — the
         # trainer's CSV may be a strict subset of the multi-source split_csv
         # used by the pair-graph loader.
         edge_ids: set[int] = set()
         for regime in REGIMES:
-            edges = loader.edge_pools[regime]
+            edges = edge_pools[regime]
             for col in ("id_i", "id_j"):
                 edge_ids.update(int(x) for x in edges[col])
         missing = edge_ids - pampa_pred.keys()
@@ -250,7 +247,7 @@ def main() -> None:
 
         split_metrics: dict = {"split": split_k}
         for regime in REGIMES:
-            edges = loader.edge_pools[regime]
+            edges = edge_pools[regime]
             if len(edges) == 0:
                 continue
             delta_pred = np.array([
