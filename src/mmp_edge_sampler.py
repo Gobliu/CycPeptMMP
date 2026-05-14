@@ -200,7 +200,14 @@ class MMPEdgeSampler:
     one edge uniformly from that peptide's incident edges (with replacement
     at edge level). Effect: every peptide gets equal per-epoch backbone
     exposure regardless of degree, which corrects for multi-source degree
-    imbalance. Epoch length: ``len(edges) // batch_size``.
+    imbalance.
+
+    Epoch length: ``ceil(n_peptides / batch_size)`` — one pass through the
+    peptide list per epoch. Each peptide is therefore visited by the cycler
+    exactly once per epoch (as the batch's "anchor"), and ~1 additional
+    time as the partner of someone else's anchor (varies with degree),
+    giving ~2 backbone exposures per peptide per epoch. This matches the
+    SP-mode convention where one epoch = one pass through train peptides.
 
     The featurization step is fully decoupled: ``collate_fn`` is any
     callable that takes a list of pids and returns a batch (chemprop
@@ -233,7 +240,10 @@ class MMPEdgeSampler:
                 pep_to_edges.setdefault(pid, []).append(idx)
         self._pep_to_edges = pep_to_edges
         self._peptides = list(pep_to_edges.keys())
-        self._n_batches = len(self._edges) // batch_size
+        # One pass through the peptide list per epoch (matches SP convention
+        # where one epoch = one pass through train peptides). Each peptide
+        # gets ~1 anchor visit + ~1 partner visit = ~2 backbone exposures.
+        self._n_batches = (len(self._peptides) + batch_size - 1) // batch_size
 
     def __iter__(self) -> Iterator:
         pep_cycle = self._cycle(self._peptides)
