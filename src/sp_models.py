@@ -1,9 +1,8 @@
-"""Single-peptide regression backbones: chemprop2d + 3 PyG variants.
+"""Single-peptide regression backbones: chemprop2d + 3 PyG variants + painn3d.
 
 Single dispatch entry point: ``build_sp_model(kind, hp)``. Every model
-takes a backbone-specific batch (chemprop ``BatchMolGraph`` for
-chemprop2d, PyG ``Batch`` for the others) and returns ``(B,)`` —
-predicted scalar target per peptide.
+takes a backbone-specific batch and returns ``(B,)`` — predicted
+scalar target per peptide.
 
 Backbones registered in ``_SP_MODEL_REGISTRY``:
 
@@ -15,12 +14,17 @@ Backbones registered in ``_SP_MODEL_REGISTRY``:
                    (Gilmer 2017); OGB-canonical 2D baseline.
     graphgps     — Rampášek et al., NeurIPS 2022; local GINEConv +
                    global self-attention + RWPE.
+    painn3d      — PaiNN (Schütt et al. 2021); reuses
+                   ``_PaiNN3DBackbone`` from ``src.mmp_model`` +
+                   a scalar regression head.
 
 Featurization expected (provided by the per-backbone loader):
   * chemprop2d                       — chemprop ``BatchMolGraph``.
   * attentivefp / gin_vn / graphgps  — PyG ``Batch`` from OGB
     ``smiles2graph``; for graphgps the batch also carries ``pe``
     (N, walk_length) from ``AddRandomWalkPE``.
+  * painn3d                          — dict ``{h, x, edges,
+    atom_to_peptide, n_peptides}`` from ``src.sp_3d_loader``.
 
 PyG / ogb / chemprop imports are all lazy inside each class so the
 module file imports cleanly under any env subset.
@@ -278,6 +282,44 @@ class GraphGPSBaseline(nn.Module):
 
 
 # ---------------------------------------------------------------------------
+# painn3d — PaiNN over per-peptide atom coords + scalar head
+# ---------------------------------------------------------------------------
+class PaiNN3DBaseline(nn.Module):
+    """PaiNN 3D encoder + scalar regression head.
+
+    Reuses ``src.mmp_model._PaiNN3DBackbone`` (PaiNN over atom features
+    + coords, with norm-pool over atoms-per-peptide returning
+    ``(B, hidden_nf)``) and adds ``nn.Linear(hidden_nf, 1)`` so the
+    model outputs ``(B,)``. Same architecture as MMP painn3d — only
+    the readout head differs (scalar here, paired feature there).
+
+    Hyperparameters mirror ``backbone.painn3d`` in the MMP config:
+        hidden_nf, n_layers, n_rbf, cutoff
+    """
+
+    def __init__(
+        self,
+        hidden_nf: int,
+        n_layers: int,
+        n_rbf: int,
+        cutoff: float,
+    ) -> None:
+        super().__init__()
+        from src.mmp_model import _PaiNN3DBackbone  # lazy: pulls in PaiNN
+        self.backbone = _PaiNN3DBackbone({
+            "hidden_nf": hidden_nf,
+            "n_layers":  n_layers,
+            "n_rbf":     n_rbf,
+            "cutoff":    cutoff,
+        })
+        self.head = nn.Linear(self.backbone.out_dim, 1)
+
+    def forward(self, batch: dict) -> torch.Tensor:
+        feats = self.backbone(batch)                     # (B, hidden_nf)
+        return self.head(feats).squeeze(-1)              # (B,)
+
+
+# ---------------------------------------------------------------------------
 # Registry — single source of truth for SP backbone selection.
 # Adding a new backbone: write the class with `forward(batch) -> (B,)`,
 # then add one entry below. The loader / collate / to_device dispatch
@@ -288,6 +330,7 @@ _SP_MODEL_REGISTRY: dict[str, type[nn.Module]] = {
     "attentivefp": AttentiveFPBaseline,
     "gin_vn":      GINVirtualNodeBaseline,
     "graphgps":    GraphGPSBaseline,
+    "painn3d":     PaiNN3DBaseline,
 }
 
 

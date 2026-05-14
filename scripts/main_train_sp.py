@@ -85,16 +85,83 @@ def _build_loader_graphgps(cfg: dict):
     )
 
 
+def _build_loader_painn3d(cfg: dict):
+    from src.sp_3d_loader import SP3DLoader
+    cache_pt = pathlib.Path(cfg["paths"]["cache_pt"])
+    if not cache_pt.is_absolute():
+        cache_pt = _REPO_ROOT / cache_pt
+    return SP3DLoader(
+        split_csv=_resolve_split_csv(cfg),
+        target_col=cfg["training"]["target_col"],
+        cache_pt=cache_pt,
+        frame_envs=cfg["data"]["frame_envs"],
+        cutoff=cfg["data"]["cutoff"],
+        split_k=cfg["data"]["split_k"],
+        frame_seed=cfg["training"]["seed"],
+    )
+
+
 def _to_device(batch_input, device):
-    """Both chemprop BatchMolGraph and PyG Batch support .to(device)."""
+    """Chemprop BatchMolGraph and PyG Batch both support .to(device)."""
     return batch_input.to(device)
 
 
+def _to_device_painn3d(batch: dict, device) -> dict:
+    """painn3d batch is a dict; move each tensor explicitly."""
+    return {
+        "h":               batch["h"].to(device),
+        "x":               batch["x"].to(device),
+        "edges":           [e.to(device) for e in batch["edges"]],
+        "atom_to_peptide": batch["atom_to_peptide"].to(device),
+        "n_peptides":      batch["n_peptides"],
+    }
+
+
+def _set_mode_noop(loader) -> None:
+    """No-op for backbones whose featurization is deterministic."""
+
+
+def _set_train_mode_painn3d(loader) -> None:
+    """Random-frame sampling during training (data augmentation)."""
+    loader.set_train_mode()
+
+
+def _set_eval_mode_painn3d(loader) -> None:
+    """Deterministic rep-frame for val / write_predictions."""
+    loader.set_eval_mode()
+
+
 _SP_BACKEND = {
-    "chemprop2d":  {"build_loader": _build_loader_chemprop, "to_device": _to_device},
-    "attentivefp": {"build_loader": _build_loader_pyg,      "to_device": _to_device},
-    "gin_vn":      {"build_loader": _build_loader_pyg,      "to_device": _to_device},
-    "graphgps":    {"build_loader": _build_loader_graphgps, "to_device": _to_device},
+    "chemprop2d":  {
+        "build_loader":   _build_loader_chemprop,
+        "to_device":      _to_device,
+        "set_train_mode": _set_mode_noop,
+        "set_eval_mode":  _set_mode_noop,
+    },
+    "attentivefp": {
+        "build_loader":   _build_loader_pyg,
+        "to_device":      _to_device,
+        "set_train_mode": _set_mode_noop,
+        "set_eval_mode":  _set_mode_noop,
+    },
+    "gin_vn": {
+        "build_loader":   _build_loader_pyg,
+        "to_device":      _to_device,
+        "set_train_mode": _set_mode_noop,
+        "set_eval_mode":  _set_mode_noop,
+    },
+    "graphgps": {
+        "build_loader":   _build_loader_graphgps,
+        "to_device":      _to_device,
+        "set_train_mode": _set_mode_noop,
+        "set_eval_mode":  _set_mode_noop,
+    },
+    "painn3d": {
+        "build_loader":   _build_loader_painn3d,
+        "to_device":      _to_device_painn3d,
+        "set_train_mode": _set_train_mode_painn3d,
+        "set_eval_mode":  _set_eval_mode_painn3d,
+    },
 }
 
 
@@ -196,6 +263,7 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
 
 def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) -> float:
     model.train()
+    hooks["set_train_mode"](loader)
     total_loss, total_n = 0.0, 0
     for batch_in, y in loader.iter_batches(
         loader.train_pids, batch_size, shuffle=True, seed=seed,
@@ -216,6 +284,7 @@ def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) 
 @torch.no_grad()
 def _eval_mae(model, loader, hooks, device, batch_size) -> float:
     model.eval()
+    hooks["set_eval_mode"](loader)
     abs_err, n = 0.0, 0
     for batch_in, y in loader.iter_batches(
         loader.val_pids, batch_size, shuffle=False, seed=0,
@@ -235,6 +304,7 @@ def _write_per_peptide_predictions(model, loader, hooks, run_dir, device) -> Non
     edge. Output schema: CycPeptMPDB_ID, SMILES, true, pred, role.
     """
     model.eval()
+    hooks["set_eval_mode"](loader)
     preds: list[np.ndarray] = []
     for batch_in, _ in loader.iter_batches(
         loader.all_pids, batch_size=256, shuffle=False, seed=0,

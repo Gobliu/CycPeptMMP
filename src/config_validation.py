@@ -10,8 +10,8 @@ from typing import Any
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
 _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
-# Mirror of `_SP_MODEL_REGISTRY` in src/sp_models.py (no painn3d on SP side).
-_SP_BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
+# Mirror of `_SP_MODEL_REGISTRY` in src/sp_models.py.
+_SP_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +107,10 @@ def validate_sp_config(cfg: Any) -> None:
         _validate_gin_vn(backbone_block)
     elif kind == "graphgps":
         _validate_sp_graphgps(backbone_block)
+    elif kind == "painn3d":
+        _validate_painn3d(backbone_block)
+        _validate_paths_painn3d(paths)
+        _validate_data_painn3d(data)
 
 
 def _validate_sp_training(t: dict) -> None:
