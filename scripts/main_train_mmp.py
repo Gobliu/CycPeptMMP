@@ -64,9 +64,9 @@ from src.three_d_loader import Loader3D
 from src.mmp_edge_sampler import MMPEdgeSampler
 from src.mmp_model import MMPModel
 from src.config_validation import validate_mmp_config
-from src.callbacks import EarlyStoppingCallback
-from src.loggers import LoggerCollection, CSVLogger, TensorBoardLogger
 from src.utils import seed_everything, get_next_version, print_parameters_count
+
+import csv as _csv
 
 
 # ===========================================================================
@@ -608,21 +608,31 @@ def main(config_path: pathlib.Path) -> None:
             max_lr, final_lr, cfg["training"]["max_epochs"],
         )
 
-    # 5. Logger + early stopping. Checkpointing is inline below.
-    logger = LoggerCollection([
-        CSVLogger(run_dir / "logs" / "csv"),
-        TensorBoardLogger(run_dir / "logs" / "tsb"),
-    ])
-    logger.log_hyperparams(cfg)
-    early_stop = EarlyStoppingCallback(
-        patience=cfg["training"]["patience"],
-        delta=cfg["training"]["delta"],
-        direction="min",
-    )
+    # 5. CSV metrics + inline early stopping. (TensorBoard removed; analysis
+    # downstream reads training_log.csv via pandas, same as the SP pipeline.)
+    csv_path = run_dir / "training_log.csv"
+    csv_fieldnames: list[str] | None = None  # determined from the first row.
 
-    best_val = float("inf")    # tracked metric is monotone-min for both task types
+    def _log_metrics_csv(metrics: dict, epoch: int) -> None:
+        nonlocal csv_fieldnames
+        row = {**{k: float(v) if hasattr(v, "__float__") else v
+                  for k, v in metrics.items()},
+               "epoch": int(epoch)}
+        if csv_fieldnames is None:
+            csv_fieldnames = ["epoch"] + sorted(k for k in row if k != "epoch")
+            with csv_path.open("w", newline="") as f:
+                _csv.DictWriter(f, fieldnames=csv_fieldnames).writeheader()
+        with csv_path.open("a", newline="") as f:
+            _csv.DictWriter(
+                f, fieldnames=csv_fieldnames, extrasaction="ignore",
+            ).writerow(row)
+
+    patience      = cfg["training"]["patience"]
+    delta         = cfg["training"]["delta"]
+    best_val      = float("inf")
+    epochs_since_best = 0
     best_ckpt_path = run_dir / "best_epoch_ckpt.pth"
-    use_swap_aug = cfg["training"]["swap_aug"]
+    use_swap_aug  = cfg["training"]["swap_aug"]
 
     # Eval helpers bound once for brevity.
     eval_kwargs = {
@@ -657,7 +667,7 @@ def main(config_path: pathlib.Path) -> None:
             model, pools["R3_val"], regime_name="R3_val", **eval_kwargs,
         )
         metrics = {**train_m, **R2_val_m, **R3_val_m, "epoch": epoch}
-        logger.log_metrics(metrics, step=epoch)
+        _log_metrics_csv(metrics, epoch)
         if task_type == "regression":
             logging.info(
                 "epoch %d  train/loss=%.4g  R2_val/MAE=%.4f  R3_val/MAE=%.4f",
@@ -674,8 +684,9 @@ def main(config_path: pathlib.Path) -> None:
             )
 
         val_metric = R2_val_m[val_metric_key]
-        if val_metric < best_val:
+        if val_metric < best_val - delta:
             best_val = val_metric
+            epochs_since_best = 0
             torch.save(
                 {
                     "model_state_dict": model.state_dict(),
@@ -686,12 +697,14 @@ def main(config_path: pathlib.Path) -> None:
                 best_ckpt_path,
             )
             logging.info("New best %s %.4f — checkpoint saved.", val_metric_key, val_metric)
+        else:
+            epochs_since_best += 1
 
         scheduler.step()
-        early_stop.on_validation_end(epoch_idx=epoch, metric=val_metric)
         last_epoch = epoch
-        if early_stop.early_stop:
-            logging.info("Early stopping at epoch %d.", epoch)
+        if epochs_since_best >= patience:
+            logging.info("Early stopping at epoch %d (%d epochs without improvement).",
+                         epoch, patience)
             break
 
     # Test eval is NOT done here. Run scripts/main_eval_mmp.py
