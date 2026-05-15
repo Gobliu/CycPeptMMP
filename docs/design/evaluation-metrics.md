@@ -1,133 +1,203 @@
-# Evaluation metrics for pair-graph permeability prediction
+# Evaluation metrics for permeability prediction
 
-Three metrics, three angles. F1 is intentionally dropped — superseded by
-PR-AUC which carries the same information more robustly.
+Two parallel metric suites — one for per-peptide y (PAMPA_norm) and one
+for pair-level Delta_y — using the **same three metrics** in both:
+MAE, Spearman, PR-AUC. F1 is intentionally dropped, see §4 for why.
+
+The metrics live in `src/performance_metrics.py` and are imported from
+notebooks. The y-level suite is used for both SP predictions
+(direct from `main_infer_sp.py` outputs) and MMP-derived per-peptide
+predictions (after running `delta_y_to_y` on the saved pair predictions).
 
 ---
 
 ## 1. The three metrics
 
 ```
-MAE       --  absolute magnitude error                       (threshold-free)
-Spearman  --  rank correlation between |Delta_y_pred| and |Delta_y_true|  (threshold-free)
+MAE       --  absolute magnitude error                  (threshold-free)
+Spearman  --  rank correlation between pred and truth   (threshold-free)
 PR-AUC    --  precision-recall area, top-K minority-class quality
-              (uses tau for positive-class definition; integrates score thresholds)
+              (uses one cutoff for positive-class definition; integrates
+              over all score thresholds)
 ```
 
-### When to read each
+When to read each:
 
 ```
-MAE       :  "if I trust the model's predicted Delta_y number, how off will I be?"
-              Drug-discovery use: estimating absolute permeability change
-              after a modification.
+MAE       :  "if I trust the model's predicted number, how off will I be?"
+              Drug-discovery use: estimating absolute permeability (y) or
+              absolute permeability change (Delta_y) after a modification.
 
-Spearman  :  "if I rank candidate modifications by score, is the ordering right?"
-              Drug-discovery use: prioritising top-K modifications to synthesise.
-              No tau needed.
+Spearman  :  "if I rank candidates by score, is the ordering right?"
+              Drug-discovery use: prioritising top-K modifications to
+              synthesise. Threshold-free.
 
-PR-AUC    :  "if I pick the top-K predicted-directional modifications, what
-              fraction are truly directional?"
-              Drug-discovery use: minimising wasted synthesis on false-positive
-              picks. PR-AUC is the right ranking metric for the minority
-              (directional) class.
+PR-AUC    :  "if I pick the top-K predicted positives, what fraction are
+              truly positive?"
+              Drug-discovery use: minimising wasted synthesis on
+              false-positive picks. PR-AUC is the right ranking metric
+              for the minority (positive) class.
 ```
 
 ---
 
-## 2. Why F1 is dropped
+## 2. y-level (per-peptide) protocol
 
-F1 evaluates classification at a single score threshold. In our setup the
-score is |Delta_y_pred| and the classification is "directional vs HARD" at
-score >= tau.
+Inputs: `y_pred`, `y_true` per peptide.
+
+```
+MAE        =  mean( | y_pred - y_true | )
+Spearman   =  spearmanr(y_pred, y_true)
+PR-AUC     :  label = (y_true > 0)          -- high-permeability class
+              score = y_pred                -- signed, no transform
+              AP    = average_precision_score(label, score)
+```
+
+The cutoff is **0 on PAMPA_norm**. PAMPA_norm is centered such that
+0 splits low- from high-permeability peptides, so `y_true > 0` is a
+natural definition of the positive (high-permeability) class.
+
+No re-orientation is applied: the score `y_pred` keeps its native sign.
+A peptide with predicted y = -1.5 (low confidence in being high-perm)
+ranks at the bottom of the precision-recall sweep, which is correct.
+
+---
+
+## 3. Delta_y-level (pair) protocol
+
+Inputs: `Delta_pred`, `Delta_true` per pair edge.
+
+```
+MAE        =  mean( | Delta_pred - Delta_true | )
+Spearman   =  spearmanr(Delta_pred, Delta_true)        # signed, no abs
+PR-AUC     :  step 1 -- re-orient: flip every row with Delta_true < 0
+                        (negate both Delta_pred and Delta_true). After
+                        this step all directional pairs sit on the +-side.
+              step 2 -- label = ( Delta_true_corrected > tau )
+                                              -- directional class
+              step 3 -- score = Delta_pred_corrected
+              step 4 -- AP    = average_precision_score(label, score)
+```
+
+The cutoff is `tau = 0.43` log10 P_app (see §5).
+
+**Why re-orient.** With signed Delta_pred as the score, sign errors
+(predicting POS where true is NEG or vice versa) land below zero and
+rank at the bottom of the AP sweep — they're correctly penalised. Using
+|Delta_pred| as the score (an obvious-looking alternative) would rank
+sign-flipped predictions just as high as sign-correct ones — wrong, for
+a directional-detection task.
+
+Under perfect swap-symmetry (which the model is trained for via swap
+augmentation), the PR-AUC computed on the canonical-orientation rows is
+representative; doubling the edge set by adding (j, i) reverse rows
+gives the same number in expectation.
+
+---
+
+## 4. Why F1 is dropped
+
+F1 evaluates classification at a single score threshold. In the older
+F1 formulation the score was `|Delta_pred|` and the cut was at tau.
 
 Drawbacks:
 
-1. **Pinned to one threshold.** Small magnitude shifts in the model's
-   |Delta_y_pred| (e.g. a systematic -0.03 under-prediction) can flip many
-   borderline predictions across the tau boundary, sharply changing F1
-   without reflecting a real ranking quality change.
+1. **Pinned to one threshold.** Small magnitude shifts in `|Delta_pred|`
+   (e.g. a systematic -0.03 under-prediction) can flip many borderline
+   predictions across the tau boundary, sharply changing F1 without
+   reflecting a real ranking-quality change.
 
-2. **Subsumed by PR-AUC.** The precision-recall curve sweeps across all
-   score thresholds and integrates the area; F1 picks one point on that
-   curve. PR-AUC captures the same information (positive-class ranking
-   under a fixed tau for class definition) with less threshold brittleness.
+2. **Subsumed by PR-AUC.** The precision-recall curve sweeps across
+   all score thresholds and integrates the area; F1 picks one point on
+   that curve. PR-AUC captures the same information with less threshold
+   brittleness.
 
 3. **F1 conflates two failure modes**: bad ranking AND bad calibration.
-   PR-AUC + MAE separates them: PR-AUC measures ranking, MAE measures
+   PR-AUC + MAE separates them — PR-AUC measures ranking, MAE measures
    calibration.
 
-We report F1 only as a sanity-check side metric when comparing to prior
-work that used it (the old fair-sweep doc). It is not used as a primary
-decision metric.
+PR-AUC also handles the sign-error case correctly (§3), while F1 on
+`|Delta_pred|` does not.
+
+We don't report F1 in the new pipeline. Historical experiment docs
+contain F1 columns as sanity-check side metrics next to ranking
+metrics; new sweeps don't.
 
 ---
 
-## 3. How tau is chosen
+## 5. How tau is chosen (Delta_y only)
 
 `tau = 0.43 log10 P_app`
 
-This is **not** an arbitrary choice. It comes from the empirical
-distribution of measured pair Delta_y under "no real effect" conditions:
+Calibrated from the empirical distribution of measured `Delta_y_meas`
+under "no real effect" conditions:
 
 ```
-sigma_Delta = 0.336 log10 P_app   (standard deviation of Delta_y_meas across Kelly's
-                            no-effect pair distribution)
+sigma_Delta = 0.336 log10 P_app   (standard deviation of Delta_y_meas
+                                   across Kelly's no-effect pair
+                                   distribution)
 
-tau   = 1.28 * sigma_Delta          (one-sided 90% CI cut-off, z = 1.28)
-    ~= 0.43
+tau   = 1.28 * sigma_Delta         (one-sided 90% CI cut-off, z = 1.28)
+      ~= 0.43
 ```
 
-So a measured Delta_y that exceeds ±tau in absolute magnitude is statistically
-distinguishable from zero at 90% confidence under the Kelly measurement-
-noise model. Anything within [-tau, +tau] is called HARD (indistinguishable
-from no effect).
+So a measured `Delta_y` that exceeds +-tau in absolute magnitude is
+statistically distinguishable from zero at 90% confidence under the
+Kelly measurement-noise model. Anything within `[-tau, +tau]` is HARD
+(indistinguishable from no effect).
 
-This is a **principled, single-shot calibration**, not a hyperparameter
-to tune. PR-AUC's dependence on tau is therefore confined to a defensible
+Principled single-shot calibration, not a tunable hyperparameter.
+PR-AUC's dependence on tau is therefore confined to a defensible
 analytical choice rather than a free knob.
 
-Source for the sigma_Delta calibration:
-`docs/experiment/mmp-graph-vs-chemprop-fair-hf128-kelly-10splits.md` §3.
+---
+
+## 6. How the cutoff is chosen for y
+
+`cutoff = 0` on `PAMPA_norm`.
+
+PAMPA_norm is centred so that 0 separates "low-permeability" from
+"high-permeability" peptides; values above 0 are membrane-permeable
+candidates in the drug-discovery sense. The cutoff is a property of
+the target column normalisation (set during CSV preprocessing), not a
+tunable knob.
 
 ---
 
-## 4. Practical reading example (from
-   docs/experiment/pampa-clipping-effect-on-pair-graph-training.md)
+## 7. Per-peptide y from MMP predictions
 
-When we compared chemprop2d pg trained with and without clipping
-contamination on splits 0+1, the metric profile across methods looked
-like this:
+For an MMP-trained model the natural output is `Delta_y` per edge, not
+`y` per peptide. To compare MMP against SP on the y-level suite, the
+analysis script reconstructs per-peptide `y_pred` via
+`src.performance_metrics.delta_y_to_y`:
 
 ```
-                       MAE       Spearman    PR-AUC      F1
-cp + anchor            0.128     0.710       0.847       0.753
-pg with-clip           0.129     0.721       0.810       0.747
-pg noclip              0.118     0.745       0.860       0.765
+For each query peptide q in val (or test):
+  1. Find every train neighbor t with an edge (q, t) in the pair graph
+     (the pkl already filtered to dis <= pair_dist_cutoff).
+  2. For each neighbor: y_pred(q | t) = y_true(t) + signed_delta(q from t)
+     (sign chosen by canonical edge orientation).
+  3. y_pred(q) = mean of the per-neighbor estimates.
+Peptides with zero train neighbors get y_pred = NaN.
 ```
 
-Readings each metric tells:
-
-- **MAE**: noclip wins by ~0.010 — magnitudes are most accurate.
-- **Spearman**: noclip wins by ~0.025-0.035 — best ranking quality.
-- **PR-AUC**: noclip wins by ~0.013-0.050 — best top-K screening.
-- **F1**: noclip wins by ~0.012, but the gap is much smaller than the
-  underlying ranking improvement (Spearman / PR-AUC). F1 misses ~20% of
-  the noclip advantage because the systematic magnitude under-shift
-  (bias = -0.04) pushes some true-directional predictions across the
-  tau=0.43 boundary into false negatives. PR-AUC isn't fooled because it
-  integrates across the score threshold.
-
-This pattern -- F1 underestimating the improvement that ranking metrics
-catch -- is exactly why we treat MAE, Spearman, PR-AUC as the primary
-trio.
+The round-trip `y -> Delta -> y` is exact for perfectly-predicted
+Delta_y (verified in
+`tests/test_performance_metrics.py::test_round_trip_y_to_delta_to_y_is_exact`).
+Real-world noise in Delta_pred propagates through linearly; the more
+train neighbors a query has, the lower the per-peptide reconstruction
+variance.
 
 ---
 
-## 5. Cross-references
+## 8. Cross-references
 
-- `docs/experiment/mmp-graph-vs-chemprop-fair-hf128-kelly-10splits.md`
-  -- where sigma_Delta = 0.336 is calibrated for the tau choice
+- `src/performance_metrics.py` -- implementation of all three metrics
+  + `y_to_delta_y` / `delta_y_to_y` reconstruction helpers.
+- `tests/test_performance_metrics.py` -- 15 pytest cases including
+  the y -> Delta -> y round-trip and the sign-flip ranking sanity check.
 - `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`
-  -- example of F1 underestimating a real ranking improvement
-- `docs/publication-readiness-pair-graph.md` §3.4 (Calibration and
-  residual analysis) -- broader eval protocol context
+  -- example of F1 underestimating a ranking improvement that PR-AUC
+  catches.
+- `docs/publication-readiness-pair-graph.md` -- broader eval protocol
+  context.

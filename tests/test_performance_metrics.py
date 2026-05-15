@@ -6,7 +6,8 @@ import pytest
 
 from src.performance_metrics import (
     compute_mae,
-    compute_metrics,
+    compute_metrics_delta,
+    compute_metrics_y,
     compute_pr_auc,
     compute_spearman,
     delta_y_to_y,
@@ -15,7 +16,7 @@ from src.performance_metrics import (
 
 
 # ---------------------------------------------------------------------------
-# Metrics
+# Generic metrics (work for both y and Delta_y)
 # ---------------------------------------------------------------------------
 def test_mae_perfect_is_zero():
     pred = np.array([0.1, 0.2, -0.3])
@@ -34,22 +35,25 @@ def test_spearman_anti_correlated_is_minus_one():
     assert compute_spearman(-true, true) == pytest.approx(-1.0)
 
 
-def test_pr_auc_perfect_pred_is_one():
+# ---------------------------------------------------------------------------
+# PR-AUC, pair-Delta protocol (reorient=True, cutoff=0.43)
+# ---------------------------------------------------------------------------
+def test_pr_auc_delta_perfect_pred_is_one():
     # POS pairs have large positive delta; HARD has small.
     delta_true = np.array([0.8, 0.7, 0.1, 0.0, -0.1, -0.7, -0.8])
-    ap, n_pos = compute_pr_auc(delta_true, delta_true)
+    ap, n_pos = compute_pr_auc(delta_true, delta_true, cutoff=0.43, reorient=True)
     assert ap == pytest.approx(1.0)
     assert n_pos == 4   # |delta| > 0.43 in both directions, all flipped to POS
 
 
-def test_pr_auc_perfect_pred_random_mixed_signs():
+def test_pr_auc_delta_perfect_pred_random_mixed_signs():
     # Larger random mix: ~half the directional pairs are originally POS and
     # half NEG. Re-orientation should flip the NEGs onto the +-side; perfect
     # predictor should then give AP = 1.0 and n_pos = total |delta| > tau
     # regardless of original sign.
     rng = np.random.default_rng(7)
     delta_true = rng.uniform(-1.0, 1.0, size=200)
-    ap, n_pos = compute_pr_auc(delta_true, delta_true)
+    ap, n_pos = compute_pr_auc(delta_true, delta_true, cutoff=0.43, reorient=True)
     expected_n_pos = int((np.abs(delta_true) > 0.43).sum())
     assert n_pos == expected_n_pos
     assert ap == pytest.approx(1.0)
@@ -58,30 +62,79 @@ def test_pr_auc_perfect_pred_random_mixed_signs():
     assert (delta_true < -0.43).any()
 
 
-def test_pr_auc_sign_flipped_below_baseline():
-    # Sign-flipped predictor: |Δ_pred| matches but sign is wrong everywhere.
+def test_pr_auc_delta_sign_flipped_below_baseline():
+    # Sign-flipped predictor: |delta_pred| matches but sign is wrong everywhere.
     # Under the re-orientation protocol, sign errors land below 0 -> PR-AUC
     # should be below the random baseline (= n_pos / total).
     rng = np.random.default_rng(0)
     delta_true = rng.standard_normal(200) * 0.6
-    ap, n_pos = compute_pr_auc(-delta_true, delta_true)
+    ap, n_pos = compute_pr_auc(-delta_true, delta_true, cutoff=0.43, reorient=True)
     baseline = n_pos / len(delta_true)
     assert ap < baseline
 
 
-def test_pr_auc_no_positives_returns_nan():
+def test_pr_auc_delta_no_positives_returns_nan():
     # All deltas inside HARD band -> no directional pairs to detect.
     delta_true = np.array([0.1, 0.2, -0.3, 0.05])
     delta_pred = np.array([0.0, 0.0, 0.0, 0.0])
-    ap, n_pos = compute_pr_auc(delta_pred, delta_true)
+    ap, n_pos = compute_pr_auc(delta_pred, delta_true, cutoff=0.43, reorient=True)
     assert np.isnan(ap)
     assert n_pos == 0
 
 
-def test_compute_metrics_keys():
+# ---------------------------------------------------------------------------
+# PR-AUC, per-peptide y protocol (reorient=False, cutoff=0.0)
+# ---------------------------------------------------------------------------
+def test_pr_auc_y_perfect_pred_is_one():
+    # High-permeability class is y > 0; perfect predictor places them all
+    # at the top of the ranking.
+    rng = np.random.default_rng(0)
+    y_true = rng.standard_normal(100)   # ~half above 0, ~half below
+    ap, n_pos = compute_pr_auc(y_true, y_true, cutoff=0.0, reorient=False)
+    assert ap == pytest.approx(1.0)
+    assert n_pos == int((y_true > 0).sum())
+    # Sanity: positives are a real minority class.
+    assert 0 < n_pos < len(y_true)
+
+
+def test_pr_auc_y_sign_flipped_below_baseline():
+    # Negating the predictor inverts the ranking. Without re-orientation
+    # this is recoverable nowhere; AP should drop well below baseline.
+    rng = np.random.default_rng(0)
+    y_true = rng.standard_normal(200)
+    ap, n_pos = compute_pr_auc(-y_true, y_true, cutoff=0.0, reorient=False)
+    baseline = n_pos / len(y_true)
+    assert ap < baseline
+
+
+def test_pr_auc_y_no_positives_returns_nan():
+    y_true = np.array([-0.1, -0.5, -1.0, -0.2])  # all below cutoff = 0
+    y_pred = np.array([0.0, 0.0, 0.0, 0.0])
+    ap, n_pos = compute_pr_auc(y_pred, y_true, cutoff=0.0, reorient=False)
+    assert np.isnan(ap)
+    assert n_pos == 0
+
+
+def test_pr_auc_y_no_reorient_means_signs_matter():
+    # Build a case where re-orient would change the result. Two negative-y
+    # peptides; their predictions are positive (sign-flip). With reorient=True
+    # this would be a "directional class with sign-correct predictions" and
+    # score high. With reorient=False (the y protocol) it's a low-class
+    # peptide getting an inappropriately high score -> hurts ranking.
+    y_true = np.array([-1.0, -0.5, 0.3, 0.6])
+    y_pred = np.array([+0.9, +0.8, 0.3, 0.6])   # negatives get high scores
+    ap, _ = compute_pr_auc(y_pred, y_true, cutoff=0.0, reorient=False)
+    # Baseline = 2/4 = 0.5. Top-ranked are the (wrong) negatives, so AP < baseline.
+    assert ap < 0.5
+
+
+# ---------------------------------------------------------------------------
+# Bundle functions
+# ---------------------------------------------------------------------------
+def test_compute_metrics_delta_keys():
     pred = np.array([0.5, -0.5, 0.0])
     true = np.array([0.5, -0.5, 0.0])
-    m = compute_metrics(pred, true, regime="R2_val")
+    m = compute_metrics_delta(pred, true, regime="R2_val")
     assert set(m) == {
         "R2_val/n",
         "R2_val/MAE",
@@ -93,13 +146,45 @@ def test_compute_metrics_keys():
     assert m["R2_val/MAE"] == 0.0
 
 
-def test_compute_metrics_empty_regime():
-    m = compute_metrics(np.array([]), np.array([]), regime="R3_val")
+def test_compute_metrics_delta_empty_regime():
+    m = compute_metrics_delta(np.array([]), np.array([]), regime="R3_val")
     assert m == {"R3_val/n": 0}
 
 
+def test_compute_metrics_y_keys():
+    rng = np.random.default_rng(0)
+    y_true = rng.standard_normal(20)
+    m = compute_metrics_y(y_true, y_true, group="val")
+    assert set(m) == {
+        "val/n",
+        "val/MAE",
+        "val/spearman",
+        "val/pr_auc",
+        "val/n_pos",
+    }
+    assert m["val/n"] == 20
+    assert m["val/MAE"] == 0.0
+    assert m["val/spearman"] == pytest.approx(1.0)
+    assert m["val/pr_auc"] == pytest.approx(1.0)
+
+
+def test_compute_metrics_y_empty_group():
+    m = compute_metrics_y(np.array([]), np.array([]), group="test")
+    assert m == {"test/n": 0}
+
+
+def test_compute_metrics_y_custom_cutoff():
+    # cutoff = 0.5 -> only y_true > 0.5 counts as positive.
+    y_true = np.array([0.0, 0.3, 0.6, 0.8, -0.2])
+    y_pred = y_true.copy()  # perfect
+    m = compute_metrics_y(y_pred, y_true, group="g", cutoff=0.5)
+    assert m["g/n"] == 5
+    assert m["g/n_pos"] == 2   # only 0.6 and 0.8 are > 0.5
+    assert m["g/pr_auc"] == pytest.approx(1.0)
+
+
 # ---------------------------------------------------------------------------
-# Per-peptide reconstruction
+# y <-> Delta_y conversion
 # ---------------------------------------------------------------------------
 def test_y_to_delta_y_simple():
     y_pred = {1: 0.1, 2: 0.3, 3: 0.6}
