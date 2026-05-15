@@ -106,8 +106,14 @@ def _build_loader_painn3d(cfg: dict, allowed_pids: set[int]):
     )
 
 
-def _to_device(batch_input, device):
-    """Chemprop BatchMolGraph and PyG Batch both support .to(device)."""
+def _to_device_chemprop(batch_input, device):
+    """chemprop BatchMolGraph.to() is in-place and returns None."""
+    batch_input.to(device)
+    return batch_input
+
+
+def _to_device_pyg(batch_input, device):
+    """PyG Batch.to() returns the moved batch."""
     return batch_input.to(device)
 
 
@@ -139,25 +145,25 @@ def _set_eval_mode_painn3d(loader) -> None:
 _SP_BACKEND = {
     "chemprop2d":  {
         "build_loader":   _build_loader_chemprop,
-        "to_device":      _to_device,
+        "to_device":      _to_device_chemprop,
         "set_train_mode": _set_mode_noop,
         "set_eval_mode":  _set_mode_noop,
     },
     "attentivefp": {
         "build_loader":   _build_loader_pyg,
-        "to_device":      _to_device,
+        "to_device":      _to_device_pyg,
         "set_train_mode": _set_mode_noop,
         "set_eval_mode":  _set_mode_noop,
     },
     "gin_vn": {
         "build_loader":   _build_loader_pyg,
-        "to_device":      _to_device,
+        "to_device":      _to_device_pyg,
         "set_train_mode": _set_mode_noop,
         "set_eval_mode":  _set_mode_noop,
     },
     "graphgps": {
         "build_loader":   _build_loader_graphgps,
-        "to_device":      _to_device,
+        "to_device":      _to_device_pyg,
         "set_train_mode": _set_mode_noop,
         "set_eval_mode":  _set_mode_noop,
     },
