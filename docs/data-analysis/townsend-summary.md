@@ -197,7 +197,7 @@ PAMPA values in the graph are `PAMPA_norm` (clipped, scaled to [-1, 1]).
 | All ordered pairs | 4,379,320 |
 | Skipped (different ring topology, every hex↔hep pair) | 1,997,679 |
 | Skipped (dis > 3) | 2,230,739 |
-| **Edges (dis ≤ 3)** | **150,902** |
+| **Edges (dis <= 3)** | **150,902** |
 
 Edge breakdown:
 
@@ -207,28 +207,28 @@ Edge breakdown:
 | 2 | 35,230 |  | 2 | 90,409 |
 | 3 | 107,840 |  | 3 | 42,302 |
 
-Zone breakdown (τ = 0.43 in PAMPA_norm units): HARD 112,236, POS 21,815, NEG 16,851.
+Zone breakdown (tau = 0.43 in PAMPA_norm units): HARD 112,236, POS 21,815, NEG 16,851.
 
 By library pair: hep ↔ hep 101,781, hex ↔ hex 49,121. **Zero hex ↔ hep
-edges by construction** (different HELM connectivity → topology check
+edges by construction** (different HELM connectivity -> topology check
 rejects every cross-length pair).
 
 The Hamming-1 subset (n_pos_changed = 1) numbers match `townsend_pairs.pkl`
 exactly: 18,191 total, of which 7,832 score new-rule dist=1 and 10,359
 score new-rule dist=2. The 1,775 legacy `n=3` pairs (`Me_dL ↔ Bn_Gly`-style,
 `Me_dA ↔ bHph`-style) all collapse to dist=2 under the new rule because
-the α-side D/L flip and methyl axes have no counterpart on the peptoid or
-β side; see the Departures section in `peptide-pair-distance.md`.
+the alpha-side D/L flip and methyl axes have no counterpart on the peptoid or
+beta side; see the Departures section in `peptide-pair-distance.md`.
 
 ## Files
 
 | file | content |
 |---|---|
 | `scripts/data_analysis/compute_townsend_pairs.py` | Sequence-based Hamming-1 enumeration (legacy 7-category scheme) with HELM verification |
-| `scripts/data_analysis/build_townsend_pair_graph.py` | New-rule pair graph builder (dis ≤ 3, hex/hep split via HELM connectivity check) |
+| `scripts/data_analysis/build_townsend_pair_graph.py` | New-rule pair graph builder (dis <= 3, hex/hep split via HELM connectivity check) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.pkl` | 18,191 Hamming-1 pairs (legacy 7-category scheme) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pairs.log` | per-category, per-position, per-length, per-sub-library counts |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl` | 150,902 edges (dis ≤ 3, includes Hamming-1 + multi-position) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl` | 150,902 edges (dis <= 3, includes Hamming-1 + multi-position) |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.log` | by-dis / by-n_pos_changed / by-zone / by-library-pair counts |
 
 ## Comparison to Townsend's own matched-pair analysis (SI §5.2)

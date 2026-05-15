@@ -72,7 +72,7 @@ ep=500/pat=100. Seed=42 throughout.
   at dis=3, type='multi'). The chemistry-aware variant was deferred because
   9 specialty monomer tokens (Sta, Sta(3R,4R), Mono14/28/29/30/31, Tle, meI)
   would require the original Bockus 2015 papers for accurate axis assignment.
-  The training signal (within-Bockus pair Δy) is unaffected by this
+  The training signal (within-Bockus pair Delta_y) is unaffected by this
   simplification; only per-subtype eval breakdown is lost, which we don't
   report for the headline.
 
@@ -165,7 +165,7 @@ overlap with the dominant training-pool source (Furukawa), fails otherwise.
 ## 4. pg vs cp + source-feature (the strong baseline)
 
 Source-feature is the textbook fix for "multi-source pooled training". The
-relevant question: does pg's structural Δy supervision provide anything beyond
+relevant question: does pg's structural Delta_y supervision provide anything beyond
 what source-feature gives cp?
 
 ```
@@ -188,7 +188,7 @@ pg amplifies the OOD problem.
 
 ## 5. Mechanism — why pg fails on zero-overlap targets
 
-Detailed audit on Wang (fold 0) showed pg systematically over-predicts Δy:
+Detailed audit on Wang (fold 0) showed pg systematically over-predicts Delta_y:
 
 ```
 Wang fold 0:
@@ -197,17 +197,17 @@ Wang fold 0:
 ```
 
 The pg encoder is trained on ~158k pair edges dominated by Townsend +
-Furukawa (90% of training pairs). The Δy distribution it learns is
+Furukawa (90% of training pairs). The Delta_y distribution it learns is
 positive-biased relative to Wang's distribution. With Wang's heavy clipping
 (26% of peptides at PAMPA_norm = -1) and anchor-aggregation propagating
-through anchors at the clipping floor, pg's `pred = y_anchor + Δy_pred`
-inherits both the bias from external-source Δy patterns AND the censoring
+through anchors at the clipping floor, pg's `pred = y_anchor + Delta_y_pred`
+inherits both the bias from external-source Delta_y patterns AND the censoring
 from clipped anchors. cp doesn't compose through anchors -- it predicts
 absolute PAMPA directly, regressing toward Wang's training mean (~-0.44),
 which is closer to truth.
 
 For chemistry-overlap targets (Naylor, Tec), the pg encoder learns
-within-source Δy patterns that DO transfer (the relevant chemistry is
+within-source Delta_y patterns that DO transfer (the relevant chemistry is
 represented in Furukawa). Anchor-aggregation then helps rather than hurts.
 
 ---
@@ -216,7 +216,7 @@ represented in Furukawa). Anchor-aggregation then helps rather than hurts.
 
 1. **Statistical power per target**: 10 folds gives 10 paired observations.
    Per-target paired t-test for pg-vs-cp+srcfeat:
-   - Naylor: t≈0.76, p≈0.47 (not significant by itself)
+   - Naylor: t~=0.76, p~=0.47 (not significant by itself)
    - Tec: larger effect (~3x), likely p<0.1
    - Wang/Bockus: clearly negative, supporting OOD limitation
    - Combined across all 4 targets (40 paired obs) is much stronger.
@@ -237,7 +237,7 @@ represented in Furukawa). Anchor-aggregation then helps rather than hurts.
 > targets *that share at least minimal Murcko-scaffold chemistry with the
 > training pool* (Naylor 12%: delta MAE -0.024; Taechalertpaisarn 4%:
 > -0.087). On targets with zero scaffold overlap (Wang, Bockus 0%
-> overlap), pg's anchor-composition and external-source Δy priors amplify
+> overlap), pg's anchor-composition and external-source Delta_y priors amplify
 > the OOD problem and produce worse MAE than every cp baseline
 > (delta MAE +0.030, +0.040). The pair-graph framework's success
 > requires at least minimal transferable chemistry; for fully out-of-distribution

@@ -129,11 +129,11 @@ distinct swap as `(Tanimoto, mean |Delta PAMPA| for that swap)`:
 
 Concrete examples from the 97 swap types:
 
-| swap                                     | Tanimoto | mean |Δ| | what's happening |
+| swap                                     | Tanimoto | mean |Delta| | what's happening |
 | ---------------------------------------- | -------: | -------: | ---------------- |
 | F ↔ L (benzyl ↔ isobutyl)                | 0.07     | 0.19     | both nonpolar moderate-size, real PAMPA shift is small; Tanimoto says different because small fragments share few Morgan bits |
 | Et_Gly ↔ Mono34 (ethyl ↔ alkyl-ether)    | 0.07     | 0.20     | similar logP, different shape; Tanimoto can't see logP |
-| Mono38 ↔ cHexCH2_Gly (THP-Me ↔ cHex-Me)  | 0.41     | 0.63     | Tanimoto highest (both 6-ring-CH2), but THP has an oxygen → big polarity change → big PAMPA shift |
+| Mono38 ↔ cHexCH2_Gly (THP-Me ↔ cHex-Me)  | 0.41     | 0.63     | Tanimoto highest (both 6-ring-CH2), but THP has an oxygen -> big polarity change -> big PAMPA shift |
 | Mono40 ↔ PhPr_Gly (pyrazolyl-Pr ↔ Ph-Pr) | 0.36     | 0.63     | topologically similar, polarity very different |
 
 Morgan fingerprints capture **topology**, not **polarity / H-bonding

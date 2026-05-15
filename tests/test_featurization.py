@@ -18,7 +18,7 @@ def test_one_hot_vector_known():
 
 def test_one_hot_vector_unknown():
     vec = one_hot_vector(42, [5, 6, 7, 999])
-    assert vec[-1] is True  # unknown → last bucket
+    assert vec[-1] is True  # unknown -> last bucket
 
 
 def test_get_atom_features_benzene():

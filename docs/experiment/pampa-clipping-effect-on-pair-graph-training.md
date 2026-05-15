@@ -2,7 +2,7 @@
 
 How the PAMPA_norm clipping rule affects pair-graph (pg) vs single-peptide
 chemprop (cp) training in opposite ways. Detected empirically as a
-magnitude under-prediction bias in pg's Δy predictions that scales with
+magnitude under-prediction bias in pg's Delta_y predictions that scales with
 the source's clipping rate.
 
 Run date: 2026-05-13.
@@ -60,23 +60,23 @@ the correct answer in normed-clipped space.
 **Training signal contamination for cp: minimal.** Clipped peptides
 contribute correct binned targets.
 
-### pg (pair-graph siamese, predicting Δy)
+### pg (pair-graph siamese, predicting Delta_y)
 
-Each pair contributes one (chem_A, chem_B, Δy_true) training example.
-Δy_true is computed from the *already-clipped* PAMPA_norm values.
+Each pair contributes one (chem_A, chem_B, Delta_y_true) training example.
+Delta_y_true is computed from the *already-clipped* PAMPA_norm values.
 
 Three regimes:
 
 ```
 neither clipped:
-  Δy_true = y_A - y_B   (correct magnitude, correct sign)
+  Delta_y_true = y_A - y_B   (correct magnitude, correct sign)
 
 one clipped (say A at -1, B uncapped):
-  Δy_true = -1 - y_B   (truncated magnitude -- TRUE Δy is larger because
+  Delta_y_true = -1 - y_B   (truncated magnitude -- TRUE Delta_y is larger because
                         y_A's raw value is <= -8, but model sees -1)
 
 both clipped (A = B = -1):
-  Δy_true = 0  (FALSE EQUIVALENCE -- the model is told these two
+  Delta_y_true = 0  (FALSE EQUIVALENCE -- the model is told these two
                 chemically distinct peptides have the same permeability,
                 even though their raw PAMPAs could differ by 4+ log units
                 below the clipping floor)
@@ -86,35 +86,35 @@ The two pathological regimes inject misleading supervision:
 
 ```
 both-clipped pairs:   model learns "chemistry A == chemistry B"
-one-clipped pairs:    model learns truncated |Δy|, biased low
+one-clipped pairs:    model learns truncated |Delta_y|, biased low
 
 In the multi-source pool:
-   neither clipped:  ~88%   ← correct supervision
-   one clipped:      ~11.5% ← truncated-magnitude supervision
-   both clipped:     ~0.7%  ← false-equivalence supervision
+   neither clipped:  ~88%   <- correct supervision
+   one clipped:      ~11.5% <- truncated-magnitude supervision
+   both clipped:     ~0.7%  <- false-equivalence supervision
 ```
 
 **Training signal contamination for pg: substantial.** ~12% of pair edges
-have biased Δy targets. The model learns to associate "low-permeability
-features" with small or zero Δy, an artefact that does not match
+have biased Delta_y targets. The model learns to associate "low-permeability
+features" with small or zero Delta_y, an artefact that does not match
 unclipped truth.
 
 ---
 
 ## 3. Predicted empirical signature
 
-If clipping during training biases pg's learned Δy function downward, the
+If clipping during training biases pg's learned Delta_y function downward, the
 empirical signature at inference (regardless of where the test peptides
 fall) should be:
 
 ```
-|Δy_pred|.mean() < |Δy_true|.mean()    (model under-predicts magnitudes)
+|Delta_y_pred|.mean() < |Delta_y_true|.mean()    (model under-predicts magnitudes)
 
 and this gap should be larger for sources whose training pool was
 more affected by clipping (high within-source clipping rate).
 ```
 
-The mean Δ direction (sign of mean) is a weaker signal -- it depends on
+The mean Delta direction (sign of mean) is a weaker signal -- it depends on
 whether clipping is asymmetric (e.g., mostly lower-clip), but the
 absolute-magnitude gap is the cleaner diagnostic.
 
@@ -128,7 +128,7 @@ predictions.
 
 ```
 ┌──────────────┬──────────┬────────┬───────────────────┬───────────────────┬──────────┐
-│ source        │ n pairs  │ clip%  │ |Δy_pred| mean    │ |Δy_true| mean    │ bias     │
+│ source        │ n pairs  │ clip%  │ |Delta_y_pred| mean    │ |Delta_y_true| mean    │ bias     │
 │ (within-src   │ (R2_test)│        │ (model's average  │ (truth's average  │ (|p|-|t|)│
 │  R2_test)     │          │        │  abs prediction)  │  abs target)      │          │
 ├──────────────┼──────────┼────────┼───────────────────┼───────────────────┼──────────┤
@@ -148,7 +148,7 @@ predictions.
 - **Wang's bias of -0.122 is 2.4x larger than the next-most-affected
   source** (-0.049). With 26% of Wang peptides clipped, the pg model has
   trained on a much higher fraction of biased-supervision pairs within
-  Wang, and the learned Δy function under-predicts the magnitude by an
+  Wang, and the learned Delta_y function under-predicts the magnitude by an
   additional ~0.07 over the baseline.
 - Sources with clipping rates 0% to 7% all cluster at -0.045 to -0.053.
   Below ~10% clipping, the contamination is washed out by the bulk of
@@ -168,7 +168,7 @@ clipped buckets), but the failure mode is different:
 - cp's clipping is per-peptide. The training target is well-defined
   (chemistry => clipped value), and inference at a clipped chemistry
   returns the correct -1.
-- pg's clipping is per-pair. The pair-level Δy supervision encodes a
+- pg's clipping is per-pair. The pair-level Delta_y supervision encodes a
   false claim about two chemistries' relative permeability. This false
   claim is what biases the learned function.
 
@@ -181,8 +181,8 @@ training was contaminated.
 ## 6. Implications
 
 1. **For pg target deployment on heavily-clipped sources** (e.g., Wang at
-   26%): the model's |Δy| predictions are systematically smaller than
-   truth. Applications that decide based on Δy magnitude (e.g., "did the
+   26%): the model's |Delta_y| predictions are systematically smaller than
+   truth. Applications that decide based on Delta_y magnitude (e.g., "did the
    modification increase permeability enough?") will under-detect strong
    modifications.
 
@@ -200,7 +200,7 @@ training was contaminated.
 
 ```
 A. Filter both-clipped training pairs from pg's R1 pool. Removes the
-   most-damaging zero-Δy supervision. Pair count loss is small (~0.7%);
+   most-damaging zero-Delta_y supervision. Pair count loss is small (~0.7%);
    training signal quality on the rest is unchanged.
 B. Censored regression loss (Tobit). For clipped endpoints, replace MSE
    with a censored likelihood that treats y = -1 as "y <= -1". Requires
@@ -286,7 +286,7 @@ comparison.
 ### 8.3 Paired t-test (noclip vs each baseline, n=10 splits)
 
 ```
-R2_test                        diff (noclip − base)     t          p
+R2_test                        diff (noclip - base)     t          p
 ─────────────────────────────────────────────────────────────────────
 MAE,       noclip vs cp+a        -0.0132              -7.13    5.46e-05
 MAE,       noclip vs clip        -0.0141             -11.13    1.46e-06
@@ -295,7 +295,7 @@ Spearman,  noclip vs clip        +0.0352              +8.21    1.80e-05
 PR-AUC,    noclip vs cp+a        +0.0362             +11.54    1.08e-06
 PR-AUC,    noclip vs clip        +0.0751             +13.59    2.65e-07
 
-R3_test                        diff (noclip − base)     t          p
+R3_test                        diff (noclip - base)     t          p
 ─────────────────────────────────────────────────────────────────────
 MAE,       noclip vs cp+a        -0.0228              -9.03    8.34e-06
 MAE,       noclip vs clip        -0.0214             -10.02    3.51e-06
@@ -311,7 +311,7 @@ p-values just quantify how far from chance that pattern is.
 
 ### 8.4 What this confirms about the clipping mechanism
 
-The §4 evidence was correlational: Wang's |Δy| bias was 2.4x larger
+The §4 evidence was correlational: Wang's |Delta_y| bias was 2.4x larger
 than other sources, consistent with its 26% clipping rate. The 10-split
 noclip experiment is the causal counterfactual: under identical
 chemistry, hyperparameters, sampler, and evaluation pools, removing

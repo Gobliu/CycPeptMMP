@@ -14,7 +14,7 @@ Last updated: 2026-05-11.
 
 **Headline claim**: Inter-lab PAMPA inconsistency in CycPeptMPDB hurts
 single-peptide model performance. The pair-graph siamese-F framework is
-structurally invariant to per-source scale offsets (within-source Δy
+structurally invariant to per-source scale offsets (within-source Delta_y
 supervision) and we demonstrate this both on real cross-lab duplicates
 and under controlled synthetic bias.
 
@@ -234,9 +234,9 @@ chemistry held identical.
 **Primary diagnostic**: mean over test peptides of
 |f_bias(X) - f_no_bias(X)|, plotted as a function of bias_offset.
 
-**Expected** (analytically derived from Δy supervision invariance):
+**Expected** (analytically derived from Delta_y supervision invariance):
 - Pair-graph: flat at 0 across all bias magnitudes. The +bias_offset
-  cancels exactly in within-source Δy supervision; f's parameters
+  cancels exactly in within-source Delta_y supervision; f's parameters
   converge to the same solution as bias_offset == 0.
 - Single-peptide: linear in bias_offset with slope ~ 0.5. Half the
   targets are shifted by +bias_offset; the random A/B split is
@@ -341,7 +341,7 @@ without the conflation that earlier framings allowed.
 
 ### 6.1 Data prep
 - New script: subset CycPeptMPDB to length-6 + PAMPA + 12 sources
-  >=10 → CSV
+  >=10 -> CSV
 - Exclude 9 duplicate Structurally_Unique_IDs (Experiment A) or
   reserve for held-out test (depending on experiment)
 - Reuse existing `strat_split_<k>` 10-split machinery

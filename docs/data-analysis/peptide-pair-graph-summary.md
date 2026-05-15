@@ -91,7 +91,7 @@ dist <= 1, only 10 even at dist <= 3.
 A `dis=1` edge means **exactly one position changed along exactly one
 axis**. Four axes are defined by the distance rule:
 
-- `side_chain` — α-AA residue swap or peptoid N-substituent swap.
+- `side_chain` — alpha-AA residue swap or peptoid N-substituent swap.
 - `D/L flip` — chirality flip on Calpha (the code field on `Residue`
   is named `stereo`; in prose we say "D/L flip").
 - `methyl` — N-methylation toggled.

@@ -92,6 +92,37 @@ def _load_and_filter_source(
 
 
 # ---------------------------------------------------------------------------
+# Pair-graph peptide-id union — used by SP loaders to filter the training
+# peptide pool to those that participate in some MMP pair. Toggling clip
+# vs noclip on ``data.sources.*.graph_pkl`` automatically changes which
+# peptides SP sees.
+# ---------------------------------------------------------------------------
+def load_pair_graph_pids(
+    sources: dict[str, dict],
+    repo_root: Path,
+) -> set[int]:
+    """Union of peptide IDs across the configured pair-graph PKLs.
+
+    Ignores ``pair_dist_cutoff`` — every peptide that appears in any edge
+    (at any distance) counts. The returned set is intended as a filter
+    over a per-peptide DataFrame (SP-side) or as ``featurized_pids`` (MMP-side).
+    """
+    pids: set[int] = set()
+    for name, cfg in sources.items():
+        graph_pkl = Path(cfg["graph_pkl"])
+        if not graph_pkl.is_absolute():
+            graph_pkl = repo_root / graph_pkl
+        edges = pd.read_pickle(graph_pkl)
+        pids.update(int(p) for p in edges["id_i"])
+        pids.update(int(p) for p in edges["id_j"])
+    logging.info(
+        "load_pair_graph_pids: %d unique peptide IDs across %d sources",
+        len(pids), len(sources),
+    )
+    return pids
+
+
+# ---------------------------------------------------------------------------
 # Edge-pool loader — read PKLs + bucket by regime
 # ---------------------------------------------------------------------------
 def load_edge_pools(

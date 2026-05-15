@@ -157,14 +157,14 @@ def print_parameters_count(model: torch.nn.Module):
 
 
 def xavier_normal_small_init_(tensor: Tensor, gain: float = 1.0) -> Tensor:
-    """Xavier normal init with a smaller variance (fan_out weighted 4×)."""
+    """Xavier normal init with a smaller variance (fan_out weighted 4x)."""
     fan_in, fan_out = _calculate_fan_in_and_fan_out(tensor)
     std = gain * math.sqrt(2.0 / float(fan_in + 4 * fan_out))
     return _no_grad_normal_(tensor, 0.0, std)
 
 
 def xavier_uniform_small_init_(tensor: Tensor, gain: float = 1.0) -> Tensor:
-    """Xavier uniform init with a smaller variance (fan_out weighted 4×)."""
+    """Xavier uniform init with a smaller variance (fan_out weighted 4x)."""
     fan_in, fan_out = _calculate_fan_in_and_fan_out(tensor)
     std = gain * math.sqrt(2.0 / float(fan_in + 4 * fan_out))
     a = math.sqrt(3.0) * std

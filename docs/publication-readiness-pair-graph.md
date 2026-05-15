@@ -23,7 +23,7 @@ Two contributions, one method:
    downstream methods, and we show one (siamese-F) without claiming
    it's the best possible use of the graph -- follow-up is invited.
 
-2. **Differential prediction target.** Predict ΔPAMPA(A, B) between
+2. **Differential prediction target.** Predict DeltaPAMPA(A, B) between
    anchor and modified peptide instead of absolute PAMPA per peptide.
    Two reasons:
 
@@ -33,7 +33,7 @@ Two contributions, one method:
     - **Robust to inter-lab noise**: PAMPA absolute values vary
       systematically across labs / protocols / assays (CycPeptMPDB
       aggregates 5 sources with known scale offsets). Predicting
-      *within-source* Δ cancels source-level bias by construction --
+      *within-source* Delta cancels source-level bias by construction --
       the model never has to align an absolute scale across sources.
       This is a structural advantage, not just a metric difference.
 
@@ -56,7 +56,7 @@ the limitations section so reviewers don't demand a LOSO sweep.
   aggregation=norm. PaiNN3D backbone exists in code but not in the
   unified-data sweep.
 - Pair head: 2-hidden-layer concat-MLP (h=512, dropout=0.2), trained
-  with swap-augmented MSE on Δy.
+  with swap-augmented MSE on Delta_y.
 - Training schedule: bs=128, lr=1.4e-3, AdamW (wd=1e-4), grad clip 1.0,
   cosine to T_max=500, patience=100.
 - Distance rule: 4 axes (side_chain, D/L flip, methyl, family_swap),
@@ -96,7 +96,7 @@ the limitations section so reviewers don't demand a LOSO sweep.
 
 Match the baseline encoder hp to the pair-graph encoder (hf=128, d=3,
 drop=0, agg=norm), train on `CycPeptMPDB-4D_postWuXi.csv` with
-`strat_split_<k>`, evaluate Δy = pred(A) − pred(B) on the same
+`strat_split_<k>`, evaluate Delta_y = pred(A) - pred(B) on the same
 R1/R2/R3 edge pools the pair-graph model was evaluated on.
 
 - Script: `scripts/train_chemprop_baseline_multisource.sh` (DONE).
@@ -130,7 +130,7 @@ For every (pair-graph vs baseline) comparison in the headline:
 - Paired t-test (or Wilcoxon signed-rank if non-normal) on per-split
   MAE across the 10 splits.
 - Report p-values in the headline table.
-- Bootstrap 95% CIs on the mean Δ.
+- Bootstrap 95% CIs on the mean Delta.
 
 Effort: ~30 min, scripts/post-hoc analysis only.
 
@@ -139,11 +139,11 @@ Effort: ~30 min, scripts/post-hoc analysis only.
 Reviewers will not accept "lower MAE = better" without showing the
 prediction quality. Need:
 
-- Predicted Δy vs true Δy scatterplot per regime.
+- Predicted Delta_y vs true Delta_y scatterplot per regime.
 - Residual histogram per regime (check zero-mean, symmetry).
-- Reliability diagram (binned predicted Δy magnitude vs binned
-  empirical Δy magnitude).
-- Precision-recall curves at multiple thresholds, not just τ=0.43.
+- Reliability diagram (binned predicted Delta_y magnitude vs binned
+  empirical Delta_y magnitude).
+- Precision-recall curves at multiple thresholds, not just tau=0.43.
 
 Effort: ~1 day.
 
@@ -166,7 +166,7 @@ Sweep design:
 - Current per-source-balanced cutoffs (1 setting, the headline).
 - Drop one axis at a time at cutoff=2 (4 settings).
 
-Effort: 8 sweeps × 10 splits × ~12 min = ~16 hours wall clock.
+Effort: 8 sweeps x 10 splits x ~12 min = ~16 hours wall clock.
 
 ### 3.6 WuXi sensitivity analysis -- **OPEN**
 
@@ -183,7 +183,7 @@ For each, regenerate the CSV, retrain pair-graph on 10 splits, report
 R2_test/MAE delta. If the headline number is stable across these
 options, the WuXi choice is defensible.
 
-Effort: 4 settings × 10 splits × ~12 min = ~8 hours.
+Effort: 4 settings x 10 splits x ~12 min = ~8 hours.
 
 ### 3.7 Reproducibility package -- **OPEN**
 

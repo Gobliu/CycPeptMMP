@@ -39,7 +39,7 @@ makes a structural difference:
 
 | factor                           | single-peptide chemprop          | pair model                        |
 |----------------------------------|----------------------------------|-----------------------------------|
-| labels                           | 1100 absolute PAMPA values       | 37k Δy values (74k with swap-aug) |
+| labels                           | 1100 absolute PAMPA values       | 37k Delta_y values (74k with swap-aug) |
 | effective info content           | 1100 PAMPA values                | same 1100 PAMPA values            |
 | updates per peptide per epoch    | ~1                               | ~67                               |
 | gradient SNR per peptide-update  | low (one noisy sample)           | high (averaged over ~67 pair constraints) |

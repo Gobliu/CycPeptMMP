@@ -1,30 +1,21 @@
 """Train matched-molecular-pair graph siamese-F model (any registered backbone).
 
-Predicts ΔPAMPA between two peptides (regression) OR P(A>B) under a
-Gaussian-CDF noise model (classification), via:
+Predicts DeltaPAMPA between two peptides via:
 
     f_A = backbone(batch_A)               # shared per-peptide encoder
     f_B = backbone(batch_B)
     pred = head(concat([f_A, f_B]))       # 2*hidden -> hidden -> 1
 
-The (B, 1) head output is interpreted as Δy (regression, MSE loss) or as
-a logit for P(A>B) (classification, BCE loss with Gaussian-CDF soft
-labels). Selected by ``head.task_type`` in the YAML.
+The (B, 1) head output is interpreted as Delta_y. Loss is
+swap-augmented MSE on Delta_y:
+
+    loss = 0.5 * (MSE(head(f_A, f_B), +Delta) + MSE(head(f_B, f_A), -Delta))
 
 Backbone is selected by ``backbone.kind`` in the YAML and dispatched
 through ``_BACKEND`` (see registry block below). Adding a new backbone =
 write the model class + register an entry here. The shared train loop,
 swap-aug logic, eval-by-regime, EarlyStopping, checkpointing are
 backbone-agnostic.
-
-Loss / labels by task_type:
-    regression     — MSE on raw Δy = pampa(A) − pampa(B). Swap-aug
-                     pairs (A, B, +Δ) with (B, A, −Δ).
-    classification — BCE on soft target y = Φ(Δ_meas / σ_Δ), interpreted
-                     as P(POS|A,B) under N(Δ_true, σ_Δ²) noise. Swap-aug
-                     pairs (A, B, y) with (B, A, 1−y). σ_Δ from
-                     ``head.sigma_delta`` (default 0.336 calibrates τ=0.43
-                     to a 90% one-sided CI).
 
 Eval regimes (kelly_data_split.csv per-component splits + the
 kelly_pair_graph.pkl edge list; see
@@ -47,11 +38,9 @@ Usage:
 
 import argparse
 import logging
-import math
 import pathlib
 import sys
 
-import numpy as np
 import torch
 import yaml
 from torch import nn
@@ -63,7 +52,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 from src.three_d_loader import Loader3D
 from src.mmp_edge_sampler import MMPEdgeSampler
 from src.mmp_model import MMPModel
-from src.config_validation import validate_mmp_config
+from src.config_validation import validate_config
 from src.utils import seed_everything, get_next_version, print_parameters_count
 
 import csv as _csv
@@ -174,9 +163,14 @@ def _collate_eval(loader, rows):
     return batch, torch.arange(0, n), torch.arange(n, 2 * n)
 
 
-def _to_device_default(batch, device):
-    """chemprop BatchMolGraph (in-place .to) and PyG Batch (returns moved batch)
-    both expose .to(device) on the batch object."""
+def _to_device_chemprop(batch, device):
+    """chemprop BatchMolGraph.to() is in-place and returns None."""
+    batch.to(device)
+    return batch
+
+
+def _to_device_pyg(batch, device):
+    """PyG Batch.to() returns the moved batch."""
     return batch.to(device)
 
 
@@ -207,7 +201,7 @@ _BACKEND = {
         "build_loader":        _build_loader_chemprop2d,
         "build_train_sampler": _build_train_sampler,
         "collate_eval":        _collate_eval,
-        "to_device":           _to_device_default,
+        "to_device":           _to_device_chemprop,
         "set_train_mode":      _set_mode_noop,
         "set_eval_mode":       _set_mode_noop,
     },
@@ -215,7 +209,7 @@ _BACKEND = {
         "build_loader":        _build_loader_pyg,
         "build_train_sampler": _build_train_sampler,
         "collate_eval":        _collate_eval,
-        "to_device":           _to_device_default,
+        "to_device":           _to_device_pyg,
         "set_train_mode":      _set_mode_noop,
         "set_eval_mode":       _set_mode_noop,
     },
@@ -225,7 +219,7 @@ _BACKEND = {
         "build_loader":        _build_loader_pyg,
         "build_train_sampler": _build_train_sampler,
         "collate_eval":        _collate_eval,
-        "to_device":           _to_device_default,
+        "to_device":           _to_device_pyg,
         "set_train_mode":      _set_mode_noop,
         "set_eval_mode":       _set_mode_noop,
     },
@@ -243,7 +237,7 @@ _BACKEND = {
         "build_loader":        _build_loader_graphgps,
         "build_train_sampler": _build_train_sampler,
         "collate_eval":        _collate_eval,
-        "to_device":           _to_device_default,
+        "to_device":           _to_device_pyg,
         "set_train_mode":      _set_mode_noop,
         "set_eval_mode":       _set_mode_noop,
     },
@@ -257,7 +251,7 @@ def load_config(config_path: pathlib.Path) -> dict:
     """Load YAML and validate against the matched-molecular-pair-graph schema."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
-    validate_mmp_config(cfg)
+    validate_config(cfg)
     return cfg
 
 
@@ -304,64 +298,38 @@ def train_one_epoch(
     optimizer: torch.optim.Optimizer,
     criterion: nn.Module,
     device: torch.device,
-    use_swap_aug: bool,
     to_device,
-    grad_clip_max_norm: float,
-    task_type: str,
-    sigma_delta: float,
 ) -> dict[str, float]:
     """One pass over R1 training-pool edges via ``sampler``.
 
     ``sampler`` yields ``(batch_combined, idx_A, idx_B, delta_y)`` per batch
     where ``delta_y`` is the raw measured pampa_diff. The backbone runs
-    ONCE on the 2*B-peptide combined batch; the head runs once on
-    ``(f_A, f_B)`` and (if ``use_swap_aug``) again on ``(f_B, f_A)`` — no
-    extra backbone pass.
+    ONCE on the 2*B-peptide combined batch; the head runs on (f_A, f_B)
+    and again on (f_B, f_A) for swap augmentation — no extra backbone pass.
 
-    Loss target depends on ``task_type``:
-      regression     — target_fwd = +Δ;  target_swap = −Δ.
-      classification — target_fwd = Φ(Δ / σ_Δ);  target_swap = 1 − target_fwd.
+    Loss = 0.5 * (MSE(head(f_A, f_B), +Delta) + MSE(head(f_B, f_A), -Delta)).
     """
     model.train()
     sum_loss, sum_abs_err, n_total = 0.0, 0.0, 0
-    sqrt2 = math.sqrt(2.0)
     for batch_combined, idx_A, idx_B, delta_y in sampler:
         batch_combined = to_device(batch_combined, device)
         idx_A   = idx_A.to(device)
         idx_B   = idx_B.to(device)
         delta_y = delta_y.to(device)
 
-        if task_type == "classification":
-            # Gaussian CDF: Φ(x) = 0.5 * (1 + erf(x / sqrt(2)))
-            target_fwd  = 0.5 * (1.0 + torch.erf(delta_y / (sigma_delta * sqrt2)))
-            target_swap = 1.0 - target_fwd
-        else:
-            target_fwd  = delta_y
-            target_swap = -delta_y
-
         optimizer.zero_grad()
         features = model.backbone(batch_combined)      # (2*B, hidden)
         f_A      = features[idx_A]                     # (B, hidden)
         f_B      = features[idx_B]                     # (B, hidden)
-        pred     = model.head(f_A, f_B).squeeze(-1)    # (B,)  -- Δy or logit
-        loss_fwd = criterion(pred, target_fwd)
-        if use_swap_aug:
-            pred_swap = model.head(f_B, f_A).squeeze(-1)   # head only — no extra backbone pass
-            loss = 0.5 * (loss_fwd + criterion(pred_swap, target_swap))
-        else:
-            loss = loss_fwd
+        pred      = model.head(f_A, f_B).squeeze(-1)
+        pred_swap = model.head(f_B, f_A).squeeze(-1)
+        loss = 0.5 * (criterion(pred, delta_y) + criterion(pred_swap, -delta_y))
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=grad_clip_max_norm)
         optimizer.step()
 
         bs = delta_y.size(0)
         sum_loss += loss.item() * bs
-        # Diagnostic: |raw Δ_pred − Δ_true| for regression; for classification
-        # we report the equivalent on the soft target (|sigmoid(logit) − target|).
-        if task_type == "classification":
-            sum_abs_err += (pred.detach().sigmoid() - target_fwd).abs().sum().item()
-        else:
-            sum_abs_err += (pred.detach() - delta_y).abs().sum().item()
+        sum_abs_err += (pred.detach() - delta_y).abs().sum().item()
         n_total += bs
 
     return {
@@ -376,7 +344,7 @@ def train_one_epoch(
 # ---------------------------------------------------------------------------
 def evaluate_pool(
     model: MMPModel,
-    edges,                              # pd.DataFrame with id_i, id_j, pampa_diff, zone, events
+    edges,                              # pd.DataFrame with id_i, id_j, pampa_diff
     *,
     loader,
     collate_eval,
@@ -384,31 +352,16 @@ def evaluate_pool(
     device: torch.device,
     symmetrize: bool,
     regime_name: str,
-    task_type: str,
-    sigma_delta: float,
     batch_size: int = 256,
 ) -> dict[str, float]:
     """Run the model over ``edges`` and return regime-prefixed metrics.
 
-    Regression task_type:
-      - ``regime/MAE``, ``regime/RMSE`` on raw Δy.
-      - per zone and per single-axis modification type: MAE.
-      - ``symmetrize=True`` antisymmetrizes the prediction:
-        ``0.5 * (head(f_A, f_B) − head(f_B, f_A))``.
-
-    Classification task_type:
-      - ``regime/BCE``: binary cross-entropy on soft target Φ(Δ/σ_Δ).
-      - ``regime/F1_directional``: F1 with positive class = "directional"
-        (true |Δ| > τ where τ = z_{0.9} * σ_Δ ≈ 0.43). Predicted
-        directional iff |sigmoid(logit) − 0.5| > 0.4 (i.e. P(POS) > 0.9 or
-        < 0.1) — same calibration the soft-label scheme uses.
-      - ``regime/accuracy_3class``: hard NEG/HARD/POS accuracy against the
-        ``zone`` column.
-      - ``symmetrize=True`` antisymmetrizes the LOGIT:
-        ``0.5 * (logit_AB − logit_BA)``.
-
-    Multi-axis or multi-position edges are bucketed as ``"multi"``. All
-    returned keys are prefixed with ``regime_name + "/"``.
+    Returns ``{regime/n, regime/MAE, regime/RMSE}`` on raw Delta_y. With
+    ``symmetrize=True`` the prediction is antisymmetrized:
+    ``0.5 * (head(f_A, f_B) - head(f_B, f_A))``. Per-zone / per-type /
+    classification breakdowns are computed offline by
+    ``scripts/main_perf_mmp.py`` from the predictions ``main_infer_mmp.py``
+    saves, so this in-training eval is intentionally minimal.
     """
     model.eval()
     edges = edges.reset_index(drop=True)
@@ -417,11 +370,11 @@ def evaluate_pool(
         # enough that e.g. R3_val has zero within-val pairs). Skip eval but
         # populate placeholder keys so downstream code that pulls e.g.
         # R3_val/MAE for logging doesn't KeyError.
-        if task_type == "regression":
-            return {f"{regime_name}/n": 0, f"{regime_name}/MAE": float("nan"), f"{regime_name}/RMSE": float("nan")}
-        return {f"{regime_name}/n": 0, f"{regime_name}/BCE": float("nan"), f"{regime_name}/F1_directional": float("nan")}
-    preds_chunks, truths_chunks, zones_all, types_all = [], [], [], []
+        return {f"{regime_name}/n": 0,
+                f"{regime_name}/MAE":  float("nan"),
+                f"{regime_name}/RMSE": float("nan")}
 
+    preds_chunks, truths_chunks = [], []
     with torch.no_grad():
         for start in range(0, len(edges), batch_size):
             rows = edges.iloc[start:start + batch_size]
@@ -439,72 +392,20 @@ def evaluate_pool(
             pred = model.head(f_A, f_B).squeeze(-1)
             if symmetrize:
                 pred_swap = model.head(f_B, f_A).squeeze(-1)
-                # For both regression (Δ) and classification (logit):
-                # antisymmetric quantity is 0.5 * (pred_AB − pred_BA).
                 pred = 0.5 * (pred - pred_swap)
 
             preds_chunks.append(pred.cpu())
             truths_chunks.append(delta_y.cpu())
-            zones_all.extend(rows["zone"].tolist())
-            for events in rows["events"]:
-                if len(events) == 1 and len(events[0]["axes"]) == 1:
-                    types_all.append(events[0]["axes"][0])
-                else:
-                    types_all.append("multi")
 
-    preds  = torch.cat(preds_chunks)            # raw Δ_pred (regression) or logit (classification)
-    truths = torch.cat(truths_chunks)           # raw Δ_meas
-    metrics: dict = {f"{regime_name}/n": int(len(preds))}
-
-    if task_type == "regression":
-        abs_err = (preds - truths).abs()
-        sq_err  = (preds - truths) ** 2
-        metrics[f"{regime_name}/MAE"]  = abs_err.mean().item()
-        metrics[f"{regime_name}/RMSE"] = sq_err.mean().sqrt().item()
-        zones_arr = np.array(zones_all)
-        for zone in ("NEG", "HARD", "POS"):
-            mask = zones_arr == zone
-            n_zone = int(mask.sum())
-            if n_zone:
-                metrics[f"{regime_name}/{zone}/MAE"] = float(abs_err[mask].mean())
-                metrics[f"{regime_name}/{zone}/n"] = n_zone
-        types_arr = np.array(types_all)
-        for typ in np.unique(types_arr):
-            mask = types_arr == typ
-            n_typ = int(mask.sum())
-            if n_typ:
-                metrics[f"{regime_name}/type/{typ}/MAE"] = float(abs_err[mask].mean())
-                metrics[f"{regime_name}/type/{typ}/n"] = n_typ
-        return metrics
-
-    # ---- classification metrics ----
-    sqrt2 = math.sqrt(2.0)
-    soft_target = 0.5 * (1.0 + torch.erf(truths / (sigma_delta * sqrt2)))
-    bce = torch.nn.functional.binary_cross_entropy_with_logits(
-        preds, soft_target, reduction="mean"
-    ).item()
-    metrics[f"{regime_name}/BCE"] = bce
-
-    probs = torch.sigmoid(preds)
-    # Hard 3-class prediction: P>0.9 → POS, P<0.1 → NEG, else HARD.
-    pred_class = np.where(probs.numpy() > 0.9, "POS",
-                  np.where(probs.numpy() < 0.1, "NEG", "HARD"))
-    zones_arr = np.array(zones_all)
-    metrics[f"{regime_name}/accuracy_3class"] = float((pred_class == zones_arr).mean())
-
-    # F1 with positive class = directional (|true Δ| > τ).
-    true_dir = (zones_arr != "HARD")
-    pred_dir = (pred_class != "HARD")
-    tp = int((true_dir &  pred_dir).sum())
-    fp = int((~true_dir & pred_dir).sum())
-    fn = int((true_dir & ~pred_dir).sum())
-    prec = tp / (tp + fp) if (tp + fp) else float("nan")
-    rec  = tp / (tp + fn) if (tp + fn) else float("nan")
-    f1   = 2 * prec * rec / (prec + rec) if prec and rec else 0.0
-    metrics[f"{regime_name}/F1_directional"]        = f1
-    metrics[f"{regime_name}/precision_directional"] = prec
-    metrics[f"{regime_name}/recall_directional"]    = rec
-    return metrics
+    preds  = torch.cat(preds_chunks)
+    truths = torch.cat(truths_chunks)
+    abs_err = (preds - truths).abs()
+    sq_err  = (preds - truths) ** 2
+    return {
+        f"{regime_name}/n":    int(len(preds)),
+        f"{regime_name}/MAE":  abs_err.mean().item(),
+        f"{regime_name}/RMSE": sq_err.mean().sqrt().item(),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -544,37 +445,25 @@ def main(config_path: pathlib.Path) -> None:
     ).to(device)
     print_parameters_count(model)
 
-    # 4. Optim + loss + scheduler. AdamW (decoupled weight decay) is used so
-    #    `training.weight_decay` actually pulls weights toward zero each step
-    #    rather than being absorbed into Adam's gradient adaptation. With
-    #    weight_decay=0 it's identical to Adam.
+    # 4. Optim + loss + scheduler. AdamW with weight_decay=0 (identical to
+    #    Adam, but kept on AdamW for future flexibility if non-zero wd ever
+    #    becomes useful).
     optimizer = torch.optim.AdamW(
         model.parameters(),
-        lr=cfg["training"]["lr"],
-        weight_decay=cfg["training"]["weight_decay"],
+        lr=cfg["training"]["max_lr"],
+        weight_decay=0.0,
     )
-    task_type   = cfg["head"].get("task_type", "regression")
-    sigma_delta = float(cfg["head"]["sigma_delta"]) if task_type == "classification" else 1.0
-    if task_type == "regression":
-        criterion = nn.MSELoss()
-        val_metric_key  = "R2_val/MAE"
-        val_metric_dir  = "min"
-    elif task_type == "classification":
-        criterion = nn.BCEWithLogitsLoss()
-        val_metric_key  = "R2_val/BCE"
-        val_metric_dir  = "min"
-    else:
-        raise ValueError(f"head.task_type must be regression or classification; got {task_type!r}")
-    logging.info("task_type=%s, val_metric_key=%s (sigma_delta=%.4f if classification)",
-                 task_type, val_metric_key, sigma_delta)
+    criterion = nn.MSELoss()
+    val_metric_key = "R2_val/MAE"
+    logging.info("loss=MSE on Delta_y, val_metric=%s", val_metric_key)
     # LR scheduler. Default = plain CosineAnnealingLR(eta_min=0). If
     # training.warmup_epochs > 0, switch to chemprop-style Noam:
-    # LinearLR warmup from init_lr to lr (the peak), then CosineAnnealingLR
-    # from lr to final_lr.
+    # LinearLR warmup from init_lr to max_lr (the peak), then CosineAnnealingLR
+    # from max_lr to final_lr.
     warmup_epochs = int(cfg["training"].get("warmup_epochs", 0))
-    init_lr       = float(cfg["training"].get("init_lr",  cfg["training"]["lr"]))
+    init_lr       = float(cfg["training"].get("init_lr",  cfg["training"]["max_lr"]))
     final_lr      = float(cfg["training"].get("final_lr", 0.0))
-    max_lr        = float(cfg["training"]["lr"])
+    max_lr        = float(cfg["training"]["max_lr"])
     if warmup_epochs > 0:
         warmup = torch.optim.lr_scheduler.LinearLR(
             optimizer,
@@ -624,11 +513,9 @@ def main(config_path: pathlib.Path) -> None:
             ).writerow(row)
 
     patience      = cfg["training"]["patience"]
-    delta         = cfg["training"]["delta"]
     best_val      = float("inf")
     epochs_since_best = 0
     best_ckpt_path = run_dir / "best_epoch_ckpt.pth"
-    use_swap_aug  = cfg["training"]["swap_aug"]
 
     # Eval helpers bound once for brevity.
     eval_kwargs = {
@@ -637,23 +524,16 @@ def main(config_path: pathlib.Path) -> None:
         "to_device":    backend["to_device"],
         "device":       device,
         "symmetrize":   True,
-        "task_type":    task_type,
-        "sigma_delta":  sigma_delta,
     }
 
     # 6. Train + per-epoch val. Headline metric for early-stopping and
-    #    checkpoint selection is val_metric_key (R2_val/MAE for regression,
-    #    R2_val/BCE for classification — both lower-is-better).
+    #    checkpoint selection is R2_val/MAE (lower-is-better).
     last_epoch = 0
     for epoch in range(cfg["training"]["max_epochs"]):
         backend["set_train_mode"](loader)
         train_m = train_one_epoch(
             model, train_sampler, optimizer, criterion, device,
-            use_swap_aug=use_swap_aug,
             to_device=backend["to_device"],
-            grad_clip_max_norm=cfg["training"]["gradient_clip_max_norm"],
-            task_type=task_type,
-            sigma_delta=sigma_delta,
         )
         backend["set_eval_mode"](loader)
         R2_val_m = evaluate_pool(
@@ -664,23 +544,14 @@ def main(config_path: pathlib.Path) -> None:
         )
         metrics = {**train_m, **R2_val_m, **R3_val_m, "epoch": epoch}
         _log_metrics_csv(metrics, epoch)
-        if task_type == "regression":
-            logging.info(
-                "epoch %d  train/loss=%.4g  R2_val/MAE=%.4f  R3_val/MAE=%.4f",
-                epoch, train_m["train/loss"],
-                R2_val_m["R2_val/MAE"], R3_val_m["R3_val/MAE"],
-            )
-        else:
-            logging.info(
-                "epoch %d  train/loss=%.4g  R2_val/BCE=%.4f  R2_val/F1_dir=%.4f  "
-                "R3_val/BCE=%.4f  R3_val/F1_dir=%.4f",
-                epoch, train_m["train/loss"],
-                R2_val_m["R2_val/BCE"], R2_val_m["R2_val/F1_directional"],
-                R3_val_m["R3_val/BCE"], R3_val_m["R3_val/F1_directional"],
-            )
+        logging.info(
+            "epoch %d  train/loss=%.4g  R2_val/MAE=%.4f  R3_val/MAE=%.4f",
+            epoch, train_m["train/loss"],
+            R2_val_m["R2_val/MAE"], R3_val_m["R3_val/MAE"],
+        )
 
         val_metric = R2_val_m[val_metric_key]
-        if val_metric < best_val - delta:
+        if val_metric < best_val:
             best_val = val_metric
             epochs_since_best = 0
             torch.save(

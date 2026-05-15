@@ -3,7 +3,7 @@
 Drops every pair edge whose endpoint is a clipped peptide
 (``|PAMPA_norm| == 1.0``). PAMPA values were clipped to ``[-1, 1]`` at
 CSV-prep time; a pair edge with a clipped endpoint has a ``pampa_diff``
-that is a lower bound on the true Δy rather than its true value. MMP
+that is a lower bound on the true Delta_y rather than its true value. MMP
 training that wants to avoid this lower-bound bias points its config's
 ``data.sources.<src>.graph_pkl`` at the noclip variant.
 

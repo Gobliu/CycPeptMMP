@@ -5,9 +5,9 @@ use the same PAMPA assay protocol. Merging gives n=16 length-6 cyclic
 hexapeptides with the same PAMPA scale.
 
 Chemistry:
-  Rezai_1 (9 peptides): pattern [L/dL × 4]  + [P/dP] + [Y]
+  Rezai_1 (9 peptides): pattern [L/dL x 4]  + [P/dP] + [Y]
                         (Y always at position 6)
-  Rezai_2 (7 peptides): pattern [Tyr(Me)] + [P/dP] + [L/dL × 4]
+  Rezai_2 (7 peptides): pattern [Tyr(Me)] + [P/dP] + [L/dL x 4]
                         (Tyr(Me) at position 1, P/dP at position 2)
 
 Monomer chemistry sourced from the Lokey 2006 PNAS / J. Med. Chem. papers

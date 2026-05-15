@@ -1,0 +1,192 @@
+"""Tests for src/performance_metrics.py."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.performance_metrics import (
+    compute_mae,
+    compute_metrics,
+    compute_pr_auc,
+    compute_spearman,
+    delta_y_to_y,
+    y_to_delta_y,
+)
+
+
+# ---------------------------------------------------------------------------
+# Metrics
+# ---------------------------------------------------------------------------
+def test_mae_perfect_is_zero():
+    pred = np.array([0.1, 0.2, -0.3])
+    assert compute_mae(pred, pred) == 0.0
+
+
+def test_spearman_perfect_is_one():
+    rng = np.random.default_rng(0)
+    true = rng.standard_normal(50)
+    assert compute_spearman(true, true) == pytest.approx(1.0)
+
+
+def test_spearman_anti_correlated_is_minus_one():
+    rng = np.random.default_rng(0)
+    true = rng.standard_normal(50)
+    assert compute_spearman(-true, true) == pytest.approx(-1.0)
+
+
+def test_pr_auc_perfect_pred_is_one():
+    # POS pairs have large positive delta; HARD has small.
+    delta_true = np.array([0.8, 0.7, 0.1, 0.0, -0.1, -0.7, -0.8])
+    ap, n_pos = compute_pr_auc(delta_true, delta_true)
+    assert ap == pytest.approx(1.0)
+    assert n_pos == 4   # |delta| > 0.43 in both directions, all flipped to POS
+
+
+def test_pr_auc_perfect_pred_random_mixed_signs():
+    # Larger random mix: ~half the directional pairs are originally POS and
+    # half NEG. Re-orientation should flip the NEGs onto the +-side; perfect
+    # predictor should then give AP = 1.0 and n_pos = total |delta| > tau
+    # regardless of original sign.
+    rng = np.random.default_rng(7)
+    delta_true = rng.uniform(-1.0, 1.0, size=200)
+    ap, n_pos = compute_pr_auc(delta_true, delta_true)
+    expected_n_pos = int((np.abs(delta_true) > 0.43).sum())
+    assert n_pos == expected_n_pos
+    assert ap == pytest.approx(1.0)
+    # Sanity: both signs really are present.
+    assert (delta_true > 0.43).any()
+    assert (delta_true < -0.43).any()
+
+
+def test_pr_auc_sign_flipped_below_baseline():
+    # Sign-flipped predictor: |Δ_pred| matches but sign is wrong everywhere.
+    # Under the re-orientation protocol, sign errors land below 0 -> PR-AUC
+    # should be below the random baseline (= n_pos / total).
+    rng = np.random.default_rng(0)
+    delta_true = rng.standard_normal(200) * 0.6
+    ap, n_pos = compute_pr_auc(-delta_true, delta_true)
+    baseline = n_pos / len(delta_true)
+    assert ap < baseline
+
+
+def test_pr_auc_no_positives_returns_nan():
+    # All deltas inside HARD band -> no directional pairs to detect.
+    delta_true = np.array([0.1, 0.2, -0.3, 0.05])
+    delta_pred = np.array([0.0, 0.0, 0.0, 0.0])
+    ap, n_pos = compute_pr_auc(delta_pred, delta_true)
+    assert np.isnan(ap)
+    assert n_pos == 0
+
+
+def test_compute_metrics_keys():
+    pred = np.array([0.5, -0.5, 0.0])
+    true = np.array([0.5, -0.5, 0.0])
+    m = compute_metrics(pred, true, regime="R2_val")
+    assert set(m) == {
+        "R2_val/n",
+        "R2_val/MAE",
+        "R2_val/spearman",
+        "R2_val/pr_auc",
+        "R2_val/n_pos",
+    }
+    assert m["R2_val/n"] == 3
+    assert m["R2_val/MAE"] == 0.0
+
+
+def test_compute_metrics_empty_regime():
+    m = compute_metrics(np.array([]), np.array([]), regime="R3_val")
+    assert m == {"R3_val/n": 0}
+
+
+# ---------------------------------------------------------------------------
+# Per-peptide reconstruction
+# ---------------------------------------------------------------------------
+def test_y_to_delta_y_simple():
+    y_pred = {1: 0.1, 2: 0.3, 3: 0.6}
+    edges = pd.DataFrame({"id_i": [2, 3, 3], "id_j": [1, 1, 2]})
+    delta = y_to_delta_y(y_pred, edges)
+    np.testing.assert_allclose(delta, [0.2, 0.5, 0.3])
+
+
+def test_delta_y_to_y_i_side_query():
+    # Canonical edge (i, j) with i > j; query on i-side, train on j-side.
+    pampa_true = {1: 0.1, 2: 0.2}
+    preds = pd.DataFrame({
+        "id_i":         [3,   4  ],
+        "id_j":         [1,   2  ],
+        "delta_y_pred": [0.4, 0.3],
+    })
+    out = delta_y_to_y(preds, pampa_true, train_pids={1, 2}, query_pids={3, 4})
+    assert out.loc[out.pid == 3, "y_pred"].iloc[0] == pytest.approx(0.5)   # 0.1 + 0.4
+    assert out.loc[out.pid == 4, "y_pred"].iloc[0] == pytest.approx(0.5)   # 0.2 + 0.3
+    assert (out["n_neighbors"] == 1).all()
+
+
+def test_delta_y_to_y_j_side_query_sign_flip():
+    # Canonical edge (i, j) with i > j; query on j-side, train on i-side.
+    pampa_true = {5: 0.5, 6: 0.6}
+    preds = pd.DataFrame({
+        "id_i":         [5,   6  ],
+        "id_j":         [1,   2  ],
+        "delta_y_pred": [0.4, 0.4],   # y(i) - y(j) = 0.5-0.1 and 0.6-0.2
+    })
+    out = delta_y_to_y(preds, pampa_true, train_pids={5, 6}, query_pids={1, 2})
+    assert out.loc[out.pid == 1, "y_pred"].iloc[0] == pytest.approx(0.1)   # 0.5 - 0.4
+    assert out.loc[out.pid == 2, "y_pred"].iloc[0] == pytest.approx(0.2)   # 0.6 - 0.4
+
+
+def test_delta_y_to_y_zero_neighbors_returns_nan():
+    pampa_true = {1: 0.1, 2: 0.2}
+    preds = pd.DataFrame({
+        "id_i":         [3],
+        "id_j":         [1],
+        "delta_y_pred": [0.5],
+    })
+    # Query pid 99 doesn't appear in any edge.
+    out = delta_y_to_y(preds, pampa_true, train_pids={1, 2}, query_pids={3, 99})
+    row_99 = out.loc[out.pid == 99].iloc[0]
+    assert np.isnan(row_99["y_pred"])
+    assert row_99["n_neighbors"] == 0
+
+
+def test_delta_y_to_y_averages_multiple_neighbors():
+    # Two train neighbors per query; averaging should land on the mean of the
+    # per-neighbor estimates.
+    pampa_true = {1: 0.10, 2: 0.20}
+    preds = pd.DataFrame({
+        "id_i":         [3,    3   ],
+        "id_j":         [1,    2   ],
+        "delta_y_pred": [0.30, 0.25],   # estimates: 0.10+0.30=0.40, 0.20+0.25=0.45
+    })
+    out = delta_y_to_y(preds, pampa_true, train_pids={1, 2}, query_pids={3})
+    assert out.loc[out.pid == 3, "y_pred"].iloc[0] == pytest.approx(0.425)
+    assert out.loc[out.pid == 3, "n_neighbors"].iloc[0] == 2
+
+
+def test_round_trip_y_to_delta_to_y_is_exact():
+    # Round-trip: y -> delta -> y should recover y exactly when pampa_true
+    # is the same dict that produced the deltas.
+    rng = np.random.default_rng(0)
+    n_peptides = 20
+    y_input = {pid: float(rng.standard_normal()) for pid in range(n_peptides)}
+
+    # Build 50 random canonical edges (id_i > id_j) and compute their deltas.
+    edge_pairs: set[tuple[int, int]] = set()
+    while len(edge_pairs) < 50:
+        a, b = rng.integers(0, n_peptides, size=2)
+        if a != b:
+            edge_pairs.add((int(max(a, b)), int(min(a, b))))
+    edges = pd.DataFrame(list(edge_pairs), columns=["id_i", "id_j"])
+    edges["delta_y_pred"] = y_to_delta_y(y_input, edges)
+
+    # Reconstruct: train = first 10 ids, query = last 10.
+    train_pids = set(range(10))
+    query_pids = set(range(10, 20))
+    out = delta_y_to_y(edges, y_input, train_pids, query_pids)
+
+    # Every query with at least one neighbor must recover y_input exactly.
+    for _, row in out.iterrows():
+        pid = int(row.pid)
+        if row.n_neighbors == 0:
+            continue
+        assert row.y_pred == pytest.approx(y_input[pid], abs=1e-12)

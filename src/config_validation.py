@@ -1,34 +1,34 @@
-"""Config validators for training entrypoints.
+"""Config validator for training entrypoints.
 
 Fast-fail on missing or invalid YAML keys before any training setup runs.
+Same validator covers both MMP and SP — the YAML schema is identical
+across modes (the mode is selected by which train script you invoke,
+not by the config).
 """
 
 from typing import Any
 
 
-# Mirror of `_BACKBONE_REGISTRY` in src/mmp_model.py.
+# Mirror of `_BACKBONE_REGISTRY` in src/networks/backbones.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
 _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
-
-# Mirror of `_SP_MODEL_REGISTRY` in src/sp_models.py.
-_SP_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-def validate_mmp_config(cfg: Any) -> None:
-    """Validate config for `scripts/main_train_mmp.py`.
+def validate_config(cfg: Any) -> None:
+    """Validate config for `scripts/main_train_{mmp,sp}.py`.
 
     Raises KeyError / TypeError / ValueError on the first problem found.
 
     Schema:
-      paths:    split_csv, graph_pkl, experiments_dir [, cache_pt if painn3d]
-      data:     split_k [, frame_envs, cutoff if painn3d]
-      backbone: kind in {chemprop2d, painn3d} + matching per-kind block
-      head:     hidden_dim, dropout
-      training: seed, batch_size, lr, weight_decay, max_epochs, patience,
-                delta, swap_aug
+      paths:    split_csv, experiments_dir [, cache_pt if painn3d]
+      data:     split_k, sources [, frame_envs, cutoff if painn3d]
+      backbone: kind in _BACKBONE_KINDS + matching per-kind block
+      head:     dropout
+      training: seed, batch_size, warmup_epochs, init_lr, max_lr,
+                final_lr, max_epochs, patience
     """
     if not isinstance(cfg, dict):
         raise TypeError(f"Top-level config: expected mapping, got {type(cfg).__name__}")
@@ -65,75 +65,12 @@ def validate_mmp_config(cfg: Any) -> None:
         _validate_graphgps(backbone_block)
 
 
-def validate_sp_config(cfg: Any) -> None:
-    """Validate config for `scripts/main_train_sp.py`.
-
-    Schema:
-      paths:    split_csv, experiments_dir
-      data:     split_k
-      backbone: kind in _SP_BACKBONE_KINDS + matching per-kind block
-      training: seed, batch_size, target_col, warmup_epochs, init_lr,
-                max_lr, final_lr, max_epochs, patience
-    """
-    if not isinstance(cfg, dict):
-        raise TypeError(f"Top-level config: expected mapping, got {type(cfg).__name__}")
-
-    paths    = _require_mapping(cfg, "paths",    "config")
-    data     = _require_mapping(cfg, "data",     "config")
-    backbone = _require_mapping(cfg, "backbone", "config")
-    training = _require_mapping(cfg, "training", "config")
-
-    kind = _require(backbone, "kind", "backbone", str)
-    if kind not in _SP_BACKBONE_KINDS:
-        raise ValueError(
-            f"backbone.kind must be one of {list(_SP_BACKBONE_KINDS)}; got {kind!r}"
-        )
-
-    _require(paths, "split_csv",       "paths", str)
-    _require(paths, "experiments_dir", "paths", str)
-
-    split_k = _require(data, "split_k", "data", int)
-    if not 0 <= split_k <= 9:
-        raise ValueError(f"data.split_k must be in 0..9, got {split_k}")
-
-    _validate_sp_training(training)
-
-    backbone_block = _require_mapping(backbone, kind, "backbone")
-    if kind == "chemprop2d":
-        _validate_chemprop2d(backbone_block)
-    elif kind == "attentivefp":
-        _validate_attentivefp(backbone_block)
-    elif kind == "gin_vn":
-        _validate_gin_vn(backbone_block)
-    elif kind == "graphgps":
-        _validate_graphgps(backbone_block)
-    elif kind == "painn3d":
-        _validate_painn3d(backbone_block)
-        _validate_paths_painn3d(paths)
-        _validate_data_painn3d(data)
-
-
-def _validate_sp_training(t: dict) -> None:
-    _require(t, "seed",          "training", int)
-    _require(t, "batch_size",    "training", int)
-    _require(t, "target_col",    "training", str)
-    _require(t, "warmup_epochs", "training", int)
-    _require(t, "init_lr",       "training", (int, float))
-    _require(t, "max_lr",        "training", (int, float))
-    _require(t, "final_lr",      "training", (int, float))
-    _require(t, "max_epochs",    "training", int)
-    _require(t, "patience",      "training", int)
-
-
 # ---------------------------------------------------------------------------
 # Schema-block validators
 # ---------------------------------------------------------------------------
 def _validate_paths_common(p: dict) -> None:
     _require(p, "split_csv",       "paths", str)
     _require(p, "experiments_dir", "paths", str)
-    # paths.load_checkpoint is optional (only present when resuming).
-    # paths.graph_pkl removed -- pair-graph PKL paths now live under
-    #   data.sources.<src>.graph_pkl (multi-source loader).
 
 
 def _validate_paths_painn3d(p: dict) -> None:
@@ -241,46 +178,21 @@ def _validate_graphgps(c: dict) -> None:
 
 
 def _validate_head(h: dict) -> None:
-    _require(h, "hidden_dim", "head", int)
-    _require(h, "dropout",    "head", (int, float))
-    # task_type defaults to regression when absent (backwards compatible)
-    task_type = h.get("task_type", "regression")
-    if task_type not in {"regression", "classification"}:
-        raise ValueError(
-            f"head.task_type must be 'regression' or 'classification'; got {task_type!r}"
-        )
-    if task_type == "classification":
-        # sigma_delta calibrates Δ_meas -> P(POS) via Gaussian CDF; required for
-        # soft-label generation. Default 0.336 corresponds to τ=0.43 at 90% CI.
-        _require(h, "sigma_delta", "head", (int, float))
-        if h["sigma_delta"] <= 0:
-            raise ValueError(f"head.sigma_delta must be > 0; got {h['sigma_delta']}")
+    # `hidden_dim` removed: both heads compute h = 2 * in_dim internally
+    # (see src/mmp_model.py::PairHead and src/sp_model.py::ScalarHead).
+    # `task_type` removed: both MMP/SP are regression-only (MSE on Delta_y / y).
+    _require(h, "dropout", "head", (int, float))
 
 
 def _validate_training(t: dict) -> None:
-    _require(t, "seed",            "training", int)
-    _require(t, "batch_size",      "training", int)
-    _require(t, "lr",              "training", (int, float))
-    _require(t, "weight_decay",    "training", (int, float))
-    _require(t, "max_epochs",      "training", int)
-    _require(t, "patience",        "training", int)
-    _require(t, "delta",           "training", (int, float))
-    _require(t, "swap_aug",        "training", bool)
-    _require(t, "gradient_clip_max_norm", "training", (int, float))
-    # Optional LR-schedule fields (chemprop-style Noam: linear warmup + cosine
-    # decay to a non-zero floor). When all three are absent or zero, the
-    # train script falls back to plain CosineAnnealingLR(T_max=max_epochs).
-    if "warmup_epochs" in t and not isinstance(t["warmup_epochs"], int):
-        raise TypeError(f"training.warmup_epochs must be int; got {type(t['warmup_epochs']).__name__}")
-    if "init_lr" in t and not isinstance(t["init_lr"], (int, float)):
-        raise TypeError(f"training.init_lr must be number; got {type(t['init_lr']).__name__}")
-    if "final_lr" in t and not isinstance(t["final_lr"], (int, float)):
-        raise TypeError(f"training.final_lr must be number; got {type(t['final_lr']).__name__}")
-    # training.version (str | int) is optional — auto-versioning falls back to
-    # `get_next_version(experiments_dir)` if absent.
-    # `balance_by_zone`, `sampler`, `target_source` keys may appear in older
-    # configs; the current MMP edge sampler does node-uniform unconditionally
-    # and ignores them. No validation needed.
+    _require(t, "seed",          "training", int)
+    _require(t, "batch_size",    "training", int)
+    _require(t, "warmup_epochs", "training", int)
+    _require(t, "init_lr",       "training", (int, float))
+    _require(t, "max_lr",        "training", (int, float))
+    _require(t, "final_lr",      "training", (int, float))
+    _require(t, "max_epochs",    "training", int)
+    _require(t, "patience",      "training", int)
 
 
 # ---------------------------------------------------------------------------

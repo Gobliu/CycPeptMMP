@@ -1,4 +1,4 @@
-"""Run a trained MMP model on its pair-graph edges → per_pair_predictions.pkl.
+"""Run a trained MMP model on its pair-graph edges -> per_pair_predictions.pkl.
 
 Pure inference, no metrics: for each ``split<k>/run_<v>`` under
 ``--baseline-dir``, load the config + best checkpoint, build the
@@ -7,7 +7,7 @@ every edge in ``loader.edge_pools[regime]``, and write
 ``per_pair_predictions.pkl`` into the same run dir.
 
 Per-run pickle schema (one row per edge):
-    regime, id_i, id_j, delta_y_pred, delta_y_true, zone, type
+    regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
     [delta_y_pred_std if n_frames > 1, painn3d only]
 
 ``delta_y_pred`` is the symmetrized scalar output of the pair head. No
@@ -16,11 +16,12 @@ performance-analysis step.
 
 For painn3d, ``--n-frames > 1`` enables Cartesian multi-frame eval:
 for each pair (A, B), sample N frames per peptide, run the head on all
-``N × N`` (A_i, B_j) pairings, return the mean prediction + per-pair
-stddev across those ``N²`` samples.
+``N x N`` (A_i, B_j) pairings, return the mean prediction + per-pair
+stddev across those ``N^2`` samples.
 
 Run:
-    conda activate mmp-unified
+    conda activate chemprop     # chemprop2d backbone
+    conda activate ensemformer  # painn3d / attentivefp / gin_vn / graphgps
     python scripts/main_infer_mmp.py --baseline-dir experiments/mmp_<exp>
 """
 
@@ -84,14 +85,22 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     n_written = 0
 
-    for split_k in range(10):
-        run_dir = args.baseline_dir / f"split{split_k}" / f"run_{args.run_version}"
+    split_dirs = sorted(
+        args.baseline_dir.glob("split*"),
+        key=lambda p: int(p.name[len("split"):]),
+    )
+    if not split_dirs:
+        raise FileNotFoundError(
+            f"no split*/ subdirs under {args.baseline_dir}"
+        )
+    for split_dir in split_dirs:
+        run_dir = split_dir / f"run_{args.run_version}"
         cfg_path  = run_dir / "config.yaml"
         ckpt_path = run_dir / "best_epoch_ckpt.pth"
         if not cfg_path.exists() or not ckpt_path.exists():
             logging.warning(
-                "split %d: %s or %s missing — skipping",
-                split_k, cfg_path.name, ckpt_path.name,
+                "%s: %s or %s missing — skipping",
+                split_dir.name, cfg_path.name, ckpt_path.name,
             )
             continue
         _infer_one_run(
@@ -132,10 +141,14 @@ def _infer_one_run(
     model = MMPModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
+    val_metric_key = {
+        "regression":     "R2_val/MAE",
+        "classification": "R2_val/BCE",
+    }[cfg["head"]["task_type"]]
     logging.info(
-        "split run %s (%s, n_frames=%d): loaded ckpt from epoch %d (R2_val/MAE=%.4f)",
+        "split run %s (%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
         run_dir.name, kind, n_frames, state["epoch"],
-        state["metrics"].get("R2_val/MAE", float("nan")),
+        val_metric_key, state["metrics"][val_metric_key],
     )
 
     loader = backend["build_loader"](cfg, _REPO_ROOT)
@@ -154,16 +167,20 @@ def _infer_one_run(
             )
         else:
             delta_pred, delta_pred_std = _predict_edges_multiframe(
-                model, edges, loader,
+                model, edges, loader, backend,
                 n_frames=n_frames, avg_mode=avg_mode, device=device,
                 batch_size=multiframe_batch_size,
             )
         delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
-        zones = edges["zone"].tolist()
-        types = [_extract_type(ev) for ev in edges["events"]]
+        zones   = edges["zone"].tolist()
+        types   = [_extract_type(ev) for ev in edges["events"]]
+        sources = edges["library_i"].tolist()
+        dists   = edges["dis"].astype(int).tolist()
         for k in range(len(edges)):
             rec = {
                 "regime":       regime,
+                "source":       sources[k],
+                "dis":          dists[k],
                 "id_i":         int(edges.iloc[k]["id_i"]),
                 "id_j":         int(edges.iloc[k]["id_j"]),
                 "delta_y_pred": float(delta_pred[k]),
@@ -181,11 +198,11 @@ def _infer_one_run(
 
 
 # ---------------------------------------------------------------------------
-# Edge prediction helpers (copied from main_eval_mmp.py — inference only)
+# Edge prediction helpers
 # ---------------------------------------------------------------------------
 @torch.no_grad()
 def _predict_edges(model, edges, loader, backend, device, batch_size=256):
-    """Single-frame symmetrized prediction: Δy = 0.5 * (head(A,B) - head(B,A)).
+    """Single-frame symmetrized prediction: Delta_y = 0.5 * (head(A,B) - head(B,A)).
 
     painn3d uses rep-frame mode (set by caller); chemprop2d / PyG have no
     frames so the flag is a no-op. Returns (delta_pred (n,), zeros (n,)).
@@ -215,14 +232,14 @@ def _predict_edges(model, edges, loader, backend, device, batch_size=256):
 
 @torch.no_grad()
 def _predict_edges_multiframe(
-    model, edges, loader,
+    model, edges, loader, backend,
     *, n_frames, avg_mode, device, batch_size=8,
 ):
     """Multi-frame Cartesian / embeddings-averaged eval for painn3d.
 
     For each pair (A, B), sample N frames per peptide, run the head on
-    all N×N (A_i, B_j) pairings, return the mean prediction + per-pair
-    stddev across those N² samples (cartesian mode).
+    all NxN (A_i, B_j) pairings, return the mean prediction + per-pair
+    stddev across those N^2 samples (cartesian mode).
 
     With embeddings mode: average per-peptide embeddings across N frames
     first, run head once. Different statistical object — stddev is the
@@ -250,13 +267,7 @@ def _predict_edges_multiframe(
             all_pids.extend(ids_j)
 
         batch = collate_peptides_3d(sampler, all_pids)
-        batch = {
-            "h":               batch["h"].to(device),
-            "x":               batch["x"].to(device),
-            "edges":           [e.to(device) for e in batch["edges"]],
-            "atom_to_peptide": batch["atom_to_peptide"].to(device),
-            "n_peptides":      batch["n_peptides"],
-        }
+        batch = backend["to_device"](batch, device)
         features = model.backbone(batch)
         h = features.size(-1)
         feat = features.view(n_frames, 2, n_pairs, h)

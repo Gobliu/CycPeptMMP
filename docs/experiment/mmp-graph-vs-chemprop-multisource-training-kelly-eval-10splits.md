@@ -24,15 +24,15 @@ fair-sweep hp:
 | pg K-only | Kelly only | 500 / 100 |
 | pg multi | All 5 sources | 500 / 100 |
 
-Pair-graph epoch budgets are 4× smaller because pair-graph processes
-~10× more training instances per epoch (edges vs peptides) and
+Pair-graph epoch budgets are 4x smaller because pair-graph processes
+~10x more training instances per epoch (edges vs peptides) and
 balance_by_zone resampling further inflates the effective gradient
 steps per epoch.
 
 Shared hp: backbone chemprop2d D-MPNN with hidden_dim=128, depth=3,
 dropout=0.0, aggregation=norm; bs=50; max_lr=1e-3, final_lr=1e-4,
 warmup=2; no grad clip; seed=42. Pair-graph head: MLP hidden=512,
-dropout=0.2, MSE on Δy, swap-aug, balance_by_zone.
+dropout=0.2, MSE on Delta_y, swap-aug, balance_by_zone.
 
 Per-source pair_dist_cutoff (multi-source config):
 - kelly: 2, townsend: 2, furukawa: 1, naylor: 3, wang: 3.
@@ -62,7 +62,7 @@ total                  5142                       67,008         13.03
 
 Effective sampling proportion per epoch:
 
-| source | chemprop % (peptide-prop) | pair-graph % (edge-prop) | Δ pg vs cp |
+| source | chemprop % (peptide-prop) | pair-graph % (edge-prop) | Delta pg vs cp |
 |--|--|--|--|
 | 2020_Townsend | 57.6 | 64.3 | +6.7 |
 | 2021_Kelly    | 27.1 | 26.5 | -0.6 |
@@ -87,7 +87,7 @@ source              n/split    pg multi F1      cp multi F1   pg multi MAE   cp 
 2015_Wang                24    0.354 ± 0.277    0.549 ± 0.229   (small n)
 ```
 
-Per source × dist=1 type (cells with n/split >= 5):
+Per source x dist=1 type (cells with n/split >= 5):
 
 ```
 source         type         n/split   pg multi F1     cp multi F1
@@ -114,7 +114,7 @@ where its peptide-proportional sampling gives it more training signal.
 ### F1 on Kelly R2_test
 
 ```
-cell             n/split    cp K-only       cp multi       cp ΔF1   pg K-only       pg multi       pg ΔF1
+cell             n/split    cp K-only       cp multi       cp DeltaF1   pg K-only       pg multi       pg DeltaF1
 ALL                 2857    0.634 ± 0.023   0.572 ± 0.041   -0.062   0.626 ± 0.025   0.603 ± 0.034   -0.023
 dist=1 ALL           531    0.559 ± 0.027   0.502 ± 0.057   -0.056   0.545 ± 0.070   0.517 ± 0.073   -0.028
   stereo             353    0.451 ± 0.068   0.381 ± 0.063   -0.070   0.467 ± 0.114   0.443 ± 0.077   -0.024
@@ -125,7 +125,7 @@ dist=2/3 multi      2326    0.644 ± 0.025   0.582 ± 0.042   -0.062   0.637 ± 
 ### MAE on Kelly R2_test
 
 ```
-cell             n/split    cp K-only       cp multi       cp ΔMAE   pg K-only       pg multi       pg ΔMAE
+cell             n/split    cp K-only       cp multi       cp DeltaMAE   pg K-only       pg multi       pg DeltaMAE
 ALL                 2857    0.131 ± 0.009   0.144 ± 0.012   +0.013    0.131 ± 0.008   0.127 ± 0.008   -0.003
 dist=1 ALL           531    0.129 ± 0.011   0.144 ± 0.014   +0.014    0.124 ± 0.009   0.121 ± 0.009   -0.004
   stereo             353    0.129 ± 0.010   0.142 ± 0.013   +0.012    0.124 ± 0.010   0.120 ± 0.011   -0.004
@@ -135,7 +135,7 @@ dist=2/3 multi      2326    0.132 ± 0.009   0.144 ± 0.012   +0.013    0.132 ±
 
 Headline:
 - Adding non-Kelly data to training **hurts Kelly F1** for both
-  methods, but chemprop loses ~2.7× more than pair-graph (-0.062 vs
+  methods, but chemprop loses ~2.7x more than pair-graph (-0.062 vs
   -0.023 on Kelly ALL).
 - **Kelly MAE diverges by direction**: chemprop **degrades** under
   multi-source (+0.013), pair-graph slightly **improves** (-0.003).
@@ -155,7 +155,7 @@ data show pair-graph multi-source helping on 3 of 10 splits, hurting
 on 7. Chemprop multi-source hurts on 10 of 10.
 
 ```
-split   cp K-only   cp multi    cp ΔF1    pg K-only   pg multi    pg ΔF1
+split   cp K-only   cp multi    cp DeltaF1    pg K-only   pg multi    pg DeltaF1
   0      0.592       0.507      -0.086    0.626       0.589      -0.036
   1      0.638       0.613      -0.025    0.661       0.607      -0.055
   2      0.635       0.594      -0.041    0.662       0.641      -0.022
@@ -180,10 +180,10 @@ Two-line conclusion:
    non-Kelly libraries are added.
 
 2. **Pair-aware training is library-shift robust**: pair-graph absorbs
-   multi-source contamination ~3× better than single-peptide chemprop
+   multi-source contamination ~3x better than single-peptide chemprop
    on Kelly F1, and improves rather than degrades Kelly MAE. The
    asymmetry traces to target structure: chemprop fits absolute
-   PAMPA_norm (library-conditional), pair-graph fits Δy where
+   PAMPA_norm (library-conditional), pair-graph fits Delta_y where
    library-specific baselines cancel.
 
 This does not mean multi-source training is useful — for a deployed

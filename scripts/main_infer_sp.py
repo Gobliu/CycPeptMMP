@@ -1,4 +1,4 @@
-"""Run a trained SP model on all peptides → per_peptide_predictions.csv.
+"""Run a trained SP model on all peptides -> per_peptide_predictions.csv.
 
 Pure inference, no metrics: load the best checkpoint for each
 ``split<k>/run_<v>`` under ``--baseline-dir``, reconstruct the loader
@@ -9,7 +9,7 @@ Output schema (one row per peptide):
     CycPeptMPDB_ID, SMILES, role, true, pred
 
 ``true`` is ``PAMPA_norm`` (the regression target). ``pred`` is the
-model's per-peptide y prediction. No Δy here — that's computed by
+model's per-peptide y prediction. No Delta_y here — that's computed by
 the downstream performance-analysis script.
 
 Run:
@@ -32,8 +32,8 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.config_validation import validate_sp_config         # noqa: E402
-from src.sp_models import build_sp_model                     # noqa: E402
+from src.config_validation import validate_config            # noqa: E402
+from src.sp_model import SPModel                             # noqa: E402
 from src.utils import seed_everything                        # noqa: E402
 from scripts.main_train_sp import _SP_BACKEND                # noqa: E402
 
@@ -94,13 +94,15 @@ def _infer_one_run(
 ) -> None:
     """Reconstruct loader + model from a saved run dir; write predictions."""
     cfg = yaml.safe_load(config_path.read_text())
-    validate_sp_config(cfg)
+    validate_config(cfg)
     kind = cfg["backbone"]["kind"]
     hooks = _SP_BACKEND[kind]
 
     seed_everything(cfg["training"]["seed"])
-    loader = hooks["build_loader"](cfg)
-    model = build_sp_model(kind, cfg["backbone"][kind]).to(device)
+    from src.mmp_edge_sampler import load_pair_graph_pids
+    allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
+    loader = hooks["build_loader"](cfg, allowed_pids)
+    model = SPModel(cfg["backbone"], cfg["head"]).to(device)
 
     state = torch.load(ckpt_path, map_location=device, weights_only=False)
     if "model" in state:                     # main_train_sp.py format

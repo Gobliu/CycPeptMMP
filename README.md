@@ -10,7 +10,7 @@ The first instantiation of EnsemFormer is **CycloFormer**, targeting **cyclic pe
 
 ```
 Conformer 1 ──┐
-Conformer 2 ──┤  [3D GNN backbone]  →  conformer embeddings (tokens)
+Conformer 2 ──┤  [3D GNN backbone]  ->  conformer embeddings (tokens)
    ...        │                               ↓
 Conformer N ──┘                    [Transformer encoder]
                                     (conformers as tokens)

@@ -57,7 +57,7 @@ puts one in train and the other in test/val leaks. Merged:
   to any actual ensemble.
 - Drop the other rows.
 
-5,160 → 5,142 rows.
+5,160 -> 5,142 rows.
 
 ### Cross-source duplicates (Naylor ↔ Wang, 2 SUIs / 4 rows)
 

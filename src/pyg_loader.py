@@ -93,6 +93,7 @@ class PyGLoader:
         target_col: str | None = None,
         rwse_walk_length: int | None = None,
         sources: dict[str, dict] | None = None,
+        allowed_pids: set[int] | None = None,
     ) -> None:
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
@@ -109,6 +110,16 @@ class PyGLoader:
             raise KeyError("split csv missing 'SMILES' column")
         if "CycPeptMPDB_ID" not in peptides.columns:
             raise KeyError("split csv missing 'CycPeptMPDB_ID' column")
+
+        if allowed_pids is not None:
+            n_before = len(peptides)
+            peptides = peptides[
+                peptides["CycPeptMPDB_ID"].astype(int).isin(allowed_pids)
+            ].reset_index(drop=True)
+            logging.info(
+                "PyGLoader: allowed_pids filter %d -> %d peptides",
+                n_before, len(peptides),
+            )
 
         split_col = f"strat_split_{split_k}"
         if split_col not in peptides.columns:

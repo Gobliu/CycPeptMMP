@@ -49,7 +49,7 @@ class Residue:
 
 # Furukawa's full vocabulary (per furukawa-summary.md). Side-chain ids are
 # canonical chemistry keys (e.g. Bn_Gly's N-benzyl shares "benzyl" with
-# L-Phe's Cα-benzyl) so cross-family isomeric matches score correctly.
+# L-Phe's Calpha-benzyl) so cross-family isomeric matches score correctly.
 #
 # Mono1 / Mono34..45 are CycPeptMPDB-internal opaque peptoid identifiers
 # mapped to SI codes A01..A20. Without the SMILES lookup we treat each as

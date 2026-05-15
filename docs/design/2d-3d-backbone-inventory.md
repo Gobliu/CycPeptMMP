@@ -35,7 +35,7 @@ MMP-graph pipeline.
 
 All backbones use **hidden dim `d=128`** and receive **equal hyperparameter-
 search budget**, so a 3D loss cannot be attributed to under-tuning. Param
-counts vary by architecture (GraphGPS is ~3–7× larger than the others at
+counts vary by architecture (GraphGPS is ~3–7x larger than the others at
 the same `d`) — report params alongside MAE.
 
 ---
@@ -52,13 +52,13 @@ a defensible "3D beats 2D" claim needs a current-era 2D contender.
 Each GraphGPS layer combines three components:
 
 - **Local MPNN block** (e.g. GINE) — preserves the GNN inductive bias.
-- **Global self-attention** — full N × N attention across all atoms in the
+- **Global self-attention** — full N x N attention across all atoms in the
   molecule (cheap for cyclic peptides with ~50–100 heavy atoms).
 - **Structural positional encoding** (RWSE or Laplacian PE) — injects graph
   topology into node features so the transformer "sees" structure.
 
-Per layer at hidden dim `d`: ~14·d² params total (~2·d² MPNN + 4·d² attention
-QKVO + 8·d² FFN). At `d=128` with 4 layers this is ~1M params, vs.
+Per layer at hidden dim `d`: ~14*d^2 params total (~2*d^2 MPNN + 4*d^2 attention
+QKVO + 8*d^2 FFN). At `d=128` with 4 layers this is ~1M params, vs.
 ~150–300K for the other three 2D backbones at the same `d`. Standard
 fairness convention in graph-learning papers is to fix `d` and let
 per-architecture param count vary — report params alongside MAE.

@@ -1,9 +1,9 @@
-# Pairwise Δy Prediction — Design Notes & Takeaways
+# Pairwise Delta_y Prediction — Design Notes & Takeaways
 
 A summary of design decisions and what we learned for predicting permeability
-difference Δy between two peptides, where the inference goal is a 3-way
-decision: **negative** (Δy < −0.43), **hard-to-say** (−0.43 ≤ Δy ≤ 0.43), or
-**positive** (Δy > 0.43).
+difference Delta_y between two peptides, where the inference goal is a 3-way
+decision: **negative** (Delta_y < -0.43), **hard-to-say** (-0.43 <= Delta_y <= 0.43), or
+**positive** (Delta_y > 0.43).
 
 ---
 
@@ -16,7 +16,7 @@ than A, by how much, with enough confidence to decide go/no-go.
 
 **Architecture**: Siamese F.
 - Shared encoder over peptide features.
-- `concat(f_A, f_B) → MLP → Δy` (regression).
+- `concat(f_A, f_B) -> MLP -> Delta_y` (regression).
 - Swap augmentation in training; symmetrize at inference.
 
 **Training data**: Graph-sampled pairs (instead of random pairs).
@@ -50,7 +50,7 @@ complementary models.
 
 ## 2. Why Pairs and Not Solo Regression
 
-Predicting Δy directly (not absolute permeability) buys us:
+Predicting Delta_y directly (not absolute permeability) buys us:
 
 1. **Cancels per-peptide measurement noise / batch effects** — the difference
    target is cleaner than absolute targets when measurements have run-to-run
@@ -70,12 +70,12 @@ different scales/batches.
 ## 3. Why Regression, Not Classification
 
 Earlier in the design we considered 3-class softmax (neg/hard/pos). It
-underperformed regression on Δy because:
+underperformed regression on Delta_y because:
 
-- Softmax outputs are bounded; predicting `P(pos) − P(neg)` compresses
-  predictions to [−1, 1] and loses magnitude information.
+- Softmax outputs are bounded; predicting `P(pos) - P(neg)` compresses
+  predictions to [-1, 1] and loses magnitude information.
 - Regression naturally penalizes "far mistakes" (predicting +1 when true is
-  −1) more than "close mistakes" (predicting +0.3 when true is +0.5).
+  -1) more than "close mistakes" (predicting +0.3 when true is +0.5).
 - Threshold ±0.43 can be applied at inference without retraining; if the
   threshold changes, no retraining needed.
 
@@ -86,42 +86,42 @@ Apply the discrete zone thresholds **only at inference**.
 ## 4. Architecture: Siamese F
 
 ### Shared encoder
-Two-layer MLP over peptide features (in the toy: `10 → 64 → 64` with ReLU).
+Two-layer MLP over peptide features (in the toy: `10 -> 64 -> 64` with ReLU).
 In production, replaced with a stronger encoder appropriate to the input
 representation (e.g., MLP over fingerprints, transformer over sequence,
 or pretrained protein LM embeddings).
 
-### Pair head: concat → MLP
+### Pair head: concat -> MLP
 ```
 fa, fb = encoder(A), encoder(B)
 pair_feat = concat([fa, fb])
-pred = head(pair_feat)               # MLP: 2*hidden → hidden → 1
+pred = head(pair_feat)               # MLP: 2*hidden -> hidden -> 1
 ```
 
-### Why concat→MLP beats subtract-scores
+### Why concat->MLP beats subtract-scores
 
 Tried both in toy:
-- **B (subtract-scores)**: `pred = score(A) − score(B)`. Antisymmetric by
+- **B (subtract-scores)**: `pred = score(A) - score(B)`. Antisymmetric by
   construction. Lower head capacity.
-- **F (concat→MLP)**: pair features go through a small MLP head. Not
+- **F (concat->MLP)**: pair features go through a small MLP head. Not
   antisymmetric by construction; learns it from data.
 
 F wins consistently — even on equal data with no swap augmentation. The
 extra head capacity matters more than the antisymmetric prior, even when
-the data-generating process is genuinely "Δy = g(A) − g(B)."
+the data-generating process is genuinely "Delta_y = g(A) - g(B)."
 
 ### Swap augmentation
 
-For every training pair `(A, B, Δy)`, also include `(B, A, −Δy)`. This
+For every training pair `(A, B, Delta_y)`, also include `(B, A, -Delta_y)`. This
 doubles the effective training signal for non-antisymmetric models like F.
 For B-style antisymmetric models, swap aug is a no-op.
 
-In the toy, swap aug roughly halved F's MAE (0.144 → 0.067 over 3 seeds).
+In the toy, swap aug roughly halved F's MAE (0.144 -> 0.067 over 3 seeds).
 
 ### Symmetrize at inference
 
 ```
-pred = 0.5 × (model(A, B) − model(B, A))
+pred = 0.5 x (model(A, B) - model(B, A))
 ```
 
 Costs one extra forward pass per query. Enforces antisymmetry at inference
@@ -139,9 +139,9 @@ for training-time pair sampling**.
 ### Why use the graph for sampling
 
 - **Random pair sampling** from a peptide library produces many pairs of
-  unrelated peptides. Their Δy reflects scaffold differences, not
+  unrelated peptides. Their Delta_y reflects scaffold differences, not
   modifications — noisy signal for the model.
-- **Edge-sampled pairs** are structurally close, and Δy reflects the actual
+- **Edge-sampled pairs** are structurally close, and Delta_y reflects the actual
   effect of small modifications — the regime that matches inference.
 - **Natural balance points**: can sample equal numbers of 1-modification
   vs. 2-modification edges, or equal counts of D/L / N-methylation /
@@ -154,13 +154,13 @@ for training-time pair sampling**.
 - **A and B are intentionally close** (small modification). If we used a
   GNN to aggregate over A's neighbors and B's neighbors, the resulting
   embeddings `f_A, f_B` become very similar (over-smoothing), washing out
-  the very Δy signal we're trying to predict.
+  the very Delta_y signal we're trying to predict.
 - **GNN inference path is complex** — needs to find B's neighbors, run
   subgraph forward pass, etc. Not worth the complexity for a use case
   where one node is novel by construction.
 
 So: **graph informs training, not inference.** Inference is just two
-peptides → encoder → concat → head → Δy. Same as plain F.
+peptides -> encoder -> concat -> head -> Delta_y. Same as plain F.
 
 ---
 
@@ -176,17 +176,17 @@ For each pair (i, j) of peptides:
         edges.append((i, j, count, modification_type_info))
 ```
 
-Cost: O(N²) once. For N = 5000, that's 12.5M pair comparisons — seconds.
-Storage: O(num_edges × small_int) — typically tens of MB.
+Cost: O(N^2) once. For N = 5000, that's 12.5M pair comparisons — seconds.
+Storage: O(num_edges x small_int) — typically tens of MB.
 
 ### Balancing strategies (apply as many as fit your data)
 
-- **By zone** (Δy in NEG / HARD / POS): equal counts. Single most
+- **By zone** (Delta_y in NEG / HARD / POS): equal counts. Single most
   effective at preventing regression-to-mean.
 - **By modification type** (D/L / methylation / substitution): if the
   three types have very different effect statistics, the model needs
   balanced exposure to each.
-- **By modification count** (1-mod / 2-mod): the two have different Δy
+- **By modification count** (1-mod / 2-mod): the two have different Delta_y
   variance; balanced exposure avoids skew toward one regime.
 
 ### What the graph threshold controls
@@ -211,8 +211,8 @@ Once peptides are split, each edge falls into one of three regimes:
 | regime                 | endpoints                  | evaluates                         |
 | ---------------------- | -------------------------- | --------------------------------- |
 | **R1 transductive**    | both train                 | training pool — sampled for SGD; not reported as a metric |
-| **R2 semi-inductive**  | one train, one val/test    | "given known A, predict Δy for novel modification B" — headline lead-opt metric |
-| **R3 inductive**       | both val/test              | "predict Δy between two never-seen peptides" — hardest setting |
+| **R2 semi-inductive**  | one train, one val/test    | "given known A, predict Delta_y for novel modification B" — headline lead-opt metric |
+| **R3 inductive**       | both val/test              | "predict Delta_y between two never-seen peptides" — hardest setting |
 
 Edges with one endpoint in val and the other in test are dropped — no
 clean assignment. Typically ~1–2 % of edges; not a meaningful loss.
@@ -243,7 +243,7 @@ coverage is uneven.
 
 The probability scales as `(1 - holdout_fraction) ^ degree`, so
 isolation bites in **small or sparse components** with **small
-holdout fractions**. Empirical Kelly numbers at dis ≤ 3 across the 10
+holdout fractions**. Empirical Kelly numbers at dis <= 3 across the 10
 existing `strat_split_*` columns:
 
 | component        | n_peptides | avg degree | isolated test peps per split   |
@@ -278,7 +278,7 @@ Algorithm:
 By construction this guarantees:
 
 - Every cluster is connected (every held-out peptide has same-side
-  partners → no R3-isolation).
+  partners -> no R3-isolation).
 - Every peptide appears in test in exactly one split and in val in
   exactly one (different) split (perfect coverage rotation).
 - Test and val for a given split are different clusters of the same
@@ -329,25 +329,25 @@ endpoints have correlated roles; cross-cluster endpoints are
 independent). For a single fold under 80 / 10 / 10:
 
 ```
-R1   (training pool)     = E × (0.64 + 0.16 · f)        ↑ in f
-R2   (one held-out)      = E × 0.32 · (1 − f)           ↓ in f
-R3   (both held-out)     = E × (0.02 + 0.18 · f)        ↑ in f
-dropped (val/test mix)   = E × 0.02 · (1 − f)           ↓ in f
-non-R1 (eval edges)      = E × (0.36 − 0.16 · f)        ↓ in f
+R1   (training pool)     = E x (0.64 + 0.16 * f)        ↑ in f
+R2   (one held-out)      = E x 0.32 * (1 - f)           ↓ in f
+R3   (both held-out)     = E x (0.02 + 0.18 * f)        ↑ in f
+dropped (val/test mix)   = E x 0.02 * (1 - f)           ↓ in f
+non-R1 (eval edges)      = E x (0.36 - 0.16 * f)        ↓ in f
 ```
 
 Endpoints:
 
-- random: *f* = 0  → R2 = 0.32 E, R3 = 0.02 E.
-- single giant cluster as test: *f* → 1  → R2 = 0, R3 = 0.20 E.
-- cluster fragmentation: intermediate *f* ≈ 0.10–0.20.
+- random: *f* = 0  -> R2 = 0.32 E, R3 = 0.02 E.
+- single giant cluster as test: *f* -> 1  -> R2 = 0, R3 = 0.20 E.
+- cluster fragmentation: intermediate *f* ~= 0.10–0.20.
 
 Implications:
 
-- **Maximize R2** (lead-opt headline metric): minimize *f* → random.
-- **Maximize R3** (regional generalization): maximize *f* → single
+- **Maximize R2** (lead-opt headline metric): minimize *f* -> random.
+- **Maximize R3** (regional generalization): maximize *f* -> single
   big cluster, but at the cost of the giant-unseen-region problem.
-- **Maximize total eval edges (R2 + R3 + dropped)**: minimize *f* →
+- **Maximize total eval edges (R2 + R3 + dropped)**: minimize *f* ->
   random.
 - **No isolation in held-out set**: random fails in sparse
   components; cluster always works.
@@ -358,15 +358,15 @@ sample size) forces clustering.
 
 Empirical Kelly comparison (mean across 10 folds, all components):
 
-| metric      | random | cluster (K=50/20/10) | Δ            |
+| metric      | random | cluster (K=50/20/10) | Delta            |
 | ----------- | -----: | -------------------: | :----------- |
 | R1          | 37,649 |               39,431 | +1,782 (+5%) |
-| R2_val      |  9,454 |                7,813 | −17%         |
-| R2_test     |  9,481 |                8,859 | −7%          |
+| R2_val      |  9,454 |                7,813 | -17%         |
+| R2_test     |  9,481 |                8,859 | -7%          |
 | R3_val      |    590 |                  858 | +45%         |
 | R3_test     |    580 |                  943 | +63%         |
-| dropped     |  1,192 |                1,044 | −12%         |
-| non-R1 total| 21,297 |               19,517 | −8%          |
+| dropped     |  1,192 |                1,044 | -12%         |
+| non-R1 total| 21,297 |               19,517 | -8%          |
 
 Cluster trades **8 % of total eval edges** (mostly R2 boundary edges)
 for **+60 % R3 with lower per-fold variance**. The "lost" eval edges
@@ -384,7 +384,7 @@ for each connected component:
         s.t. clusters are still connected and isolation = 0
 ```
 
-For Kelly at dis ≤ 3:
+For Kelly at dis <= 3:
 
 | component   | random isolation rate | chosen split  |
 | ----------- | --------------------: | ------------- |
@@ -399,7 +399,7 @@ Empirical "try and check" only matters for two questions:
 
 1. **In cluster mode, how small can K go before clusters disconnect?**
    Graph-structural; verified per component. K = 10 works on L4 for
-   Kelly's edge density at dis ≤ 3.
+   Kelly's edge density at dis <= 3.
 2. **The 10/10/80 fractions themselves.** The formula above assumes
    them; if you change to e.g. 5/5/90, redo the constants.
 
@@ -409,12 +409,12 @@ Empirical "try and check" only matters for two questions:
 
 ```
 Optimizer: Adam, lr=1e-3
-Loss: MSE on Δy
+Loss: MSE on Delta_y
 Batch: 256 pairs (toy)
 Epochs: 30 (toy; real training likely needs more)
 ```
 
-Plain MSE on Δy worked best in the toy. We tested:
+Plain MSE on Delta_y worked best in the toy. We tested:
 - **Huber loss + sample weighting** — no improvement over MSE in the
   balanced-training regime.
 - **Two-head model** (regression + classification heads, joint loss) —
@@ -431,12 +431,12 @@ analysis on real data reveals a specific problem.
 
 From v4 (3 seeds, mean ± std):
 
-| Variant | MAE Δy | Recall NEG | Recall HARD | Recall POS |
+| Variant | MAE Delta_y | Recall NEG | Recall HARD | Recall POS |
 |---|---|---|---|---|
 | B (subtract-scores) | 0.197 ± 0.001 | 0.929 | 0.809 | 0.934 |
 | F-fair (no swap aug) | 0.144 ± 0.002 | 0.944 | 0.847 | 0.958 |
 | **F-aug (with swap)** | **0.067 ± 0.002** | **0.977** | **0.928** | **0.980** |
-| F-allpairs (B² in batch) | 0.254 ± 0.009 | 0.907 | 0.735 | 0.920 |
+| F-allpairs (B^2 in batch) | 0.254 ± 0.009 | 0.907 | 0.735 | 0.920 |
 
 Variance across seeds is small — gaps are real, not noise.
 
@@ -455,8 +455,8 @@ the GNN's value collapses:
 
 - f_A benefits from graph context (A has neighbors, has measurement).
 - f_B doesn't benefit — B is novel, its only "neighbor" is essentially A
-  itself, and aggregating over A's neighbors makes f_B ≈ f_A.
-- The model then has to extract Δy from `concat(f_A, f_A-ish)`, which
+  itself, and aggregating over A's neighbors makes f_B ~= f_A.
+- The model then has to extract Delta_y from `concat(f_A, f_A-ish)`, which
   is harder, not easier.
 
 Plus the engineering cost (PyG/DGL infrastructure, neighbor sampling,
@@ -488,7 +488,7 @@ In rough order of impact-per-effort:
 
 4. **Active learning loop**: at each round, the model proposes which
    modifications to synthesize next to maximize information gain (not
-   just predicted Δy). Compresses experimental cycles.
+   just predicted Delta_y). Compresses experimental cycles.
 
 ---
 
@@ -535,15 +535,15 @@ def predict(A, B):
 
 When applying this design:
 
-1. ☐ Targets are continuous? Use regression on Δy, not classification.
+1. ☐ Targets are continuous? Use regression on Delta_y, not classification.
 2. ☐ Training pairs sampled from the graph (close pairs, <3 modifications)?
 3. ☐ Pairs balanced across zones (NEG/HARD/POS)?
-4. ☐ Architecture: shared encoder + concat features + small MLP head + scalar Δy.
-5. ☐ Swap augmentation: include `(B, A, −Δy)` for every `(A, B, Δy)`.
-6. ☐ Symmetrize at inference: `pred = 0.5 × (model(A,B) − model(B,A))`.
+4. ☐ Architecture: shared encoder + concat features + small MLP head + scalar Delta_y.
+5. ☐ Swap augmentation: include `(B, A, -Delta_y)` for every `(A, B, Delta_y)`.
+6. ☐ Symmetrize at inference: `pred = 0.5 x (model(A,B) - model(B,A))`.
 7. ☐ Apply zone thresholds (±0.43) only at the very end of inference.
 8. ☐ Train/test split at the peptide level, not the pair level.
-9. ☐ Inspect confusion matrix and "mean predicted Δy by true zone" before
+9. ☐ Inspect confusion matrix and "mean predicted Delta_y by true zone" before
      adding any extra mechanisms.
 10. ☐ Consider modification-metadata edge features as the next upgrade.
 
@@ -553,14 +553,14 @@ When applying this design:
 
 - **GNN message passing**: doesn't help when one peptide is hypothetical at
   inference. Adds complexity without clear gain for this use case.
-- **3-class softmax**: discards Δy magnitude information. Worse than
+- **3-class softmax**: discards Delta_y magnitude information. Worse than
   regression + threshold.
 - **Solo regression on y, subtract at inference**: works if measurement
   noise is small, but vulnerable to per-peptide noise that pair-training
   would cancel.
 - **Huber loss / sample weighting / two-head**: didn't beat plain MSE in
   the balanced-training regime. Insurance against problems we don't have.
-- **All-pairs B² within batch**: underperformed pre-built balanced pairs in
+- **All-pairs B^2 within batch**: underperformed pre-built balanced pairs in
   the toy due to fewer optimizer steps and correlated within-batch
   gradients. Could be worth revisiting if the encoder becomes very
   expensive at scale.
@@ -576,7 +576,7 @@ In `/mnt/user-data/outputs/`:
 
 - `experiment.py` — first comparison (softmax / MSE / Huber+weight / two-head)
 - `experiment_v2.py` — adds Model E (solo MSE on y, subtract at inference)
-- `experiment_v3.py` — adds Model F (concat→MLP, with/without swap aug)
+- `experiment_v3.py` — adds Model F (concat->MLP, with/without swap aug)
 - `experiment_v4.py` — final fair comparison across 3 seeds
 - `comparison*.png` — pred-vs-true scatter plots and distribution histograms
 - `mmp-architecture-and-sampling-design.md` — this document

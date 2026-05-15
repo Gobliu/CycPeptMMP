@@ -1,11 +1,11 @@
 # EnsemFormer — Claude Code Project Context
 
 IMPORTANT: Where to save what:
-- **Experiment conclusions, sweep results, reference docs** → `docs/` (not auto-memory, not here)
-- **Project notes, design decisions, working constraints** → this file (`CLAUDE.md` at repo root)
-- **Auto-memory (`~/.claude/.../memory/`)** → only user preferences, env setup, feedback. Never experiment results.
+- **Experiment conclusions, sweep results, reference docs** -> `docs/` (not auto-memory, not here)
+- **Project notes, design decisions, working constraints** -> this file (`CLAUDE.md` at repo root)
+- **Auto-memory (`~/.claude/.../memory/`)** -> only user preferences, env setup, feedback. Never experiment results.
 
-**Terminology:** `sp` = single-peptide model (one peptide → predicts scalar `y`); `mmp` = matched-molecular-pair model (two peptides → predicts `Δy`). Used as prefixes in script and config names — `main_train_sp_*.py` / `main_train_mmp.py`, `config/sp_*.yaml` / `config/mmp_*.yaml`.
+**Terminology:** `sp` = single-peptide model (one peptide -> predicts scalar `y`); `mmp` = matched-molecular-pair model (two peptides -> predicts `Delta_y`). Used as prefixes in script and config names — `main_train_sp_*.py` / `main_train_mmp.py`, `config/sp_*.yaml` / `config/mmp_*.yaml`.
 
 ## Project Snapshot
 EnsemFormer trains CycloFormer for cyclic peptide membrane permeability regression from multi-conformer 3D molecular inputs.
@@ -88,12 +88,7 @@ DDP rule: wrap the whole `modelmodule.model` (the full `CycloFormerCore`) so eve
 - `docs/design/evaluation-metrics.md`
 
 ### Experiment
-- `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md`
-- `docs/experiment/mmp-graph-vs-chemprop-fair-hf128-kelly-10splits.md`
 - `docs/experiment/mmp-graph-vs-chemprop-multisource-training-kelly-eval-10splits.md`
-- `docs/experiment/mmp-graph-attentivefp-vs-chemprop2d-kelly-10splits-ep2000.md`
-- `docs/experiment/painn3d-vs-chemprop2d-kelly-split0-multiframe-eval.md`
-- `docs/experiment/mmp-graph-chemprop-hp-tuning-kelly.md`
 - `docs/experiment/mmp-graph-chemprop2d-multisource-sampler-cutoff-10splits.md`
 - `docs/experiment/pg-vs-cp-small-target-naylor-tec-wang-bockus-10folds.md`
 - `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`

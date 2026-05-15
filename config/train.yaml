@@ -1,0 +1,83 @@
+# Training config — shared by both MMP and SP modes. Mode is chosen by
+# which script you invoke, not by the YAML:
+#
+#   python scripts/main_train_mmp.py --config config/train.yaml
+#   python scripts/main_train_sp.py  --config config/train.yaml
+#
+# To switch backbone, change `backbone.kind` to one of
+# {chemprop2d, painn3d, attentivefp, gin_vn, graphgps}. Only the matching
+# per-kind block under `backbone:` is consumed; the others are ignored.
+#
+# To toggle clipped peptides, swap the `_noclip_pair_graph.pkl` source
+# paths for their non-noclip variants (and `paths.split_csv` if you have
+# a clipped-CSV variant). MMP runs default to noclip; SP can use either.
+
+paths:
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+  cache_pt:  data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # painn3d only
+  experiments_dir: experiments/<run_name>/split0
+
+data:
+  split_k: 0
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+  frame_envs: [hexane, water]    # painn3d only
+  cutoff:     5.0                # painn3d only — radius-graph cutoff in Å
+
+backbone:
+  kind: chemprop2d
+  chemprop2d:
+    hidden_dim:  128
+    depth:       3
+    dropout:     0.0
+    aggregation: norm
+    batch_norm:  false
+  painn3d:
+    hidden_nf:   300
+    n_layers:    3
+    n_rbf:       20
+    cutoff:      5.0
+  attentivefp:
+    hidden_dim:    128
+    num_layers:    2
+    num_timesteps: 2
+    dropout:       0.0
+  gin_vn:
+    num_layers: 5
+    emb_dim:    128
+    dropout:    0.5
+    graph_pool: mean
+  graphgps:
+    hidden_dim:       128
+    num_layers:       3
+    attn_heads:       4
+    dropout:          0.2
+    rwse_walk_length: 20
+    graph_pool:       mean
+
+head:
+  dropout: 0.2
+
+training:
+  seed:          42
+  batch_size:    50
+  warmup_epochs: 2
+  init_lr:       1.0e-4
+  max_lr:        1.0e-3
+  final_lr:      1.0e-4
+  max_epochs:    2000
+  patience:      200

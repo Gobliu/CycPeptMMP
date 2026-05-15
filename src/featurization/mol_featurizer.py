@@ -1,6 +1,6 @@
 """Molecule-level trajectory featurizer.
 
-Hierarchy: CSV (all molecules) → single molecule → per env → per traj → per frame.
+Hierarchy: CSV (all molecules) -> single molecule -> per env -> per traj -> per frame.
 
 Two featurization paths are provided:
   - ``featurize_single_molecule``           : 25-d hand-coded atom features

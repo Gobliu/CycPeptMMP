@@ -4,7 +4,7 @@ Loads the preprocessed trajectory cache (built by
 ``scripts/preprocess_trajectories.py``) and exposes:
   * per-peptide ``(h, x, edges)`` featurization via ``_PerEpochFrameSampler``
     — random-frame sampling at training, deterministic rep-frame at eval.
-  * ``collate(pids)`` → batched dict consumed by PaiNN backbones.
+  * ``collate(pids)`` -> batched dict consumed by PaiNN backbones.
   * SP-style ``iter_peptide_batches(...)`` yielding ``(batch, y)``.
   * mode switching via ``set_train_mode()`` / ``set_eval_mode()``.
 
@@ -200,6 +200,7 @@ class Loader3D:
         frame_seed: int,
         target_col: str | None = None,
         sources: dict[str, dict] | None = None,
+        allowed_pids: set[int] | None = None,
     ) -> None:
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
@@ -218,6 +219,16 @@ class Loader3D:
                 raise KeyError(f"split csv missing target column {target_col!r}")
         else:
             peptides = peptides.reset_index(drop=True)
+
+        if allowed_pids is not None:
+            n_before = len(peptides)
+            peptides = peptides[
+                peptides["CycPeptMPDB_ID"].astype(int).isin(allowed_pids)
+            ].reset_index(drop=True)
+            logging.info(
+                "Loader3D: allowed_pids filter %d -> %d peptides",
+                n_before, len(peptides),
+            )
 
         split_col = f"strat_split_{split_k}"
         if split_col not in peptides.columns:

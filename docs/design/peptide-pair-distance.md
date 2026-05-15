@@ -16,27 +16,27 @@ strategy, siamese-F head) is in
 ## Summary
 
 **Residue classification.** Every residue belongs to one backbone
-family — α-AA, peptoid, or β-AA — and carries a canonical side-chain
-id (same atoms ⇒ same id, regardless of attachment point). α-AA also
-carries chirality (L/D) and N-methyl (yes/no); peptoid has neither; β-AA
+family — alpha-AA, peptoid, or beta-AA — and carries a canonical side-chain
+id (same atoms ⇒ same id, regardless of attachment point). alpha-AA also
+carries chirality (L/D) and N-methyl (yes/no); peptoid has neither; beta-AA
 has chirality only if the data shows it varying.
 
 **Per-position distance** `d(rA, rB)` at one position:
 
-1. `rA = rB` → 0.
-2. Same backbone family → count axes that differ, only counting axes
+1. `rA = rB` -> 0.
+2. Same backbone family -> count axes that differ, only counting axes
    both residues have:
-   - α-AA: side chain + D/L flip + N-methyl ⇒ 1, 2, or 3.
+   - alpha-AA: side chain + D/L flip + N-methyl ⇒ 1, 2, or 3.
    - peptoid: side chain ⇒ 1.
-   - β-AA: side chain (+ D/L flip if both have it) ⇒ 1 or 2.
-3. Different backbone family → 1 (family swap) + 1 if side chain also
+   - beta-AA: side chain (+ D/L flip if both have it) ⇒ 1 or 2.
+3. Different backbone family -> 1 (family swap) + 1 if side chain also
    differs ⇒ 1 or 2.
 
 **Pair distance** `dis(A, B)` between two peptides:
 
 4. Different ring topology (different HELM connectivity, e.g. lariat
-   vs head-to-tail, or different ring length) → no edge.
-5. Same topology → `dis(A, B) = sum_i d(rA[i], rB[i])`.
+   vs head-to-tail, or different ring length) -> no edge.
+5. Same topology -> `dis(A, B) = sum_i d(rA[i], rB[i])`.
 
 ---
 
@@ -46,10 +46,10 @@ Every residue is a record with up to four fields:
 
 | field           | meaning                                              | when present                          |
 | --------------- | ---------------------------------------------------- | ------------------------------------- |
-| `family`        | backbone family ∈ {α-AA, peptoid, β-AA}              | always                                |
+| `family`        | backbone family ∈ {alpha-AA, peptoid, beta-AA}              | always                                |
 | `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)           |
-| `stereo`        | L or D                                               | α-AA only, except achiral α-AAs (Gly) |
-| `n_methyl`      | True / False                                         | α-AA and β-AA; peptoid never          |
+| `stereo`        | L or D                                               | alpha-AA only, except achiral alpha-AAs (Gly) |
+| `n_methyl`      | True / False                                         | alpha-AA and beta-AA; peptoid never          |
 
 (The code field is named `stereo`; in prose we use "D/L flip" for the
 distance-axis event.)
@@ -58,22 +58,22 @@ distance-axis event.)
 
 Same atoms ⇒ same id. The key consequence:
 
-- L-Leu (α-AA, isobutyl on Cα) and `iBu_Gly` (peptoid, isobutyl on N)
+- L-Leu (alpha-AA, isobutyl on Calpha) and `iBu_Gly` (peptoid, isobutyl on N)
   share the same `side_chain_id = isobutyl`, even though the attachment
   point differs.
-- L-Phe (`benzyl` on Cα) and `Bn_Gly` (`benzyl` on N) share
+- L-Phe (`benzyl` on Calpha) and `Bn_Gly` (`benzyl` on N) share
   `side_chain_id = benzyl`.
-- L-Ala (`methyl` on Cα) and `Sar` (= sarcosine, `methyl` on N) share
+- L-Ala (`methyl` on Calpha) and `Sar` (= sarcosine, `methyl` on N) share
   `side_chain_id = methyl`.
 
-This is what makes "α-AA ↔ peptoid with same side chain" score as a
+This is what makes "alpha-AA ↔ peptoid with same side chain" score as a
 single backbone-swap event (rule 3), not two events. Chemically it is
 *the same atoms, rearranged* — that's worth flagging as a smaller
 modification than a swap that changes the atoms too.
 
 ### Why peptoid has no D/L flip and no N-methyl axis
 
-Peptoid Cα is `–CH₂–`, two H's, achiral by construction → no D/L flip
+Peptoid Calpha is `–CH₂–`, two H's, achiral by construction -> no D/L flip
 axis. The N already carries the side chain, so there is no separate
 "is the nitrogen methylated?" axis distinct from "what is the
 N-substituent?" — those collapse into `side_chain_id`.
@@ -92,7 +92,7 @@ rA = rB ⇒ d = 0
 
 Count axes that differ, only counting axes both residues have.
 
-**α-AA ↔ α-AA** (3 axes):
+**alpha-AA ↔ alpha-AA** (3 axes):
 
 | pair            | side chain | D/L flip | N-methyl |   d   | comment                  |
 | --------------- | :--------: | :------: | :------: | :---: | ------------------------ |
@@ -113,27 +113,27 @@ Count axes that differ, only counting axes both residues have.
 | Bn_Gly ↔ Pr_Gly       |   1   | Nsub differs               |
 | Bn_Gly ↔ Bn(4-Cl)_Gly |   1   | Nsub differs (substituted) |
 
-**β-AA ↔ β-AA** (1 or 2 axes — D/L flip only counted if both sides have it).
-In our current data, β-AA appears as `bHph` only, with no D/L variant
-recorded. So in practice all β-AA ↔ β-AA pairs in our data score by
+**beta-AA ↔ beta-AA** (1 or 2 axes — D/L flip only counted if both sides have it).
+In our current data, beta-AA appears as `bHph` only, with no D/L variant
+recorded. So in practice all beta-AA ↔ beta-AA pairs in our data score by
 side chain only.
 
 ### Case 3: different backbone family
 
 `d = 1 (family swap) + 1 if side chain also differs.` The family swap
-absorbs axes that exist on only one side — α-AA's D/L flip and N-methyl
+absorbs axes that exist on only one side — alpha-AA's D/L flip and N-methyl
 are not counted separately when the other side is a peptoid (peptoid
 has no such axes).
 
 | pair              | family swap | side-chain match |   d   | comment                                                                                                           |
 | ----------------- | :---------: | :--------------: | :---: | ----------------------------------------------------------------------------------------------------------------- |
-| L-Leu ↔ iBu_Gly   |  α↔peptoid  | match (isobutyl) |   1   | isomeric — same atoms, moved Cα→N                                                                                 |
-| L-Phe ↔ Bn_Gly    |  α↔peptoid  |  match (benzyl)  |   1   | isomeric                                                                                                          |
-| Sar ↔ L-Ala       |  peptoid↔α  |  match (methyl)  |   1   | isomeric                                                                                                          |
-| L-Leu ↔ Bn_Gly    |  α↔peptoid  |     mismatch     |   2   | family swap + side-chain change                                                                                   |
-| Me-D-Leu ↔ Bn_Gly |  α↔peptoid  |     mismatch     |   2   | D/L flip and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
-| L-Phe ↔ bHph      |     α↔β     |  match (benzyl)  |   1   | α↔β isomeric                                                                                                      |
-| L-Leu ↔ bHph      |     α↔β     |     mismatch     |   2   | α↔β family swap + side-chain change                                                                               |
+| L-Leu ↔ iBu_Gly   |  alpha↔peptoid  | match (isobutyl) |   1   | isomeric — same atoms, moved Calpha->N                                                                                 |
+| L-Phe ↔ Bn_Gly    |  alpha↔peptoid  |  match (benzyl)  |   1   | isomeric                                                                                                          |
+| Sar ↔ L-Ala       |  peptoid↔alpha  |  match (methyl)  |   1   | isomeric                                                                                                          |
+| L-Leu ↔ Bn_Gly    |  alpha↔peptoid  |     mismatch     |   2   | family swap + side-chain change                                                                                   |
+| Me-D-Leu ↔ Bn_Gly |  alpha↔peptoid  |     mismatch     |   2   | D/L flip and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
+| L-Phe ↔ bHph      |     alpha↔beta     |  match (benzyl)  |   1   | alpha↔beta isomeric                                                                                                      |
+| L-Leu ↔ bHph      |     alpha↔beta     |     mismatch     |   2   | alpha↔beta family swap + side-chain change                                                                               |
 
 ---
 
@@ -165,7 +165,7 @@ B = [meA,  Pr_Gly, meL, dP, Bn_Gly, F]
 
  pos  rA       rB       case                          rule fires        d_i
  ---  -------  -------  ----------------------------- ---------------- ---
- 1    A        meA      α-AA ↔ α-AA                   methylation       1
+ 1    A        meA      alpha-AA ↔ alpha-AA                   methylation       1
  2    Bn_Gly   Pr_Gly   peptoid ↔ peptoid             Nsub differs      1
  3    meL      meL      identical                                       0
  4    dP       dP       identical                                       0
@@ -179,8 +179,8 @@ B = [meA,  Pr_Gly, meL, dP, Bn_Gly, F]
 | description                                                        | d per position |  dis  |
 | ------------------------------------------------------------------ | -------------- | :---: |
 | Two single D/L flips at different positions (e.g. pos 4 and pos 5) | 1 + 1          |   2   |
-| pos 4: L-Leu→D-MeLeu (= 2) plus pos 5: L-Leu→D-Leu (= 1)           | 2 + 1          |   3   |
-| pos 1: L-Pro→D-MeLeu (= 3) plus pos 4: L-Leu→D-Leu (= 1)           | 3 + 1          |   4   |
+| pos 4: L-Leu->D-MeLeu (= 2) plus pos 5: L-Leu->D-Leu (= 1)           | 2 + 1          |   3   |
+| pos 1: L-Pro->D-MeLeu (= 3) plus pos 4: L-Leu->D-Leu (= 1)           | 3 + 1          |   4   |
 | Three single D/L flips at three different positions                | 1 + 1 + 1      |   3   |
 
 ---
@@ -196,8 +196,8 @@ change), because the peptoid simply does not have D/L flip or methyl
 axes — there is nothing to "flip" — so they don't get individual +1's.
 
 Concretely, only `Me-dL ↔ Bn_Gly`-style pairs are affected
-(Townsend's `n=3` category, **1,775 pairs** = 1,211 α↔peptoid +
-564 α↔β; the legacy `n=3` bucket has 1,775 entries and **all** of
+(Townsend's `n=3` category, **1,775 pairs** = 1,211 alpha↔peptoid +
+564 alpha↔beta; the legacy `n=3` bucket has 1,775 entries and **all** of
 them collapse to dist=2 under the new rule). For every other pair
 the two pipelines agree on the count.
 
@@ -211,11 +211,11 @@ chemically meaningful axis change" principle. It is not a bug.
 The following are not yet locked down and should be confirmed before
 the metric is used at scale:
 
-- **β-AA D/L flip handling.** `bHph` carries no D/L tag in the data, so
-  for now β-AA chirality is treated as "axis absent." If a β-AA with
+- **beta-AA D/L flip handling.** `bHph` carries no D/L tag in the data, so
+  for now beta-AA chirality is treated as "axis absent." If a beta-AA with
   varying chirality enters the dataset later, revisit.
 - **Distance threshold for pair-graph edges.** Tentative default
-  `dis ≤ 3` (captures every single-position triple change and small
+  `dis <= 3` (captures every single-position triple change and small
   multi-position combinations). Looser cutoffs explode the edge count
   and dilute the "small modification" semantics.
 - **Furukawa `Mono1, Mono34..45` opaque peptoid identities.** These
@@ -231,28 +231,28 @@ the metric is used at scale:
   The metric implicitly assumes a single D/L flip, a single methyl
   flip, a single residue substitution, a peptoid Nsub swap, and an
   isomeric cross-backbone swap all produce similar magnitudes of
-  `|ΔPAMPA|` — if not, the dist=1 lumping mis-balances the training
+  `|DeltaPAMPA|` — if not, the dist=1 lumping mis-balances the training
   pool and confuses the model about what "1 unit of distance" means
   in PAMPA terms.
 
-  **Decision rule (the "2× rule") — heuristic trigger, not automatic
-  action.** If one type's mean `|ΔPAMPA|` is ≥ 2× another type's at
+  **Decision rule (the "2x rule") — heuristic trigger, not automatic
+  action.** If one type's mean `|DeltaPAMPA|` is >= 2x another type's at
   the same nominal distance, **flag for review**. The decision to
   escalate the larger-effect type's distance by +1 (e.g. methylation
   becomes dist=2 instead of dist=1) is taken only after presenting
   the per-type statistics (n, mean, std, median) and getting explicit
-  confirmation. Below 2×, treat the types as interchangeable at the
+  confirmation. Below 2x, treat the types as interchangeable at the
   same distance and rely on type-balancing in batch sampling instead.
 
   Kelly check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category                                |   n   | mean \|ΔPAMPA_norm\| |    std | median |
+  | dist | category                                |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
   | ---- | --------------------------------------- | ----: | -------------------: | -----: | -----: |
   | 1    | a-a D/L flip                            | 2,208 |               0.1786 | 0.1717 | 0.1300 |
   | 1    | a-a methyl (methylation)                | 1,099 |               0.2345 | 0.1992 | 0.1800 |
   | 2    | a-a methyl + D/L flip (legacy D/L+methyl) |   981 |               0.2566 | 0.2061 | 0.2100 |
 
-  - dist=1 max/min ratio = 0.2345 / 0.1786 = **1.31** — below 2×,
+  - dist=1 max/min ratio = 0.2345 / 0.1786 = **1.31** — below 2x,
     no flag.
   - dist=2 single category; no ratio.
 
@@ -264,7 +264,7 @@ the metric is used at scale:
   axis only — multi-position pairs are checked separately by the
   graph builder, not here):
 
-  | dist | category                                        |   n   | mean \|ΔPAMPA_norm\| |    std | median |
+  | dist | category                                        |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
   | ---- | ----------------------------------------------- | ----: | -------------------: | -----: | -----: |
   | 1    | a-a D/L flip                                    | 4,570 |               0.2501 | 0.3024 | 0.1400 |
   | 1    | a-a methyl (methylation)                        | 2,967 |               0.3108 | 0.3186 | 0.2150 |
@@ -274,9 +274,9 @@ the metric is used at scale:
   | 2    | a-b family_swap + side_chain                    | 2,379 |               0.3015 | 0.3298 | 0.1850 |
   | 2    | b-p family_swap + side_chain                    |   275 |               0.2087 | 0.2360 | 0.1500 |
 
-  - dist=1 max/min mean ratio = 0.3108 / 0.2501 = **1.24** — below 2×,
+  - dist=1 max/min mean ratio = 0.3108 / 0.2501 = **1.24** — below 2x,
     no flag.
-  - dist=2 max/min mean ratio = 0.3205 / 0.2087 = **1.54** — below 2×,
+  - dist=2 max/min mean ratio = 0.3205 / 0.2087 = **1.54** — below 2x,
     no flag.
 
   Townsend's only genuinely new dist=1 category is `b-p family_swap`
@@ -285,36 +285,36 @@ the metric is used at scale:
   exist in Townsend because the two peptoid options never share a
   position (Bn_Gly only at X positions, Pr_Gly only at Y positions).
   Townsend has no new-rule dist=3 Hamming-1 pairs (every legacy `n=3`
-  pair is α↔peptoid or α↔β with absorbed D/L flip / methyl axes — see
+  pair is alpha↔peptoid or alpha↔beta with absorbed D/L flip / methyl axes — see
   Departures).
 
   Furukawa check (PAMPA_norm units, Hamming-1 subset, after CSV
   dedup):
 
-  | dist | category                                        |   n   | mean \|ΔPAMPA_norm\| |    std | median |
+  | dist | category                                        |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
   | ---- | ----------------------------------------------- | ----: | -------------------: | -----: | -----: |
   | 1    | p-p side_chain (peptoid N-sub swap)             | 4,140 |               0.4091 | 0.3446 | 0.3100 |
-  | 1    | a-a side_chain (α residue substitution)         |   735 |               0.5117 | 0.3615 | 0.4700 |
+  | 1    | a-a side_chain (alpha residue substitution)         |   735 |               0.5117 | 0.3615 | 0.4700 |
   | 1    | a-a D/L flip                                    |   432 |               0.1929 | 0.1937 | 0.1400 |
   | 1    | a-a methyl (methylation)                        |   144 |               0.2569 | 0.2212 | 0.2163 |
   | 2    | a-a side_chain + D/L flip                       |   180 |               0.4935 | 0.3740 | 0.4000 |
   | 2    | a-a methyl + D/L flip                           |   144 |               0.2997 | 0.2446 | 0.2475 |
 
   - dist=1 max/min mean ratio = 0.5117 / 0.1929 = **2.65** — **flags
-    the 2× rule** (α residue sub vs D/L flip).
-  - dist=2 max/min mean ratio = 0.4935 / 0.2997 = **1.65** — below 2×,
+    the 2x rule** (alpha residue sub vs D/L flip).
+  - dist=2 max/min mean ratio = 0.4935 / 0.2997 = **1.65** — below 2x,
     no flag.
 
   Furukawa decision: **flag noted, escalation deferred** (2026-05-06).
   Lumping at dist=1 retained for now; revisit if Furukawa per-source
   training shows imbalance attributable to side-chain effects
-  outweighing D/L flip / methyl. No α↔β pairs in Furukawa (no β residue
-  in vocabulary). No isomeric cross-backbone pairs (no α-AA shares a
+  outweighing D/L flip / methyl. No alpha↔beta pairs in Furukawa (no beta residue
+  in vocabulary). No isomeric cross-backbone pairs (no alpha-AA shares a
   side_chain_id with any peptoid in Furukawa's variable positions).
 
   Wang check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category                       | n  | mean \|ΔPAMPA_norm\| |    std | median |
+  | dist | category                       | n  | mean \|DeltaPAMPA_norm\| |    std | median |
   | ---- | ------------------------------ | -: | -------------------: | -----: | -----: |
   | 1    | a-a methyl                     | 19 |               0.2111 | 0.2270 | 0.1450 |
   | 1    | a-a side_chain                 | 10 |               0.2345 | 0.3171 | 0.1525 |
@@ -322,17 +322,17 @@ the metric is used at scale:
   | 2    | a-a methyl + side_chain        |  2 |               0.3075 | 0.3571 | 0.3075 |
   | 2    | a-p family_swap + side_chain   |  2 |               0.1525 | 0.2157 | 0.1525 |
 
-  - dist=1 max/min ratio = 0.3437 / 0.2111 = **1.63** — below 2×, no
+  - dist=1 max/min ratio = 0.3437 / 0.2111 = **1.63** — below 2x, no
     flag.
   - dist=2 only n=2 per category; ratio not meaningful.
 
   Wang's a-p family_swap pairs come from `Sar` (sarcosine =
   N-methyl-glycine, classified as peptoid with side_chain_id =
-  "methyl") paired with α-AAs.
+  "methyl") paired with alpha-AAs.
 
   Naylor check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category               |  n | mean \|ΔPAMPA_norm\| |    std | median |
+  | dist | category               |  n | mean \|DeltaPAMPA_norm\| |    std | median |
   | ---- | ---------------------- | -: | -------------------: | -----: | -----: |
   | 1    | a-a side_chain         | 99 |               0.2473 | 0.2203 | 0.1900 |
   | 2    | a-a methyl + side_chain |  5 |               0.1800 | 0.2363 | 0.0900 |

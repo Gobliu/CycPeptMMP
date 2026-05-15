@@ -46,7 +46,7 @@ class Residue:
 MONOMER_TABLE: dict[str, Residue] = {
     # Capping group at sequence position 0 (always present, never varies)
     "ac-":   Residue("capping",  "n_acetyl",     None, None),
-    # α-amino acids (chiral Cα)
+    # alpha-amino acids (chiral Calpha)
     "T":     Residue("alpha_aa", "1_hydroxyethyl", "L", False),  # Thr
     "P":     Residue("alpha_aa", "proline_ring",   "L", False),
     "dP":    Residue("alpha_aa", "proline_ring",   "D", False),

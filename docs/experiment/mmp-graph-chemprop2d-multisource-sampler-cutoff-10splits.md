@@ -42,11 +42,11 @@ To decompose the two effects, every method is evaluated on **both** pools.
 ## 2. Eval protocol
 
 - F1 / precision / recall: directional-classification accuracy in the
-  binary {NEG, POS} zones with HARD = |Δy| <= tau, tau = 0.43 log10 P_app.
-- Pair MAE: mean |Δy_pred - Δy_true|.
+  binary {NEG, POS} zones with HARD = |Delta_y| <= tau, tau = 0.43 log10 P_app.
+- Pair MAE: mean |Delta_y_pred - Delta_y_true|.
 - **cp + anchor-truth substitution**: on R2 edges (one peptide in train),
   replace chemprop's prediction for the train-side peptide with the
-  ground-truth label, so cp's pair-Δy uses the same anchor information
+  ground-truth label, so cp's pair-Delta_y uses the same anchor information
   the pair-graph implicitly has. On R3 (both held-out) no substitution
   applies. Same protocol as
   `mmp-graph-vs-chemprop-fair-hf128-kelly-10splits.md`.
@@ -193,8 +193,8 @@ R3 dist=1 family_swap n=3 per split is too small to interpret.
 
 1. **The pair-pool cutoff change is the dominant effect**, not the sampler.
    R2_test ALL F1 jumps ~0.14 for every method when the eval pool widens
-   from canonical to cutoff=3 (e.g. cp+anchor 0.6445 → 0.7862). The
-   widened pool adds high-|Δy| multi-edit pairs that are easier to
+   from canonical to cutoff=3 (e.g. cp+anchor 0.6445 -> 0.7862). The
+   widened pool adds high-|Delta_y| multi-edit pairs that are easier to
    classify directionally, inflating every method's headline number.
 
 2. **On a fixed pool, all three methods are tied within sigma.**
@@ -234,7 +234,7 @@ R3 dist=1 family_swap n=3 per split is too small to interpret.
 
 ## 7. Repro pointers
 
-- cp + anchor on cutoff=3: compute Δy_pred = pred_i - pred_j from the
+- cp + anchor on cutoff=3: compute Delta_y_pred = pred_i - pred_j from the
   existing chemprop per-peptide predictions for the cutoff=3 pair set
   (the node-uniform `per_pair_predictions.pkl` defines the pair set per
   split). Apply anchor-truth substitution on R2.
@@ -243,6 +243,6 @@ R3 dist=1 family_swap n=3 per split is too small to interpret.
   uniform checkpoints with `data.sources.<source>.pair_dist_cutoff: 3`
   overridden in each split's config. Outputs land in a separate
   `pair_eval/` directory.
-- F1 / precision / recall use tau = 0.43, simple |Δy| > tau zone test
+- F1 / precision / recall use tau = 0.43, simple |Delta_y| > tau zone test
   (matches the per-split aggregator in
   `scripts/main_eval_matched_molecular_pair_graph.py`).

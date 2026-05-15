@@ -57,7 +57,7 @@ MONOMER_TABLE: dict[str, Residue] = {
     "P":      Residue("alpha_aa", "proline_ring",  "L", False),
     "dP":     Residue("alpha_aa", "proline_ring",  "D", False),
     "F":      Residue("alpha_aa", "benzyl",        "L", False),
-    # peptoids (N-substituted glycine; achiral Cα; no separate methyl axis)
+    # peptoids (N-substituted glycine; achiral Calpha; no separate methyl axis)
     "Bn_Gly": Residue("peptoid",  "benzyl",        None, None),
     "Pr_Gly": Residue("peptoid",  "n_propyl",      None, None),
     # beta-AA (no D/L variant in Townsend data; no methylated variant)

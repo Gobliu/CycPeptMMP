@@ -1,14 +1,15 @@
-"""Train a single-peptide regression model (any registered SP backbone).
+"""Train a single-peptide regression model (any registered backbone).
 
-Unified entry point for the four SP backbones — chemprop2d,
-attentivefp, gin_vn, graphgps. Dispatches loader / featurization /
+Unified entry point for all SP backbones — chemprop2d, attentivefp,
+gin_vn, graphgps, painn3d. Dispatches loader / featurization /
 to-device from ``_SP_BACKEND`` based on ``backbone.kind``; the model
-itself comes from ``src.sp_models._SP_MODEL_REGISTRY``.
+itself is ``src.sp_model.SPModel``, which dispatches its backbone via
+``src.networks.backbones.build_backbone``.
 
 Mirrors the structure of ``scripts/main_train_mmp.py``: one Python
 file, one ``_SP_BACKEND`` dict, one training loop. Adding a new SP
-backbone is two registry entries (here + ``src.sp_models``) plus a
-loader if a new featurization is needed.
+backbone is one registry entry here (loader + to_device + mode hooks)
+plus the backbone class in ``src.networks.backbones``.
 
 Output (under ``paths.experiments_dir/run_<v>``):
 
@@ -41,8 +42,8 @@ from torch import nn
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.config_validation import validate_sp_config                     # noqa: E402
-from src.sp_models import build_sp_model                                  # noqa: E402
+from src.config_validation import validate_config                        # noqa: E402
+from src.sp_model import SPModel                                          # noqa: E402
 from src.utils import seed_everything, get_next_version                   # noqa: E402
 
 
@@ -56,36 +57,39 @@ def _resolve_split_csv(cfg: dict) -> pathlib.Path:
     return p
 
 
-def _build_loader_chemprop(cfg: dict):
+def _build_loader_chemprop(cfg: dict, allowed_pids: set[int]):
     from src.chemprop_loader import ChempropLoader
     return ChempropLoader(
         split_csv=_resolve_split_csv(cfg),
         split_k=cfg["data"]["split_k"],
-        target_col=cfg["training"]["target_col"],
+        target_col="PAMPA_norm",
+        allowed_pids=allowed_pids,
     )
 
 
-def _build_loader_pyg(cfg: dict):
+def _build_loader_pyg(cfg: dict, allowed_pids: set[int]):
     from src.pyg_loader import PyGLoader
     return PyGLoader(
         split_csv=_resolve_split_csv(cfg),
         split_k=cfg["data"]["split_k"],
-        target_col=cfg["training"]["target_col"],
+        target_col="PAMPA_norm",
+        allowed_pids=allowed_pids,
     )
 
 
-def _build_loader_graphgps(cfg: dict):
+def _build_loader_graphgps(cfg: dict, allowed_pids: set[int]):
     from src.pyg_loader import PyGLoader
     walk_length = int(cfg["backbone"]["graphgps"]["rwse_walk_length"])
     return PyGLoader(
         split_csv=_resolve_split_csv(cfg),
         split_k=cfg["data"]["split_k"],
-        target_col=cfg["training"]["target_col"],
+        target_col="PAMPA_norm",
         rwse_walk_length=walk_length,
+        allowed_pids=allowed_pids,
     )
 
 
-def _build_loader_painn3d(cfg: dict):
+def _build_loader_painn3d(cfg: dict, allowed_pids: set[int]):
     from src.three_d_loader import Loader3D
     cache_pt = pathlib.Path(cfg["paths"]["cache_pt"])
     if not cache_pt.is_absolute():
@@ -97,7 +101,8 @@ def _build_loader_painn3d(cfg: dict):
         frame_envs=cfg["data"]["frame_envs"],
         cutoff=cfg["data"]["cutoff"],
         frame_seed=cfg["training"]["seed"],
-        target_col=cfg["training"]["target_col"],
+        target_col="PAMPA_norm",
+        allowed_pids=allowed_pids,
     )
 
 
@@ -175,7 +180,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = yaml.safe_load(args.config.read_text())
-    validate_sp_config(cfg)
+    validate_config(cfg)
     kind = cfg["backbone"]["kind"]
     hooks = _SP_BACKEND[kind]
 
@@ -188,8 +193,10 @@ def main() -> None:
     seed_everything(cfg["training"]["seed"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    loader = hooks["build_loader"](cfg)
-    model = build_sp_model(kind, cfg["backbone"][kind]).to(device)
+    from src.mmp_edge_sampler import load_pair_graph_pids
+    allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
+    loader = hooks["build_loader"](cfg, allowed_pids)
+    model = SPModel(cfg["backbone"], cfg["head"]).to(device)
     logging.info("model: %s | params=%d", kind, sum(p.numel() for p in model.parameters()))
 
     best_val_mae = _run_training(cfg, model, loader, hooks, run_dir, device)

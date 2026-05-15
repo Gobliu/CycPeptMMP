@@ -352,7 +352,7 @@ duplicates (Section 6).
 1. The 12-source pool has two scale-distinct training anchors
    (Townsend + Furukawa) plus 10 small labs at 10-62 peptides each.
    This forces single-peptide models to reconcile two big-source
-   scales, which pair-graph avoids by construction (within-source Δy
+   scales, which pair-graph avoids by construction (within-source Delta_y
    supervision).
 2. The 9 length-6 cross-source duplicates are a held-out diagnostic
    for the option-1 lab-invariance test, but they only cover small
