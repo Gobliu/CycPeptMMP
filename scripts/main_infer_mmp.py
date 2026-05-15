@@ -141,10 +141,7 @@ def _infer_one_run(
     model = MMPModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
-    val_metric_key = {
-        "regression":     "R2_val/MAE",
-        "classification": "R2_val/BCE",
-    }[cfg["head"]["task_type"]]
+    val_metric_key = "R2_val/MAE"   # MMP is regression-only (classification removed)
     logging.info(
         "split run %s (%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
         run_dir.name, kind, n_frames, state["epoch"],

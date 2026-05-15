@@ -132,13 +132,9 @@ bash scripts/train_mmp_chemprop_noclip_all_splits.sh
 - `docs/design/mmp-architecture-and-sampling-design.md`
 - `docs/design/peptide-pair-distance.md`
 - `docs/design/mmp-pair-training-signal-and-augmentation.md`
-- `docs/design/cross-source-bias-cancellation-plan.md`
 - `docs/design/evaluation-metrics.md`
 
 ### Experiment
-- `docs/experiment/mmp-graph-vs-chemprop-multisource-training-kelly-eval-10splits.md`
-- `docs/experiment/mmp-graph-chemprop2d-multisource-sampler-cutoff-10splits.md`
-- `docs/experiment/pg-vs-cp-small-target-naylor-tec-wang-bockus-10folds.md`
 - `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`
 
 ### Publication

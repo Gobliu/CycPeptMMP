@@ -1,8 +1,20 @@
 # Environment Setup (Conda)
 
-Tested on: RTX 5090, driver 590.48, CUDA 13.1, Ubuntu, miniforge3.
+Tested on: RTX 5090, driver 590.48, CUDA 12.8 host, Ubuntu, miniforge3.
 
-## Step-by-step
+EnsemFormer needs **two conda envs**, picked at runtime by which
+backbone you train:
+
+| Env            | Used by `backbone.kind` ==                  | Reason                               |
+| -------------- | ------------------------------------------- | ------------------------------------ |
+| `chemprop`     | `chemprop2d`                                | chemprop 2.x (+ its torch)           |
+| `ensemformer`  | `painn3d`, `attentivefp`, `gin_vn`, `graphgps` | torch + torch_geometric + ogb     |
+
+`ensemformer` is also the env used for analysis (notebooks, pytest).
+
+---
+
+## `ensemformer` env
 
 ```bash
 # 1. Create env
@@ -12,25 +24,22 @@ conda activate ensemformer
 # 2. PyTorch with CUDA 12.8 (supports RTX 5090 / Blackwell sm_120)
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
-# 3. DGL with CUDA support (via conda — pip wheels lack CUDA)
-#    The pip wheel from data.dgl.ai silently installs CPU-only builds for
-#    newer PyTorch versions.  Use the conda channel instead:
-conda install -n ensemformer -c dglteam/label/th24_cu124 dgl -y
+# 3. PyG + extensions (matches the torch + cuda from step 2)
+pip install torch_geometric
+pip install pyg_lib torch_scatter torch_sparse torch_cluster torch_spline_conv \
+    -f https://data.pyg.org/whl/torch-2.10.0+cu128.html
 
-# 4. Patch DGL graphbolt (see Pitfalls below)
-#    Edit dgl/graphbolt/__init__.py: wrap load_graphbolt() call in try/except
+# 4. OGB (for attentivefp / gin_vn / graphgps featurization)
+pip install ogb
 
-# 6. e3nn (for SE3-Transformer)
-pip install e3nn
-
-# 7. RDKit (via conda-forge — most reliable binary)
+# 5. RDKit (via conda-forge — most reliable binary)
 conda install -n ensemformer -c conda-forge rdkit -y
 
-# 8. Remaining deps
-pip install scikit-learn pandas pyyaml tqdm torchmetrics tensorboard
+# 6. Scientific + test deps
+pip install scikit-learn scipy pandas pyyaml tqdm pytest
 ```
 
-## Verify
+### Verify
 
 ```bash
 python -c "
@@ -40,10 +49,10 @@ print('PyTorch:', torch.__version__)
 print('CUDA available:', torch.cuda.is_available())
 if torch.cuda.is_available():
     print('GPU:', torch.cuda.get_device_name(0))
-import dgl; print('DGL:', dgl.__version__)
-import e3nn; print('e3nn:', e3nn.__version__)
+import torch_geometric; print('PyG:', torch_geometric.__version__)
+import ogb; print('OGB:', ogb.__version__)
 from rdkit import Chem; print('RDKit OK')
-import torchmetrics, sklearn, pandas
+import sklearn, scipy, pandas
 print('All OK')
 "
 ```
@@ -53,23 +62,67 @@ Expected output on a GPU machine:
 PyTorch: 2.10.0+cu128
 CUDA available: True
 GPU: NVIDIA GeForce RTX 5090
-DGL: 2.4.0
-e3nn: 0.6.0
+PyG: 2.x
+OGB: 1.x
 RDKit OK
 All OK
 ```
 
-## Quick smoke test
+---
+
+## `chemprop` env
+
+Required only when training/inferring with `backbone.kind: chemprop2d`.
+chemprop pins its own torch version, so it gets its own env.
+
+```bash
+conda create -n chemprop python=3.11 -y
+conda activate chemprop
+pip install chemprop                     # pulls torch + RDKit transitively
+pip install scikit-learn scipy pandas pyyaml tqdm
+```
+
+### Verify
+
+```bash
+python -c "
+import torch; print('PyTorch:', torch.__version__)
+print('CUDA available:', torch.cuda.is_available())
+import chemprop; print('chemprop:', chemprop.__version__)
+from rdkit import Chem; print('RDKit OK')
+"
+```
+
+---
+
+## Quick smoke test (either env)
+
+The validator + backbone-registry imports don't pull heavy backbone
+deps, so they work in either env:
 
 ```bash
 cd /path/to/EnsemFormer
 python -c "
 import sys; sys.path.insert(0, '.')
-from src.networks.egnn_backbone import EGNNBackbone
-from src.networks.cpmp_backbone import CPMPBackbone
-from src.networks.se3t_backbone import SE3TBackbone
-print('All 3 backbones imported OK')
+from src.networks.backbones import _BACKBONE_REGISTRY
+import yaml
+from src.config_validation import validate_config
+validate_config(yaml.safe_load(open('config/train.yaml')))
+print('backbone registry:', sorted(_BACKBONE_REGISTRY))
+print('config/train.yaml validates OK')
 "
+```
+
+To exercise a specific backbone, run in the matching env:
+
+```bash
+# chemprop2d
+conda activate chemprop
+python -c "from src.networks.backbones import _ChempropBackbone; print('chemprop OK')"
+
+# painn3d / attentivefp / gin_vn / graphgps
+conda activate ensemformer
+python -c "from src.networks.backbones import _PaiNN3DBackbone, _AttentiveFPBackbone, _GINVNBackbone, _GraphGPSBackbone; print('all 4 OK')"
 ```
 
 ---
@@ -77,52 +130,34 @@ print('All 3 backbones imported OK')
 ## Pitfalls
 
 ### 1. PyTorch 2.5.1 does not support RTX 5090 (Blackwell / sm_120)
+
 The project's original target (PyTorch 2.5.1) predates Blackwell support.
-Running it on an RTX 5090 gives: `RuntimeError: CUDA error: no kernel image is available for execution on the device`.
+Running it on an RTX 5090 gives:
+`RuntimeError: CUDA error: no kernel image is available for execution on the device`.
+
 **Fix:** use PyTorch 2.7+ with `--index-url https://download.pytorch.org/whl/cu128`.
 On first run PyTorch may JIT-compile PTX for sm_120 (~30 s); it caches the result afterward.
 
 ### 2. `conda run pip install ...` uses system pip, not env pip
-`conda run` can resolve to the system Python on some distros (PEP 668 externally-managed error).
+
+`conda run` can resolve to the system Python on some distros (PEP 668
+externally-managed error).
+
 **Fix:** call the env's pip directly:
 ```bash
 /home/liuw/miniforge3/envs/ensemformer/bin/pip install ...
 ```
 
-### 3. DGL graphbolt C++ library missing for PyTorch 2.3+
-DGL 2.1.0 ships precompiled graphbolt `.so` files only for PyTorch 2.0–2.2.
-Running with PyTorch 2.3+ gives:
-`FileNotFoundError: Cannot find DGL C++ graphbolt library at .../libgraphbolt_pytorch_2.10.0.so`
-EnsemFormer's SE3T code doesn't use graphbolt at all, so the fix is to make the loader non-fatal.
-**Fix:** edit `<env>/lib/python3.10/site-packages/dgl/graphbolt/__init__.py`, replace the bare `load_graphbolt()` call at the bottom with:
-```python
-try:
-    load_graphbolt()
-except (FileNotFoundError, ImportError):
-    import warnings
-    warnings.warn(
-        "DGL graphbolt C++ library not found for this PyTorch version. "
-        "Graphbolt features are disabled. Core DGL graph operations still work.",
-        UserWarning,
-    )
-```
-Symlinking the 2.2.x `.so` does **not** work — the ABI is incompatible.
+### 3. No `nvcc` on PATH — not a problem
 
-### 4. DGL pip wheels install CPU-only builds for newer PyTorch
-The pip wheel server (`data.dgl.ai/wheels/cu124/repo.html`) returns empty pages for
-newer PyTorch versions, causing pip to fall back to the CPU-only wheel from PyPI.
-The SE3-Transformer backbone requires DGL with CUDA support for GPU training.
-**Symptom:** `DGLError: Device API cuda is not enabled. Please install the cuda version of dgl.`
-**Fix:** install via conda instead of pip:
-```bash
-conda install -n ensemformer -c dglteam/label/th24_cu124 dgl -y
-```
-This installs DGL 2.4.0 built against PyTorch 2.4 / CUDA 12.4, which is
-forward-compatible with PyTorch 2.10+ and CUDA 12.8 drivers.
+The system `nvcc` is absent but unneeded. The pip PyTorch and PyG wheels bundle
+their own CUDA runtime libraries.
 
-### 5. DGL wheel also requires `pydantic` (undeclared)
-DGL's `graphbolt/impl/ondisk_metadata.py` imports `pydantic` but it isn't listed as a dependency.
-**Fix:** `pip install pydantic` (the conda install handles this automatically).
+### 4. PyG extension wheels must match torch + CUDA exactly
 
-### 7. No `nvcc` on PATH — not a problem
-The system `nvcc` is absent but unneeded. The pip PyTorch wheels bundle their own CUDA runtime libraries.
+`pyg_lib`, `torch_scatter`, etc. are compiled per (torch_version, cuda_version)
+combo. Using the wrong wheel produces:
+`undefined symbol: _ZN3c10...` or `module compiled with CUDA X.Y but ...`.
+
+**Fix:** install from the matching index URL — see step 3 above. Update the
+URL to match your installed torch version (`torch-X.Y.Z+cuXY`).

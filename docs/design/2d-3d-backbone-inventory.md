@@ -19,7 +19,7 @@ space against the best-performing 3D backbone on this task.
 | `painn3d`     | 3D   | PaiNN over atoms + per-peptide norm pool      | implemented |
 
 Implemented backbones are registered in `_BACKBONE_REGISTRY`
-(`src/matched_molecular_pair_graph_model.py`); selection is config-driven
+(`src/networks/backbones.py`); selection is config-driven
 via `backbone.kind`.
 
 ### 3D side: one model, not a sweep
@@ -28,7 +28,7 @@ The 3D track tests a single claim: **can PaiNN — the best-performing 3D
 backbone on this dataset (split-0 MAE 0.186 on `main`) — beat the strongest
 2D model?** If yes, the paper makes the "3D > 2D" claim. If no, the 3D
 track is dropped from the paper. One well-tuned 3D model suffices for this
-binary decision; no need to also test EGNN / DimeNet++ / GemNet on the
+binary decision; no need to also test EGNN / DimeNet++ on the
 MMP-graph pipeline.
 
 ### Fair comparison
@@ -89,20 +89,18 @@ current MMP-graph pair model. Files are in `src/networks/` on `main`.
 | ------------------ | --------------------- | --------------------------------------------------- |
 | EGNN               | `egnn_backbone.py`    | Scalar pairwise distance message passing            |
 | CPMP               | `cpmp_backbone.py`    | Atom-level graph transformer + sum pool             |
-| SE(3)-Transformer  | `se3t_backbone.py`    | SO(3)-equivariant attention; type-0 avg pool        |
 | PaiNN              | `painn_backbone.py`   | Scalar dist + direction vectors (equivariant)       |
 | DimeNet++          | `dimenet_backbone.py` | Scalar dist + bond angles (triplet message passing) |
-| GemNet             | `gemnet_backbone.py`  | Scalar dist + angles + torsions (quadruplet)        |
 
-Only EGNN and PaiNN survive on the current branch as files; the others remain
-in main-branch history.
+Only PaiNN survives on the current branch; the others remain in
+main-branch history.
 
 ---
 
 ## 3D information ladder
 
-For the four 3D backbones with a clean ordering, ranking them by the
-geometric information explicitly exposed to message passing:
+Ranking the surviving and historical 3D backbones by the geometric
+information explicitly exposed to message passing:
 
 ```
 ┌────────────┬───────────────────────────────────────────┬──────┬──────────────┐
@@ -111,24 +109,21 @@ geometric information explicitly exposed to message passing:
 │ EGNN       │ d_ij                                      │ 2    │ invariant    │
 │ PaiNN      │ d_ij + unit direction vector u_ij         │ 2    │ equivariant  │
 │ DimeNet++  │ d_ij + bond angle theta_ijk               │ 3    │ invariant    │
-│ GemNet     │ d_ij + theta_ijk + torsion phi_ijkl       │ 4    │ invariant    │
 └────────────┴───────────────────────────────────────────┴──────┴──────────────┘
 ```
 
 `d_ij = ||r_i - r_j||`. `u_ij = (r_j - r_i) / d_ij`. `theta_ijk` is the angle
-at atom `i` between bonds `i-j` and `i-k`. `phi_ijkl` is the dihedral around
-the `i-j` axis.
+at atom `i` between bonds `i-j` and `i-k`.
 
 ### Strict subset chain
 
-`EGNN  ⊂  DimeNet++  ⊂  GemNet`
+`EGNN  ⊂  DimeNet++`
 
 Each step adds a higher-order geometric primitive on top of everything the
 previous one sees:
 
 - EGNN: only the scalar distance between pairs.
 - DimeNet++: adds angles between bond pairs sharing a central atom.
-- GemNet: adds torsions between bond triples (dihedrals).
 
 In this ordering, *more info is provided to the model*. A model later in the
 chain can in principle represent everything an earlier one can.
@@ -150,38 +145,11 @@ rather than through explicit triplet/quadruplet enumeration.
 A more accurate picture than a single chain:
 
 ```
-              EGNN   ⊂   DimeNet++   ⊂   GemNet     (explicit invariant)
+              EGNN   ⊂   DimeNet++     (explicit invariant)
                 |
-                +------ PaiNN                       (2-body, equivariant)
+                +------ PaiNN          (2-body, equivariant)
 ```
 
----
-
-## Why more info != better here
-
-Test MAE on split 0 (`docs/experiments/backbone-comparison.md` on `main`):
-
-| Backbone | Test MAE | Pearson r |
-| -------- | -------- | --------- |
-| PaiNN    | 0.186    | 0.698     |
-| EGNN     | 0.193    | 0.665     |
-| GemNet   | 0.205    | 0.648     |
-
-The information-richest model (GemNet) ranks last. Two reasons:
-
-1. **Task-side.** PAMPA permeability is dominated by 2D molecular properties
-   — lipophilicity (cLogP), HBD/HBA counts, polar surface area, molecular
-   weight. Angular and torsional information about the conformer adds little
-   predictive signal for this target. (For steric or
-   conformer-shape-defined targets — e.g. Sterimol descriptors on the Kraken
-   dataset — the ranking would be expected to flip.)
-
-2. **Data-side.** More expressive models need more data to fit their extra
-   parameters and avoid overfitting. With ~5K training peptides, the
-   higher-body GNNs do not have the support to learn their angular/torsional
-   features stably; the inductive bias of the simpler model wins.
-
-The general principle: *information capacity should match what the task needs
-and what the dataset can support*. Adding higher-body geometric primitives is
-useful only when (a) the target depends on that geometry and (b) there is
-enough data to learn from it.
+PaiNN is the only 3D backbone evaluated in the current pipeline; the
+empirical case for picking it over EGNN / DimeNet++ on this dataset lives
+in pre-refactor experiment notes on `main`.

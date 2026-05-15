@@ -125,7 +125,45 @@ metrics; new sweeps don't.
 
 ---
 
-## 5. How tau is chosen (Delta_y only)
+## 5. Why R² is not reported
+
+R² (coefficient of determination) is a common regression metric we
+deliberately do not include in the suite. Reasons:
+
+1. **Redundant with MAE + Spearman.** R² mixes two failure modes that
+   the suite already separates: calibration error (captured by MAE,
+   in the target's native units) and ranking error (captured by
+   Spearman, threshold-free). A single R² number can drop either
+   because the model's predictions are biased OR because their ordering
+   is wrong; you can't tell which from R² alone.
+
+2. **Fragile under censored labels.** R² is computed from squared
+   residuals against the total variance of `y_true`. PAMPA_norm has
+   floor- and ceiling-clipped peptides at the assay detection limits,
+   which inflate the residual term and pull R² around. MAE is linear
+   in error magnitude and Spearman uses ranks; both degrade gracefully
+   on the clipped tails.
+
+3. **Pearson r² confusion.** "R²" gets used in two different senses:
+   the coefficient of determination (range `(-∞, 1]`, can be negative
+   when the model is worse than the mean predictor) and Pearson r²
+   (range `[0, 1]`). Papers don't always say which; the same column
+   header can mean different numbers. Avoiding R² avoids the ambiguity.
+
+4. **Not invariant to monotone transforms.** A model that predicts
+   `y_pred = a * y_true + b` (perfect ranking, miscalibrated) gets
+   Spearman = 1.0 but a poor R². For drug-discovery prioritisation —
+   "which candidate next?" — ranking is what matters, and Spearman is
+   the right scalar.
+
+If a reviewer specifically asks for R², it's a one-line addition via
+``sklearn.metrics.r2_score(true, pred)`` and the existing
+``compute_metrics_y`` / ``compute_metrics_delta`` bundles can be
+extended without affecting the rest of the pipeline.
+
+---
+
+## 6. How tau is chosen (Delta_y only)
 
 `tau = 0.43 log10 P_app`
 
@@ -152,7 +190,7 @@ analytical choice rather than a free knob.
 
 ---
 
-## 6. How the cutoff is chosen for y
+## 7. How the cutoff is chosen for y
 
 `cutoff = 0` on `PAMPA_norm`.
 
@@ -164,7 +202,7 @@ tunable knob.
 
 ---
 
-## 7. Per-peptide y from MMP predictions
+## 8. Per-peptide y from MMP predictions
 
 For an MMP-trained model the natural output is `Delta_y` per edge, not
 `y` per peptide. To compare MMP against SP on the y-level suite, the
@@ -190,7 +228,7 @@ variance.
 
 ---
 
-## 8. Cross-references
+## 9. Cross-references
 
 - `src/performance_metrics.py` -- implementation of all three metrics
   + `y_to_delta_y` / `delta_y_to_y` reconstruction helpers.

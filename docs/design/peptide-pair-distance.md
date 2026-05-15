@@ -44,12 +44,12 @@ has chirality only if the data shows it varying.
 
 Every residue is a record with up to four fields:
 
-| field           | meaning                                              | when present                          |
-| --------------- | ---------------------------------------------------- | ------------------------------------- |
-| `family`        | backbone family ∈ {alpha-AA, peptoid, beta-AA}              | always                                |
-| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)           |
+| field           | meaning                                              | when present                                  |
+| --------------- | ---------------------------------------------------- | --------------------------------------------- |
+| `family`        | backbone family ∈ {alpha-AA, peptoid, beta-AA}       | always                                        |
+| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)                   |
 | `stereo`        | L or D                                               | alpha-AA only, except achiral alpha-AAs (Gly) |
-| `n_methyl`      | True / False                                         | alpha-AA and beta-AA; peptoid never          |
+| `n_methyl`      | True / False                                         | alpha-AA and beta-AA; peptoid never           |
 
 (The code field is named `stereo`; in prose we use "D/L flip" for the
 distance-axis event.)
@@ -125,15 +125,15 @@ absorbs axes that exist on only one side — alpha-AA's D/L flip and N-methyl
 are not counted separately when the other side is a peptoid (peptoid
 has no such axes).
 
-| pair              | family swap | side-chain match |   d   | comment                                                                                                           |
-| ----------------- | :---------: | :--------------: | :---: | ----------------------------------------------------------------------------------------------------------------- |
-| L-Leu ↔ iBu_Gly   |  alpha↔peptoid  | match (isobutyl) |   1   | isomeric — same atoms, moved Calpha->N                                                                                 |
-| L-Phe ↔ Bn_Gly    |  alpha↔peptoid  |  match (benzyl)  |   1   | isomeric                                                                                                          |
-| Sar ↔ L-Ala       |  peptoid↔alpha  |  match (methyl)  |   1   | isomeric                                                                                                          |
-| L-Leu ↔ Bn_Gly    |  alpha↔peptoid  |     mismatch     |   2   | family swap + side-chain change                                                                                   |
-| Me-D-Leu ↔ Bn_Gly |  alpha↔peptoid  |     mismatch     |   2   | D/L flip and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
-| L-Phe ↔ bHph      |     alpha↔beta     |  match (benzyl)  |   1   | alpha↔beta isomeric                                                                                                      |
-| L-Leu ↔ bHph      |     alpha↔beta     |     mismatch     |   2   | alpha↔beta family swap + side-chain change                                                                               |
+| pair              |  family swap  | side-chain match |   d   | comment                                                                                                             |
+| ----------------- | :-----------: | :--------------: | :---: | ------------------------------------------------------------------------------------------------------------------- |
+| L-Leu ↔ iBu_Gly   | alpha↔peptoid | match (isobutyl) |   1   | isomeric — same atoms, moved Calpha->N                                                                              |
+| L-Phe ↔ Bn_Gly    | alpha↔peptoid |  match (benzyl)  |   1   | isomeric                                                                                                            |
+| Sar ↔ L-Ala       | peptoid↔alpha |  match (methyl)  |   1   | isomeric                                                                                                            |
+| L-Leu ↔ Bn_Gly    | alpha↔peptoid |     mismatch     |   2   | family swap + side-chain change                                                                                     |
+| Me-D-Leu ↔ Bn_Gly | alpha↔peptoid |     mismatch     |   2   | D/L flip and methyl absorbed into family swap; differs from existing pipeline's score of 3 (see "Departures" below) |
+| L-Phe ↔ bHph      |  alpha↔beta   |  match (benzyl)  |   1   | alpha↔beta isomeric                                                                                                 |
+| L-Leu ↔ bHph      |  alpha↔beta   |     mismatch     |   2   | alpha↔beta family swap + side-chain change                                                                          |
 
 ---
 
@@ -179,8 +179,8 @@ B = [meA,  Pr_Gly, meL, dP, Bn_Gly, F]
 | description                                                        | d per position |  dis  |
 | ------------------------------------------------------------------ | -------------- | :---: |
 | Two single D/L flips at different positions (e.g. pos 4 and pos 5) | 1 + 1          |   2   |
-| pos 4: L-Leu->D-MeLeu (= 2) plus pos 5: L-Leu->D-Leu (= 1)           | 2 + 1          |   3   |
-| pos 1: L-Pro->D-MeLeu (= 3) plus pos 4: L-Leu->D-Leu (= 1)           | 3 + 1          |   4   |
+| pos 4: L-Leu->D-MeLeu (= 2) plus pos 5: L-Leu->D-Leu (= 1)         | 2 + 1          |   3   |
+| pos 1: L-Pro->D-MeLeu (= 3) plus pos 4: L-Leu->D-Leu (= 1)         | 3 + 1          |   4   |
 | Three single D/L flips at three different positions                | 1 + 1 + 1      |   3   |
 
 ---
@@ -246,11 +246,11 @@ the metric is used at scale:
 
   Kelly check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category                                |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
-  | ---- | --------------------------------------- | ----: | -------------------: | -----: | -----: |
-  | 1    | a-a D/L flip                            | 2,208 |               0.1786 | 0.1717 | 0.1300 |
-  | 1    | a-a methyl (methylation)                | 1,099 |               0.2345 | 0.1992 | 0.1800 |
-  | 2    | a-a methyl + D/L flip (legacy D/L+methyl) |   981 |               0.2566 | 0.2061 | 0.2100 |
+  | dist | category                                  |     n | mean \|DeltaPAMPA_norm\| |    std | median |
+  | ---- | ----------------------------------------- | ----: | -----------------------: | -----: | -----: |
+  | 1    | a-a D/L flip                              | 2,208 |                   0.1786 | 0.1717 | 0.1300 |
+  | 1    | a-a methyl (methylation)                  | 1,099 |                   0.2345 | 0.1992 | 0.1800 |
+  | 2    | a-a methyl + D/L flip (legacy D/L+methyl) |   981 |                   0.2566 | 0.2061 | 0.2100 |
 
   - dist=1 max/min ratio = 0.2345 / 0.1786 = **1.31** — below 2x,
     no flag.
@@ -264,15 +264,15 @@ the metric is used at scale:
   axis only — multi-position pairs are checked separately by the
   graph builder, not here):
 
-  | dist | category                                        |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
-  | ---- | ----------------------------------------------- | ----: | -------------------: | -----: | -----: |
-  | 1    | a-a D/L flip                                    | 4,570 |               0.2501 | 0.3024 | 0.1400 |
-  | 1    | a-a methyl (methylation)                        | 2,967 |               0.3108 | 0.3186 | 0.2150 |
-  | 1    | b-p family_swap (bHph ↔ Bn_Gly, both benzyl)    |   295 |               0.2669 | 0.3252 | 0.1250 |
-  | 2    | a-p family_swap + side_chain                    | 4,812 |               0.2660 | 0.2950 | 0.1700 |
-  | 2    | a-a methyl + D/L flip (legacy D/L+methyl)       | 2,893 |               0.3205 | 0.3146 | 0.2250 |
-  | 2    | a-b family_swap + side_chain                    | 2,379 |               0.3015 | 0.3298 | 0.1850 |
-  | 2    | b-p family_swap + side_chain                    |   275 |               0.2087 | 0.2360 | 0.1500 |
+  | dist | category                                     |     n | mean \|DeltaPAMPA_norm\| |    std | median |
+  | ---- | -------------------------------------------- | ----: | -----------------------: | -----: | -----: |
+  | 1    | a-a D/L flip                                 | 4,570 |                   0.2501 | 0.3024 | 0.1400 |
+  | 1    | a-a methyl (methylation)                     | 2,967 |                   0.3108 | 0.3186 | 0.2150 |
+  | 1    | b-p family_swap (bHph ↔ Bn_Gly, both benzyl) |   295 |                   0.2669 | 0.3252 | 0.1250 |
+  | 2    | a-p family_swap + side_chain                 | 4,812 |                   0.2660 | 0.2950 | 0.1700 |
+  | 2    | a-a methyl + D/L flip (legacy D/L+methyl)    | 2,893 |                   0.3205 | 0.3146 | 0.2250 |
+  | 2    | a-b family_swap + side_chain                 | 2,379 |                   0.3015 | 0.3298 | 0.1850 |
+  | 2    | b-p family_swap + side_chain                 |   275 |                   0.2087 | 0.2360 | 0.1500 |
 
   - dist=1 max/min mean ratio = 0.3108 / 0.2501 = **1.24** — below 2x,
     no flag.
@@ -291,14 +291,14 @@ the metric is used at scale:
   Furukawa check (PAMPA_norm units, Hamming-1 subset, after CSV
   dedup):
 
-  | dist | category                                        |   n   | mean \|DeltaPAMPA_norm\| |    std | median |
-  | ---- | ----------------------------------------------- | ----: | -------------------: | -----: | -----: |
-  | 1    | p-p side_chain (peptoid N-sub swap)             | 4,140 |               0.4091 | 0.3446 | 0.3100 |
-  | 1    | a-a side_chain (alpha residue substitution)         |   735 |               0.5117 | 0.3615 | 0.4700 |
-  | 1    | a-a D/L flip                                    |   432 |               0.1929 | 0.1937 | 0.1400 |
-  | 1    | a-a methyl (methylation)                        |   144 |               0.2569 | 0.2212 | 0.2163 |
-  | 2    | a-a side_chain + D/L flip                       |   180 |               0.4935 | 0.3740 | 0.4000 |
-  | 2    | a-a methyl + D/L flip                           |   144 |               0.2997 | 0.2446 | 0.2475 |
+  | dist | category                                    |     n | mean \|DeltaPAMPA_norm\| |    std | median |
+  | ---- | ------------------------------------------- | ----: | -----------------------: | -----: | -----: |
+  | 1    | p-p side_chain (peptoid N-sub swap)         | 4,140 |                   0.4091 | 0.3446 | 0.3100 |
+  | 1    | a-a side_chain (alpha residue substitution) |   735 |                   0.5117 | 0.3615 | 0.4700 |
+  | 1    | a-a D/L flip                                |   432 |                   0.1929 | 0.1937 | 0.1400 |
+  | 1    | a-a methyl (methylation)                    |   144 |                   0.2569 | 0.2212 | 0.2163 |
+  | 2    | a-a side_chain + D/L flip                   |   180 |                   0.4935 | 0.3740 | 0.4000 |
+  | 2    | a-a methyl + D/L flip                       |   144 |                   0.2997 | 0.2446 | 0.2475 |
 
   - dist=1 max/min mean ratio = 0.5117 / 0.1929 = **2.65** — **flags
     the 2x rule** (alpha residue sub vs D/L flip).
@@ -314,13 +314,13 @@ the metric is used at scale:
 
   Wang check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category                       | n  | mean \|DeltaPAMPA_norm\| |    std | median |
-  | ---- | ------------------------------ | -: | -------------------: | -----: | -----: |
-  | 1    | a-a methyl                     | 19 |               0.2111 | 0.2270 | 0.1450 |
-  | 1    | a-a side_chain                 | 10 |               0.2345 | 0.3171 | 0.1525 |
-  | 1    | a-a D/L flip                   |  4 |               0.3437 | 0.1586 | 0.3325 |
-  | 2    | a-a methyl + side_chain        |  2 |               0.3075 | 0.3571 | 0.3075 |
-  | 2    | a-p family_swap + side_chain   |  2 |               0.1525 | 0.2157 | 0.1525 |
+  | dist | category                     |    n | mean \|DeltaPAMPA_norm\| |    std | median |
+  | ---- | ---------------------------- | ---: | -----------------------: | -----: | -----: |
+  | 1    | a-a methyl                   |   19 |                   0.2111 | 0.2270 | 0.1450 |
+  | 1    | a-a side_chain               |   10 |                   0.2345 | 0.3171 | 0.1525 |
+  | 1    | a-a D/L flip                 |    4 |                   0.3437 | 0.1586 | 0.3325 |
+  | 2    | a-a methyl + side_chain      |    2 |                   0.3075 | 0.3571 | 0.3075 |
+  | 2    | a-p family_swap + side_chain |    2 |                   0.1525 | 0.2157 | 0.1525 |
 
   - dist=1 max/min ratio = 0.3437 / 0.2111 = **1.63** — below 2x, no
     flag.
@@ -332,10 +332,10 @@ the metric is used at scale:
 
   Naylor check (PAMPA_norm units, Hamming-1 subset):
 
-  | dist | category               |  n | mean \|DeltaPAMPA_norm\| |    std | median |
-  | ---- | ---------------------- | -: | -------------------: | -----: | -----: |
-  | 1    | a-a side_chain         | 99 |               0.2473 | 0.2203 | 0.1900 |
-  | 2    | a-a methyl + side_chain |  5 |               0.1800 | 0.2363 | 0.0900 |
+  | dist | category                |    n | mean \|DeltaPAMPA_norm\| |    std | median |
+  | ---- | ----------------------- | ---: | -----------------------: | -----: | -----: |
+  | 1    | a-a side_chain          |   99 |                   0.2473 | 0.2203 | 0.1900 |
+  | 2    | a-a methyl + side_chain |    5 |                   0.1800 | 0.2363 | 0.0900 |
 
   Single category at each distance; no ratio to compute. Naylor's
   scaffold families fix D/L and methyl state per position by design,

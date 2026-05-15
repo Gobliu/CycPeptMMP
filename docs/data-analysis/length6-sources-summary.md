@@ -1,12 +1,9 @@
 # Length-6 sources in CycPeptMPDB — summary, duplicates, chemistry overlap
 
 A consolidated reference for cyclic peptide sources at `Monomer_Length == 6`
-in CycPeptMPDB, used by the cross-source bias-cancellation experimental
-plan (`docs/design/cross-source-bias-cancellation-plan.md`). Covers
-per-source peptide counts and assays, intra-source duplicate handling
-(SUI-collapsed), the 9 length-6 cross-source duplicates that anchor the
-lab-bias measurement, and the chemistry-overlap matrices needed to
-disentangle lab bias from chemistry generalisation.
+in CycPeptMPDB. Covers per-source peptide counts and assays, intra-source
+duplicate handling (SUI-collapsed), the 9 length-6 cross-source duplicates,
+and the chemistry-overlap matrices.
 
 Last updated: 2026-05-12.
 
@@ -155,8 +152,7 @@ Bhardwaj, Hosono, Marelli, Golosov still to build).
 
 9 peptides (Structurally_Unique_IDs) are measured by 2+ different
 sources, giving 26 total peptide-lab observations across 11 distinct
-labs. These are the held-out test set for the option-1 (real-data)
-diagnostic in `cross-source-bias-cancellation-plan.md`.
+labs.
 
 ```
 ┌──────┬─────────────┬────┬──────┬──────────────────────────────────────────────┐
@@ -201,9 +197,7 @@ Lab participation across the 9 length-6 duplicates:
 **Structural limitation for the bias-cancellation experiment**: neither
 Furukawa-2016 nor Townsend-2020 (the two big training anchors) measure
 any of these 9 peptides. The duplicate-based diagnostic tests
-cross-small-lab consistency, not big-anchor dominance. Big-anchor
-dominance is the job of the synthetic-bias ablation in
-`cross-source-bias-cancellation-plan.md` Experiment B.
+cross-small-lab consistency, not big-anchor dominance.
 
 ---
 
@@ -360,16 +354,13 @@ duplicates (Section 6).
 3. Scaffold-level OOD is the dominant chemistry-generalisation issue
    (8/10 small labs share 0 scaffolds with Furukawa). This means
    single-peptide failure on small labs combines lab bias with
-   genuine OOD chemistry, and the two effects must be disentangled
-   via the source-as-feature ablation in
-   `cross-source-bias-cancellation-plan.md` Experiment C.
+   genuine OOD chemistry; disentangling them would require a
+   source-as-feature ablation.
 
 ---
 
 ## 9. Cross-references
 
-- `docs/design/cross-source-bias-cancellation-plan.md` -- experimental
-  plan that consumes this summary
 - `docs/data-analysis/duplicated-peptides.md` -- the prior 5-source
   duplicate analysis (Furukawa within-source + Naylor-Wang cross-source)
 - `docs/design/peptide-pair-distance.md` -- 4-axis distance rule used

@@ -334,9 +334,5 @@ but also lacks pg's pair-level ranking inductive bias.
 
 - `docs/data-analysis/csv-prep-pipeline.md` -- PAMPA_norm definition (line 28)
 - `docs/data-analysis/length6-sources-summary.md` -- per-source clipping
-- `docs/experiment/pg-vs-cp-small-target-naylor-tec-wang-bockus-10folds.md` --
-  Wang failure mode analysis (combined with chemistry-OOD)
-- `docs/experiment/mmp-graph-chemprop2d-multisource-sampler-cutoff-10splits.md`
-  -- the 10-split multi-source eval the §4 within-source bias uses
 - `docs/design/evaluation-metrics.md` -- MAE / Spearman / PR-AUC protocol
   and tau = 0.43 derivation used in §8

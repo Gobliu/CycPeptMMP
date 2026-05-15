@@ -75,8 +75,8 @@ import csv as _csv
 #                                          BMG mutates in place; the 3D dict
 #                                          returns a new dict)
 #
-# Adding a new backbone (e.g. egnn3d, se3t3d): add the four helpers and a
-# registry entry. No other changes to this file.
+# Adding a new backbone (e.g. another 2D or 3D variant): add the four helpers
+# and a registry entry. No other changes to this file.
 # ===========================================================================
 
 

@@ -51,7 +51,7 @@ the limitations section so reviewers don't demand a LOSO sweep.
 ### Method
 
 - Pair-graph siamese-F architecture
-  (`src/matched_molecular_pair_graph_model.py`).
+  (`src/mmp_model.py` + backbones in `src/networks/backbones.py`).
 - Backbone: chemprop2d D-MPNN, hidden=128, depth=3, dropout=0,
   aggregation=norm. PaiNN3D backbone exists in code but not in the
   unified-data sweep.

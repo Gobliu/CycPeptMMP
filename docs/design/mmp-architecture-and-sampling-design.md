@@ -179,15 +179,49 @@ For each pair (i, j) of peptides:
 Cost: O(N^2) once. For N = 5000, that's 12.5M pair comparisons — seconds.
 Storage: O(num_edges x small_int) — typically tens of MB.
 
-### Balancing strategies (apply as many as fit your data)
+### Sampling strategy: node-uniform
 
-- **By zone** (Delta_y in NEG / HARD / POS): equal counts. Single most
-  effective at preventing regression-to-mean.
-- **By modification type** (D/L / methylation / substitution): if the
-  three types have very different effect statistics, the model needs
-  balanced exposure to each.
-- **By modification count** (1-mod / 2-mod): the two have different Delta_y
-  variance; balanced exposure avoids skew toward one regime.
+The R1 training-pool sampler
+(`src/mmp_edge_sampler.py::MMPEdgeSampler`) is single-mode:
+
+1. **Anchor cycle.** For each batch slot, cycle deterministically through
+   the R1 peptide list (shuffled per cycle; reshuffles when exhausted).
+2. **Edge draw.** From the cycled peptide, draw one of its incident
+   edges uniformly at random (with replacement at the edge level).
+3. Yield `(batch, idx_A, idx_B, delta_y)`.
+
+Effect: every R1 peptide gets equal per-epoch backbone exposure
+regardless of degree. This corrects for multi-source degree imbalance —
+Townsend and Furukawa contribute much denser pair graphs than Wang or
+Naylor, so edge-uniform sampling would over-represent the dense sources.
+
+**Epoch length.** `ceil(n_peptides / batch_size)`. Each peptide is
+visited exactly once per epoch as the batch's "anchor" plus ~1 additional
+time as someone else's anchor's partner (the count varies with degree),
+giving ~2 backbone exposures per peptide per epoch. Matches the SP
+convention where one epoch = one pass through train peptides.
+
+**Featurization-decoupled.** `collate_fn` is injected at construction,
+so the same sampler class works for chemprop `BatchMolGraph`, PyG
+`Batch`, or the painn3d dict.
+
+### What earlier iterations supported (removed)
+
+Earlier versions of the sampler had three balancing axes — by Δy zone
+(NEG / HARD / POS), by modification type (D/L / methylation /
+substitution), by modification count (1-mod / 2-mod). All three are
+gone; the only sampler is node-uniform. The simplification is
+intentional:
+
+- Zone balancing helps against regression-to-the-mean on a single-source
+  training pool but becomes hard to interpret in the multi-source regime
+  where the natural `pampa_diff` distribution varies per source.
+- Node-uniform anchoring fixes the more acute multi-source problem
+  (per-source degree imbalance) with one clean lever and no extra
+  YAML knobs to tune.
+
+The sampling strategy is fixed in code, not configured per-run; this
+documents the design intent of that choice.
 
 ### What the graph threshold controls
 
@@ -502,21 +536,30 @@ for i, j in pairs(peptides):
     if n_mods < 3:
         edges.append((i, j, n_mods, mod_type))
 
-# Pre-compute zone for each edge
+# Pre-compute zone for each edge (used in analysis/breakdowns, not training)
 for e in edges:
     e.zone = sign_zone(y[e.i] - y[e.j])    # 0=neg, 1=hard, 2=pos
 
-# Training: stratified sampling from edges
+# Training: node-uniform sampling from R1 edges
+#   each batch slot draws a peptide from a per-cycle shuffled list,
+#   then a random incident edge of that peptide.
+peptides = unique_ids_in(edges)
+n_batches_per_epoch = ceil(len(peptides) / BATCH_SIZE)
+
 for epoch in range(N_EPOCHS):
-    for batch in stratified_batches(edges, by=['zone'], size=256):
-        pairs = [(p_i, p_j, y_i - y_j) for (i, j, ...) in batch]
-        # Augment with swapped pairs
-        pairs += [(p_j, p_i, y_j - y_i) for ...]
+    shuffle(peptides)
+    cycler = iter_cycle(peptides)      # reshuffles each cycle
+    for _ in range(n_batches_per_epoch):
+        pids = [next(cycler) for _ in range(BATCH_SIZE)]
+        batch_edges = [random_choice(incident_edges_of[p]) for p in pids]
+        pairs = [(i, j, y[i] - y[j]) for (i, j, ...) in batch_edges]
 
         f_a = encoder([p[0] for p in pairs])
         f_b = encoder([p[1] for p in pairs])
-        pred = head(concat([f_a, f_b]))
-        loss = MSE(pred, [p[2] for p in pairs])
+        pred      = head(concat([f_a, f_b]))
+        pred_swap = head(concat([f_b, f_a]))    # swap-augmented; same backbone pass
+        loss = 0.5 * (MSE(pred,      [p[2] for p in pairs])
+                    + MSE(pred_swap, [-p[2] for p in pairs]))
 
         opt.zero_grad(); loss.backward(); opt.step()
 
