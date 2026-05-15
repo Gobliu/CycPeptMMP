@@ -186,11 +186,77 @@ def test_compute_metrics_y_custom_cutoff():
 # ---------------------------------------------------------------------------
 # y <-> Delta_y conversion
 # ---------------------------------------------------------------------------
-def test_y_to_delta_y_simple():
+def test_y_to_delta_y_r2_i_side_anchor():
+    # Canonical edge (3, 1): i=3 (test), j=1 (train). i in train? no, j in train? yes.
+    # Δ_pred = y_pred(i) - pampa_true(j).
+    y_pred     = {3: 0.45}                       # test side, model pred
+    pampa_true = {1: 0.10}                       # train side anchor
+    edges = pd.DataFrame({"id_i": [3], "id_j": [1]})
+    delta = y_to_delta_y(
+        y_pred, edges, regime="R2_test",
+        pampa_true=pampa_true, train_pids={1},
+    )
+    np.testing.assert_allclose(delta, [0.35])    # 0.45 - 0.10
+
+
+def test_y_to_delta_y_r2_j_side_anchor():
+    # Canonical edge (5, 9): i=5 (train), j=9 (test). i in train? yes.
+    # Δ_pred = pampa_true(i) - y_pred(j).
+    y_pred     = {9: 0.40}                       # test side, model pred
+    pampa_true = {5: 0.50}                       # train side anchor
+    edges = pd.DataFrame({"id_i": [5], "id_j": [9]})
+    delta = y_to_delta_y(
+        y_pred, edges, regime="R2_val",
+        pampa_true=pampa_true, train_pids={5},
+    )
+    np.testing.assert_allclose(delta, [0.10])    # 0.50 - 0.40
+
+
+def test_y_to_delta_y_r3_pure_subtract():
+    # R3: neither endpoint in train → pure y_pred(i) - y_pred(j); anchor args ignored.
     y_pred = {1: 0.1, 2: 0.3, 3: 0.6}
     edges = pd.DataFrame({"id_i": [2, 3, 3], "id_j": [1, 1, 2]})
-    delta = y_to_delta_y(y_pred, edges)
+    delta = y_to_delta_y(
+        y_pred, edges, regime="R3_test",
+        pampa_true={},                # would be irrelevant; ignored on R3
+        train_pids=set(),             # ditto
+    )
     np.testing.assert_allclose(delta, [0.2, 0.5, 0.3])
+
+
+def test_y_to_delta_y_r3_ignores_anchor_args():
+    # Same R3 dispatch but with non-empty train_pids and pampa_true that would
+    # produce a different result on the R2 branch. R3 must still do pure subtract.
+    y_pred     = {1: 0.10, 2: 0.30}
+    pampa_true = {1: 0.99, 2: 0.99}   # bogus anchors; R3 must NOT use them
+    edges = pd.DataFrame({"id_i": [2], "id_j": [1]})
+    delta = y_to_delta_y(
+        y_pred, edges, regime="R3_val",
+        pampa_true=pampa_true, train_pids={1, 2},
+    )
+    np.testing.assert_allclose(delta, [0.20])    # 0.30 - 0.10, NOT 0.99-0.99=0
+
+
+def test_y_to_delta_y_r2_no_train_endpoint_raises():
+    # R2 sanity check: an edge with neither endpoint in train_pids is not a
+    # real R2 edge — the function refuses rather than silently fall through.
+    y_pred     = {3: 0.45, 9: 0.40}
+    pampa_true = {1: 0.10}
+    edges = pd.DataFrame({"id_i": [3], "id_j": [9]})    # neither in train_pids={1}
+    with pytest.raises(ValueError, match="neither endpoint"):
+        y_to_delta_y(
+            y_pred, edges, regime="R2_test",
+            pampa_true=pampa_true, train_pids={1},
+        )
+
+
+def test_y_to_delta_y_invalid_regime_raises():
+    edges = pd.DataFrame({"id_i": [1], "id_j": [2]})
+    with pytest.raises(ValueError, match="regime must start with"):
+        y_to_delta_y(
+            {1: 0.0, 2: 0.0}, edges, regime="R1",
+            pampa_true={}, train_pids=set(),
+        )
 
 
 def test_delta_y_to_y_i_side_query():
@@ -262,7 +328,16 @@ def test_round_trip_y_to_delta_to_y_is_exact():
         if a != b:
             edge_pairs.add((int(max(a, b)), int(min(a, b))))
     edges = pd.DataFrame(list(edge_pairs), columns=["id_i", "id_j"])
-    edges["delta_y_pred"] = y_to_delta_y(y_input, edges)
+    # Inline pure subtraction here -- the round-trip is a synthetic test;
+    # it has no notion of train/val/test regime, so y_to_delta_y's regime
+    # dispatch doesn't apply. The "R3" branch of the library function does
+    # the same thing, but going through it would force passing dummy
+    # pampa_true / train_pids args that are irrelevant to this test.
+    edges["delta_y_pred"] = np.array(
+        [y_input[int(i)] - y_input[int(j)]
+         for i, j in zip(edges.id_i, edges.id_j)],
+        dtype=np.float64,
+    )
 
     # Reconstruct: train = first 10 ids, query = last 10.
     train_pids = set(range(10))

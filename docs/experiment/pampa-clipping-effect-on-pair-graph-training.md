@@ -233,6 +233,14 @@ Evaluation metrics follow `docs/design/evaluation-metrics.md`: MAE,
 Spearman, PR-AUC (tau = 0.43 log10 P_app for PR-AUC positive-class
 definition).
 
+**Protocol note — these numbers predate the 2026-05-15 metric refactor.**
+The Spearman and PR-AUC columns below are computed on `|Delta_y_pred|`,
+not on the signed value used by the current
+`src/performance_metrics.py`. To compare against any post-refactor
+results, re-run the doc's predictions through the current
+`compute_metrics_delta(reorient=True, cutoff=tau)` / signed-Δ Spearman;
+the historical values here are kept verbatim as the original record.
+
 ### 8.1 Mean +/- std across 10 splits (within-source neither_clipped pairs)
 
 ```

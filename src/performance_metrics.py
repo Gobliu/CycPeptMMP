@@ -149,18 +149,54 @@ def compute_metrics_y(
 # Per-peptide reconstruction: pair Delta_y predictions -> per-peptide y
 # ---------------------------------------------------------------------------
 def y_to_delta_y(
-    y_pred: dict[int, float],
-    edges: pd.DataFrame,
+    y_pred:     dict[int, float],
+    edges:      pd.DataFrame,
+    regime:     str,
+    pampa_true: dict[int, float],
+    train_pids: set[int],
 ) -> np.ndarray:
-    """SP -> pair: turn per-peptide y predictions into per-pair Delta_y predictions.
+    """SP -> pair Delta_y, dispatched by regime.
 
-    Delta_y_pred(i, j) = y_pred(i) - y_pred(j), one row per edge in ``edges``
-    (which has ``id_i`` and ``id_j`` columns).
+    R2 regimes (``R2_val`` / ``R2_test``)
+        Exactly one endpoint is in ``train_pids`` ("anchor"); use its
+        ``pampa_true`` and the model's prediction on the other side:
+          - if i in train_pids:   Delta_pred = pampa_true(i) - y_pred(j)
+          - elif j in train_pids: Delta_pred = y_pred(i) - pampa_true(j)
+        Raises ``ValueError`` for any edge with neither endpoint in
+        ``train_pids`` (a sanity check that the caller really passed
+        R2 edges).
+
+    R3 regimes (``R3_val`` / ``R3_test``)
+        Neither endpoint is in train. Pure prediction subtraction:
+          Delta_pred = y_pred(i) - y_pred(j).
+        ``pampa_true`` and ``train_pids`` are ignored.
+
+    Other regimes raise ``ValueError`` — R1 edges have no test-time
+    interpretation here.
     """
-    return np.array(
-        [y_pred[int(i)] - y_pred[int(j)]
-         for i, j in zip(edges["id_i"], edges["id_j"])],
-        dtype=np.float64,
+    if regime.startswith("R3"):
+        return np.array(
+            [y_pred[int(i)] - y_pred[int(j)]
+             for i, j in zip(edges["id_i"], edges["id_j"])],
+            dtype=np.float64,
+        )
+    if regime.startswith("R2"):
+        out = np.empty(len(edges), dtype=np.float64)
+        for k, (i, j) in enumerate(zip(edges["id_i"], edges["id_j"])):
+            i, j = int(i), int(j)
+            if i in train_pids:
+                out[k] = pampa_true[i] - y_pred[j]
+            elif j in train_pids:
+                out[k] = y_pred[i] - pampa_true[j]
+            else:
+                raise ValueError(
+                    f"y_to_delta_y(regime={regime!r}): edge ({i}, {j}) "
+                    f"has neither endpoint in train_pids — not a valid "
+                    f"R2 edge"
+                )
+        return out
+    raise ValueError(
+        f"y_to_delta_y: regime must start with 'R2' or 'R3'; got {regime!r}"
     )
 
 
