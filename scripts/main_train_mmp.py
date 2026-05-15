@@ -248,11 +248,34 @@ _BACKEND = {
 # Config + run dir
 # ---------------------------------------------------------------------------
 def load_config(config_path: pathlib.Path) -> dict:
-    """Load YAML and validate against the matched-molecular-pair-graph schema."""
+    """Load YAML and validate against the matched-molecular-pair-graph schema.
+
+    MMP-specific guard: refuse to train on clip pair graphs. Clipped-label
+    edges pollute the Delta_y target (the difference between two censored
+    measurements is meaningless), so MMP training requires every source's
+    ``graph_pkl`` to be a ``*_noclip_pair_graph.pkl``.
+    """
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
     validate_config(cfg)
+    _assert_noclip_sources_for_mmp(cfg["data"]["sources"])
     return cfg
+
+
+def _assert_noclip_sources_for_mmp(sources: dict) -> None:
+    """Fast-fail if any source's graph_pkl is not a *_noclip_pair_graph.pkl."""
+    bad = [
+        f"  {name}: {cfg['graph_pkl']}"
+        for name, cfg in sources.items()
+        if "_noclip_pair_graph.pkl" not in cfg["graph_pkl"]
+    ]
+    if bad:
+        raise ValueError(
+            "MMP training requires noclip pair graphs (clipped edges pollute "
+            "the Delta_y target). The following data.sources entries do not "
+            "match the *_noclip_pair_graph.pkl convention:\n"
+            + "\n".join(bad)
+        )
 
 
 def make_run_dir(cfg: dict) -> pathlib.Path:
