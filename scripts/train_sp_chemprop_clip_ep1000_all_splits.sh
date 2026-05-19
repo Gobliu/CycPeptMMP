@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Train MMP gin_vn on noclip pair graphs across all 10 splits with
-# max_epochs=4000 (doubled vs the original mmp_gin_vn_noclip sweep).
-#
-# Purpose: test how much further gin_vn MMP can improve given a longer
-# LR-cosine horizon. Note that this also stretches the cosine schedule,
-# so it is a different LR trajectory, not just more epochs.
+# Train SP chemprop2d on clip pair graphs across all 10 splits with
+# max_epochs=1000. Probe whether shortening the cosine annealing horizon
+# (T_max = max_epochs - warmup_epochs) recovers the small SP regression
+# we saw going from ep2000 -> ep3000.
 #
 # To adapt for a different combo, copy this file and edit these 4 knobs
 # (plus the max_epochs override below):
@@ -15,14 +13,14 @@
 
 set -euo pipefail
 
-MODE=mmp
-BACKBONE=gin_vn
-CLIP=                                 # set to "--clip" for the clip variant
-RUN_NAME=mmp_gin_vn_noclip_ep4000
-MAX_EPOCHS=4000
+MODE=sp
+BACKBONE=chemprop2d
+CLIP=--clip                           # clip variant: swap _noclip_pair_graph.pkl -> _pair_graph.pkl
+RUN_NAME=sp_chemprop_clip_ep1000
+MAX_EPOCHS=1000
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ENV_NAME=$([ "${BACKBONE}" = "chemprop2d" ] && echo chemprop || echo ensemformer)
+ENV_NAME=$([ "${BACKBONE}" = "chemprop2d" ] && echo chemprop || echo mmp-unified)
 source ~/miniforge3/etc/profile.d/conda.sh
 conda activate "${ENV_NAME}"
 

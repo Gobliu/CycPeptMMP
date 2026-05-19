@@ -102,7 +102,7 @@ bash scripts/train_mmp_chemprop_noclip_all_splits.sh
 ## Conda Envs
 
 - `chemprop`: required for `backbone.kind == chemprop2d` (chemprop 2.x + torch 2.11).
-- `ensemformer`: required for the other 4 backbones (painn3d, attentivefp, gin_vn, graphgps) — DGL 2.4 / CUDA 12.4. `pytest` lives here.
+- `mmp-unified`: required for the other 4 backbones (painn3d, attentivefp, gin_vn, graphgps) — torch 2.10 / PyG 2.7 / CUDA 12.8 (cu128, RTX 5090). `pytest` lives here.
 
 ## Docs Index
 
