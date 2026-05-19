@@ -107,7 +107,9 @@ All values are mean MAE over 10 splits, source=all, n_test_peptides ranges 4810-
 | graphgps    | 0.1520 |      0.1463 |   0.1218 |  -0.0302  |   -0.0057 |   -0.0246 |          18.7 % |          81.3 % |
 | attentivefp | 0.1526 |      0.1529 |   0.1434 |  -0.0091  |   +0.0004 |   -0.0095 |          -4.0 % |         104.0 % |
 
-Shares are signed and sum to 100 % when the intrinsic share is positive. Negative intrinsic share means MMP loses per-pair against SP (gin_vn, attentivefp) and is rescued by averaging; the averaging share then exceeds 100 %.
+Shares are signed and sum to 100 % when the intrinsic share is positive. Negative intrinsic share means MMP is at-or-below SP per-pair (gin_vn, attentivefp); the anchor-averaging contribution then carries the full y-level win and the averaging share exceeds 100 %.
+
+The anchor-averaging contribution is a **structural feature of the MMP deployment workflow**, not an experimental artefact. Whenever a test peptide P has anchor edges (pair-graph neighbours in train), MMP's y-level prediction averages over all available anchors at no extra training cost. This benefit is real and deployment-relevant. The decomposition isolates *where* the y-level win originates (intrinsic per-pair predictor quality vs. anchor-averaging noise reduction) so each backbone's story can be characterised; it does not imply the win is illusory.
 
 Per-bin decomposition (by anchor count) is reproduced in `scripts/y_mae_vs_anchor_count.py` and the figures `docs/experiment/figures/y_mae_vs_anchor_count_<backbone>.png`. Across all four backbones, `averaging_benefit` saturates around -0.005 to -0.025 once a peptide has ~5+ anchors and does not grow with anchor count thereafter — consistent with per-anchor errors being **correlated** rather than independent (uncorrelated errors would give ~1/sqrt(n) decay).
 
@@ -119,17 +121,17 @@ The decomposition splits MMP's y-level advantage into two qualitatively differen
 
 - **graphgps**: mostly an averaging story. 81 % of the y-level gap is anchor-averaging benefit; only 19 % is intrinsic predictor quality. The PyG GraphGPS backbone learns Delta predictions that are only marginally better per-pair than SP's y predictions; the noise-reduction step does most of the work.
 
-- **gin_vn**: **MMP loses without averaging.** Single-anchor reconstruction is +0.0036 MAE worse than SP. The averaging step contributes -0.0200, overshooting and yielding a net y-level win of -0.0164. All of the apparent y-level advantage — and then some — is a structural-averaging artifact, not a model-quality improvement.
+- **gin_vn**: per-pair Delta predictor is **at-or-below** SP (single-anchor reconstruction is +0.0036 MAE worse than SP, within seed noise). The anchor-averaging step contributes -0.0200, yielding a net y-level win of -0.0164. The entire y-level advantage is attributable to anchor-averaging noise reduction, not to better per-pair model quality — but the noise reduction is a real structural benefit available at deployment whenever the test peptide has anchors.
 
-- **attentivefp**: similar to gin_vn but more extreme. MMP and SP are essentially tied per-pair (+0.0004, indistinguishable from noise). The full -0.0091 y-level gap comes entirely from averaging.
+- **attentivefp**: similar to gin_vn but more extreme. MMP and SP are essentially tied per-pair (+0.0004, indistinguishable from noise). The full -0.0091 y-level gap comes from anchor-averaging.
 
 A few implications worth flagging:
 
-1. **The y-level cross-backbone table can be misleading on its own.** A reader sees "MMP beats SP on y-level for all 4 backbones" and infers MMP is a better predictor across the board. The decomposition shows that's only honestly true for chemprop; for the PyG backbones the y-level advantage is mostly an aggregation artifact.
+1. **The y-level cross-backbone table tells a deployment-realistic story but mixes two effects.** A reader sees "MMP beats SP on y-level for all 4 backbones" and may infer MMP's per-pair predictor is better across the board. The decomposition shows that's true for chemprop and partially for graphgps; for gin_vn and attentivefp, the y-level advantage is carried entirely by anchor-averaging noise reduction. Both effects are real and deployment-relevant; they just answer different questions.
 
-2. **Delta-level metrics (R2_test, R3_test) are the better signal for "is MMP intrinsically better?"** Those don't involve anchor-averaging and reflect the per-pair predictor quality directly. The R2_test cross-backbone table in `sp-vs-mmp-4-backbones.md` already shows the more nuanced picture: only chemprop wins decisively on R2_test, while gin_vn and attentivefp are at-or-below SP on point estimates.
+2. **Delta-level metrics (R2_test, R3_test) are the matched signal for "is MMP's predictor intrinsically better?"** Those don't involve anchor-averaging and reflect the per-pair predictor quality directly. The R2_test cross-backbone table in `sp-vs-mmp-4-backbones.md` shows the per-pair picture: only chemprop wins decisively on R2_test, while gin_vn and attentivefp are at-or-below SP on point estimates.
 
-3. **The averaging benefit comes for free at inference time** as long as the held-out peptide has anchor edges. If we were ever to deploy MMP for a *completely novel* peptide with no pair-graph neighbors, only the intrinsic share would remain — chemprop would still beat SP, but gin_vn and attentivefp likely would not.
+3. **The anchor-averaging contribution comes for free at inference time** as long as the held-out peptide has anchor edges. This is a deployment-relevant feature of the MMP workflow, not an artefact. If MMP were ever deployed for a *completely novel* peptide with no pair-graph neighbours, only the intrinsic per-pair quality would remain — chemprop would still beat SP, but gin_vn and attentivefp likely would not.
 
 ## Reproducing
 
