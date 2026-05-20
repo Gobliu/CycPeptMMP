@@ -1,6 +1,6 @@
-# Publication readiness — MMP vs SP differential-target free lunch
+# Publication readiness — Pair vs Single differential-target free lunch
 
-Status snapshot and gap analysis for the paper "Matched-molecular-pair
+Status snapshot and gap analysis for the paper "Pair
 differential-target training is a backbone-agnostic free lunch for cyclic
 peptide membrane permeability." Strict-reviewer checklist; treat each Open
 gap as a blocker.
@@ -11,7 +11,7 @@ Last updated: 2026-05-18.
 
 ## 1. Scope and claim
 
-**Paper 1 (this doc): MMP vs SP across 2D GNN backbones.**
+**Paper 1 (this doc): Pair vs Single across 2D GNN backbones.**
 
 Three contributions, one method:
 
@@ -20,9 +20,9 @@ Three contributions, one method:
    peptide property dataset as a graph where edges connect peptides
    that differ by `dis` discrete modification steps along {side_chain,
    D/L flip, methyl, family_swap}. The framework supports many
-   downstream methods; we show the MMP application.
+   downstream methods; we show the Pair application.
 
-2. **Differential prediction target (MMP).** Predict
+2. **Differential prediction target (Pair).** Predict
    DeltaPAMPA(A, B) between anchor and modified peptide with swap-
    augmented MSE on `Delta_y`. Two reasons:
 
@@ -30,18 +30,18 @@ Three contributions, one method:
       a single-step modification helps or hurts, given an anchor with
       a measured value). Also supports absolute-y prediction for any
       peptide with at least one pair-graph neighbour in training, via
-      `delta_y_to_y` reconstruction — MMP-reconstructed-y beats SP at
+      `delta_y_to_y` reconstruction — Pair-reconstructed-y beats Single at
       absolute prediction too (see §2 headline numbers).
     - **Robust to inter-lab noise**: PAMPA absolute values vary
       systematically across labs / protocols / assays (CycPeptMPDB
       aggregates 5 sources with known scale offsets). Predicting
       *within-source* Delta cancels source-level bias by construction.
-      MMP requires no lab tag at training or inference; the anchor's
+      Pair requires no lab tag at training or inference; the anchor's
       measured value provides per-lab calibration for free.
 
-3. **Empirical result: MMP is a free lunch across 2D GNN backbones.**
+3. **Empirical result: Pair is a free lunch across 2D GNN backbones.**
    Across the 4 backbones tested (chemprop2d D-MPNN, GIN+virtual-node,
-   GraphGPS, AttentiveFP), MMP wins SP in direction on every regime
+   GraphGPS, AttentiveFP), Pair wins Single in direction on every regime
    (R2, R3, y-level), with consistent ~11-16% MAE reduction on the
    harder regimes (R3, y-level). R2 lift is directionally robust but
    backbone-sensitive in magnitude.
@@ -74,10 +74,10 @@ focus, deferred from paper 1. See §6 for scope boundary.
 | attentivefp  | attention message-passing | 1     |
 | painn3d      | E(3)-equivariant, 3D      | 2     |
 
-SP and MMP share the same backbone + a 3-linear-MLP head with
+Single and Pair share the same backbone + a 3-linear-MLP head with
 `h = 2 * in_dim`. Only the input width differs (`ScalarHead` in
-`src/sp_model.py`, `PairHead` in `src/mmp_model.py`). Entry points:
-`scripts/main_train_{sp,mmp}.py` + `scripts/main_infer_{sp,mmp}.py`.
+`src/single_model.py`, `PairHead` in `src/pair_model.py`). Entry points:
+`scripts/main_train_{single,pair}.py` + `scripts/main_infer_{single,pair}.py`.
 
 ### Data
 
@@ -91,14 +91,14 @@ SP and MMP share the same backbone + a 3-linear-MLP head with
 
 ### Methodological finding: clip vs noclip
 
-PAMPA_norm clipping (`clip(0.5 * PAMPA + 3, -1, 1)`) contaminates MMP
+PAMPA_norm clipping (`clip(0.5 * PAMPA + 3, -1, 1)`) contaminates Pair
 training (magnitude under-prediction bias on cross-zone pairs) but
-does not affect SP training. Therefore:
+does not affect Single training. Therefore:
 
-- All MMP runs train on **noclip** pair graphs (asserted at config
-  load time by `_assert_noclip_sources_for_mmp` in
-  `scripts/main_train_mmp.py`).
-- SP runs train on **clip** pair graphs (matches historical baseline).
+- All Pair runs train on **noclip** pair graphs (asserted at config
+  load time by `_assert_noclip_sources_for_pair` in
+  `scripts/main_train_pair.py`).
+- Single runs train on **clip** pair graphs (matches historical baseline).
 - Evaluation universe is the noclip pair graphs over all 5 sources,
   identical for both modes.
 
@@ -106,66 +106,66 @@ Details: `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`.
 
 ### Headline results — within-backbone, 10-split mean ± std
 
-**chemprop2d** (verified, `docs/experiment/chemprop-sp-clip-vs-mmp-noclip.md`):
+**chemprop2d** (verified, `docs/experiment/chemprop-single-clip-vs-pair-noclip.md`):
 
 ```
                 R2_test            R3_test            y_test
-SP-chemprop     0.1291 ± 0.0046    0.1865 ± 0.0092    0.1401 ± 0.0065
-MMP-chemprop    0.1145 ± 0.0046    0.1571 ± 0.0089    0.1187 ± 0.0035
-Δ (MMP - SP)   -0.0146 ± 0.0049   -0.0295 ± 0.0090   -0.0214 ± 0.0055
-                MMP wins (-11%)    MMP wins (-16%)    MMP wins (-15%)
+Single-chemprop     0.1291 ± 0.0046    0.1865 ± 0.0092    0.1401 ± 0.0065
+Pair-chemprop    0.1145 ± 0.0046    0.1571 ± 0.0089    0.1187 ± 0.0035
+Δ (Pair - Single)   -0.0146 ± 0.0049   -0.0295 ± 0.0090   -0.0214 ± 0.0055
+                Pair wins (-11%)    Pair wins (-16%)    Pair wins (-15%)
 ```
 
 **gin_vn** (verified today, converged at `max_epochs=4000`):
 
 ```
                 R2_test            R3_test            y_test
-SP-gin_vn       0.1384 ± 0.0068    0.1903 ± 0.0094    0.1423 ± 0.0050
-MMP-gin_vn      0.1365 ± 0.0085    0.1692 ± 0.0075    0.1241 ± 0.0032
-Δ (MMP - SP)   -0.0018 ± 0.0098   -0.0210 ± 0.0086   -0.0182 ± 0.0027
-                tied in MMP's      MMP wins (-11%)    MMP wins (-13%)
+Single-gin_vn       0.1384 ± 0.0068    0.1903 ± 0.0094    0.1423 ± 0.0050
+Pair-gin_vn      0.1365 ± 0.0085    0.1692 ± 0.0075    0.1241 ± 0.0032
+Δ (Pair - Single)   -0.0018 ± 0.0098   -0.0210 ± 0.0086   -0.0182 ± 0.0027
+                tied in Pair's      Pair wins (-11%)    Pair wins (-13%)
                 favor (within
                 seed noise)
 ```
 
 Cross-backbone reading:
-- **R3 and y-test**: MMP free lunch holds in both backbones; effect
+- **R3 and y-test**: Pair free lunch holds in both backbones; effect
   size 11-16% MAE reduction, similar across backbones.
-- **R2_test**: direction holds (MMP never loses on aggregate);
+- **R2_test**: direction holds (Pair never loses on aggregate);
   magnitude is backbone-sensitive (chemprop -11%, gin_vn -1.3%).
 
 ### Deployment surface
 
 | use case                                                | input              | model                       | constraint |
 |---------------------------------------------------------|--------------------|-----------------------------|------------|
-| Lead optimization from measured anchor                  | anchor + variant   | MMP native (predicts Δ)     | none |
-| Absolute y for peptide WITH pair-graph neighbour        | structure          | MMP-reconstructed-y         | ≥1 R2 train edge |
-| Absolute y for peptide WITHOUT neighbour                | structure          | SP-no-tag                   | — |
-| Calibrated y in a specific known lab's units            | structure + tag    | SP-with-tag (benchmark only)| training lab |
+| Lead optimization from measured anchor                  | anchor + variant   | Pair native (predicts Δ)     | none |
+| Absolute y for peptide WITH pair-graph neighbour        | structure          | Pair-reconstructed-y         | ≥1 R2 train edge |
+| Absolute y for peptide WITHOUT neighbour                | structure          | Single-no-tag                   | — |
+| Calibrated y in a specific known lab's units            | structure + tag    | Single-with-tag (benchmark only)| training lab |
 
-**Deployment-realistic SP baseline = SP-no-tag.** SP-with-tag requires
+**Deployment-realistic Single baseline = Single-no-tag.** Single-with-tag requires
 the test peptide's lab identity at inference, which is undefined for
 the most common cheminformatics scenario: extending a public dataset
 with own-lab measurements. In that scenario the user's lab tag is not
-in training, so SP-with-tag collapses to SP-no-tag at inference. We
-therefore use SP-no-tag as the headline baseline and report SP-with-tag
+in training, so Single-with-tag collapses to Single-no-tag at inference. We
+therefore use Single-no-tag as the headline baseline and report Single-with-tag
 only as an informed upper bound in the ablation (§3.11).
 
-MMP avoids the tag problem structurally: the anchor's measured value
+Pair avoids the tag problem structurally: the anchor's measured value
 (in any lab) provides per-lab calibration at inference. Deployment for
 a new lab requires measuring 1-2 anchor peptides; no model retraining.
 
 ### Status by backbone
 
-| backbone     | SP run            | MMP run           | paired diff |
+| backbone     | Single run            | Pair run           | paired diff |
 |--------------|-------------------|-------------------|-------------|
 | chemprop2d   | DONE              | DONE              | DONE        |
 | gin_vn       | DONE              | DONE (ep4000)     | DONE        |
 | graphgps     | RUNNING           | DONE              | pending     |
 | attentivefp  | PLANNED           | PLANNED           | pending     |
 
-`mmp_graphgps_noclip_ep3000` exists in parallel to the standard
-`mmp_graphgps_noclip` run, mirroring the gin_vn 2k/4k pattern — needs
+`pair_graphgps_noclip_ep3000` exists in parallel to the standard
+`pair_graphgps_noclip` run, mirroring the gin_vn 2k/4k pattern — needs
 the same convergence audit (§3.3).
 
 ---
@@ -174,9 +174,9 @@ the same convergence audit (§3.3).
 
 ### 3.1 ~~Single-peptide chemprop baseline on unified data~~ — CLOSED
 
-`experiments/sp_chemprop_clip/` × 10 splits + `perf_metrics.csv`
+`experiments/single_chemprop_clip/` × 10 splits + `perf_metrics.csv`
 done. Paired-diff doc:
-`docs/experiment/chemprop-sp-clip-vs-mmp-noclip.md`.
+`docs/experiment/chemprop-single-clip-vs-pair-noclip.md`.
 
 ### 3.2 4-backbone coverage for "backbone-agnostic" claim — IN PROGRESS
 
@@ -184,8 +184,8 @@ With N=2 backbones the "backbone-agnostic" claim is a 2-data-point
 pattern. Need 3+ to support the claim; targeting 4 (chemprop, gin_vn,
 graphgps, attentivefp). Currently in flight:
 
-- `sp_graphgps_clip` — running.
-- `mmp_attentivefp_noclip` + `sp_attentivefp_clip` — planned next.
+- `single_graphgps_clip` — running.
+- `pair_attentivefp_noclip` + `single_attentivefp_clip` — planned next.
 
 Once all 4 within-backbone paired diffs are computed, assemble a
 cross-backbone summary table for the headline figure.
@@ -193,20 +193,20 @@ cross-backbone summary table for the headline figure.
 ### 3.3 Convergence audit — NEW, OPEN
 
 gin_vn taught us undertraining (max_epochs ceiling without early-stop
-triggering) can flip the R2 verdict. Audit every MMP sweep:
+triggering) can flip the R2 verdict. Audit every Pair sweep:
 
 - For each split: was the run terminated by `EarlyStopping` (clean) or
   did it hit `max_epochs` (ceiling)? Check `last_epoch` in
   `training_log.csv` against the configured `max_epochs`.
 - For any run with ceiling hits, launch the extended-`max_epochs`
-  variant (analogous to `mmp_gin_vn_noclip_ep4000`).
-- Pending audits: `mmp_chemprop_noclip`, `mmp_graphgps_noclip`,
-  `mmp_attentivefp_noclip` (once trained). `mmp_gin_vn_noclip_ep4000`
+  variant (analogous to `pair_gin_vn_noclip_ep4000`).
+- Pending audits: `pair_chemprop_noclip`, `pair_graphgps_noclip`,
+  `pair_attentivefp_noclip` (once trained). `pair_gin_vn_noclip_ep4000`
   is audited (all 10 splits early-stopped cleanly).
 
 ### 3.4 Paired significance testing — OPEN
 
-For every (MMP vs SP) within-backbone comparison:
+For every (Pair vs Single) within-backbone comparison:
 
 - Paired t-test or Wilcoxon signed-rank on per-split MAE across 10 splits.
 - Report p-values in the headline table.
@@ -267,8 +267,8 @@ Effort: 4 settings x 10 splits x ~12 min = ~8 hours per backbone.
 
 ### 3.9 Cross-source residual analysis — OPEN, BONUS ONLY
 
-Original plan made this load-bearing for the "MMP cancels lab bias"
-claim. The interventional tests in §3.11 (SP-with-tag ablation) and
+Original plan made this load-bearing for the "Pair cancels lab bias"
+claim. The interventional tests in §3.11 (Single-with-tag ablation) and
 §3.12 (PAMPA-shift causal test) are stronger evidence for the same
 claim. Keep residual plots as supplementary visualization, not as
 headline evidence.
@@ -289,26 +289,26 @@ JCIM / NatComm / NMI all require working reproducibility:
 
 Effort: ~3 days (housekeeping + CI smoke test).
 
-### 3.11 SP-with-source-tag ablation — NEW, OPEN
+### 3.11 Single-with-source-tag ablation — NEW, OPEN
 
-Mechanism question: how much of MMP's win over SP-no-tag is just
+Mechanism question: how much of Pair's win over Single-no-tag is just
 lab-bias absorption that an explicit source tag would also capture?
 
-Add a third comparison column: SP-no-tag (headline baseline) vs
-SP-with-tag (informed upper bound) vs MMP. Source tag = one-hot or
+Add a third comparison column: Single-no-tag (headline baseline) vs
+Single-with-tag (informed upper bound) vs Pair. Source tag = one-hot or
 embedded source identity concatenated to per-peptide features at
 input. Train and eval on the standard 10 splits.
 
 Two cases, both publishable:
 
-- **MMP still beats SP-with-tag**: MMP's advantage is structural
+- **Pair still beats Single-with-tag**: Pair's advantage is structural
   (pair-level supervision adds value beyond bias absorption).
-- **MMP ~= SP-with-tag**: MMP is the deployment-realistic equivalent
-  of SP-with-tag. Same benchmark numbers, but MMP is realizable for
-  a new lab while SP-with-tag is not. Deployment story still holds.
+- **Pair ~= Single-with-tag**: Pair is the deployment-realistic equivalent
+  of Single-with-tag. Same benchmark numbers, but Pair is realizable for
+  a new lab while Single-with-tag is not. Deployment story still holds.
 
-Pre-empts the predictable reviewer question "did you handicap SP by
-omitting the source tag?" Frame SP-with-tag explicitly as benchmark
+Pre-empts the predictable reviewer question "did you handicap Single by
+omitting the source tag?" Frame Single-with-tag explicitly as benchmark
 upper bound, not as deployable model.
 
 Scope: 1-2 backbones (chemprop2d primary, gin_vn for robustness).
@@ -317,11 +317,11 @@ backbone, plus feature plumbing (one-shot).
 
 ### 3.12 PAMPA-shift causal test — NEW, OPEN
 
-Mechanism question: is MMP invariant to per-source PAMPA bias by
+Mechanism question: is Pair invariant to per-source PAMPA bias by
 construction?
 
 Manipulation: add per-source constant shift to PAMPA_norm in the
-training CSV. Eval uses shifted ground truth (so SP isn't penalized
+training CSV. Eval uses shifted ground truth (so Single isn't penalized
 for predicting the value it was trained on).
 
 | source     | shift | reason            |
@@ -334,15 +334,15 @@ for predicting the value it was trained on).
 
 Predictions:
 
-- **MMP-shifted MAE ~= MMP-unshifted MAE.** Pair Delta within source
+- **Pair-shifted MAE ~= Pair-unshifted MAE.** Pair Delta within source
   is (y_A + shift) - (y_B + shift) = y_A - y_B; training signal is
   provably unchanged.
-- **SP-no-tag-shifted degrades**: must absorb the bias as noise.
-- **SP-with-tag-shifted ~unchanged**: embedding cleanly absorbs offset
+- **Single-no-tag-shifted degrades**: must absorb the bias as noise.
+- **Single-with-tag-shifted ~unchanged**: embedding cleanly absorbs offset
   as a per-source intercept.
 
-The three-way contrast directly isolates MMP's by-construction
-invariance from SP's compensation mechanisms.
+The three-way contrast directly isolates Pair's by-construction
+invariance from Single's compensation mechanisms.
 
 Scope: 1 backbone (chemprop2d), one shift magnitude (+/-0.5) for v1.
 Optionally add +/-0.2 for a "effect scales with bias" check.
@@ -357,10 +357,10 @@ entirely, eval there.
 
 Comparison:
 
-- SP-no-tag: predicts on held-out-source peptides; serves as baseline.
-- SP-with-tag: undefined for held-out source (no embedding) — collapses
-  to SP-no-tag. Direct demonstration that the tag isn't deployable.
-- MMP with 1-2 calibration anchors from held-out source: realistic
+- Single-no-tag: predicts on held-out-source peptides; serves as baseline.
+- Single-with-tag: undefined for held-out source (no embedding) — collapses
+  to Single-no-tag. Direct demonstration that the tag isn't deployable.
+- Pair with 1-2 calibration anchors from held-out source: realistic
   deployment workflow. Measure 1-2 anchors, predict variants.
 
 Headline metric: per-peptide MAE on held-out source's peptides.
@@ -379,17 +379,17 @@ held-out choice. Scale up as needed.
 
 Group A — finish the headline:
 
-1. **Finish 4-backbone coverage** (§3.2). `sp_graphgps_clip` running;
-   queue `mmp_attentivefp_noclip` + `sp_attentivefp_clip`.
+1. **Finish 4-backbone coverage** (§3.2). `single_graphgps_clip` running;
+   queue `pair_attentivefp_noclip` + `single_attentivefp_clip`.
 2. **Convergence audit + retrain undertrained sweeps** (§3.3). Apply
-   the gin_vn-ep4000 fix to any other MMP run with ceiling hits.
+   the gin_vn-ep4000 fix to any other Pair run with ceiling hits.
 3. **Cross-backbone paired-diff table.** Run `main_perf.py` per
    completed run, run paired-diff script per backbone, assemble the
    headline cross-backbone Delta table.
 
 Group B — mechanism and deployment (the bias-related story):
 
-4. **SP-with-source-tag ablation** (§3.11). 1-2 backbones.
+4. **Single-with-source-tag ablation** (§3.11). 1-2 backbones.
 5. **PAMPA-shift causal test** (§3.12). 1 backbone, one shift magnitude.
 6. **Held-out-lab deployment eval** (§3.13). 1 backbone, 1 held-out
    source as proof of concept; scale up if compelling.
@@ -413,10 +413,10 @@ Group D — submission:
 ## 5. Cross-references
 
 ### Design
-- `docs/design/mmp-architecture-and-sampling-design.md` — architecture
+- `docs/design/pair-architecture-and-sampling-design.md` — architecture
 - `docs/design/peptide-pair-distance.md` — 4-axis distance rule
 - `docs/design/2d-3d-backbone-inventory.md` — backbone survey, paper-1 / paper-2 split rationale
-- `docs/design/mmp-pair-training-signal-and-augmentation.md` — swap augmentation, loss
+- `docs/design/pair-training-signal-and-augmentation.md` — swap augmentation, loss
 
 ### Data
 - `docs/data-analysis/csv-prep-pipeline.md` — data prep + WuXi step
@@ -424,12 +424,12 @@ Group D — submission:
 
 ### Experiment (current)
 - `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md` — clip vs noclip methodological finding
-- `docs/experiment/chemprop-sp-clip-vs-mmp-noclip.md` — chemprop paired-diff doc
-- `docs/experiment/sp-chemprop-vs-mmp-chemprop-vs-mmp-gin-vn.md` — three-run cross-backbone comparison
+- `docs/experiment/chemprop-single-clip-vs-pair-noclip.md` — chemprop paired-diff doc
+- `docs/experiment/single-chemprop-vs-pair-chemprop-vs-pair-gin-vn.md` — three-run cross-backbone comparison
 
 ### Experiment (historical, Kelly-only baseline)
-- `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md`
-- `docs/experiment/mmp-graph-chemprop-hp-tuning-kelly.md`
+- `docs/experiment/pair-graph-vs-chemprop-baseline-kelly-10splits.md`
+- `docs/experiment/pair-graph-chemprop-hp-tuning-kelly.md`
 
 ---
 
@@ -437,12 +437,12 @@ Group D — submission:
 
 Paper 2 (3D vs 2D on chirality) is a separate study. Boundary:
 
-- Paper 1 covers SP vs MMP across 4 **2D** backbones. Frame as
+- Paper 1 covers Single vs Pair across 4 **2D** backbones. Frame as
   "backbone-agnostic across 2D molecular-graph architectures" — not
   unqualified "backbone-agnostic."
 - Paper 1 acknowledges 2D graphs without explicit chirality features
   cannot distinguish D from L enantiomers, and the `dist=1, stereo`
-  subset shows that gap (chemprop MMP: ρ=0.67 vs ρ=0.97 on
+  subset shows that gap (chemprop Pair: ρ=0.67 vs ρ=0.97 on
   side_chain). Frame as a known limitation + forward pointer to paper 2.
 - Paper 2 covers painn3d on the `dist=1, stereo` subset, with 2D
   baselines (with and without stereo-aware atom features) for
@@ -461,7 +461,7 @@ weigh visibility, audience, and revision speed.
 
 | # | Journal                            | IF~ | Accept~  | Where paper suits                                                                                       | Where it falls short                                                                                                |
 |---|------------------------------------|-----|----------|---------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| 1 | Nature Machine Intelligence        | ~23 | ~10-20%  | Mechanistic ablations (SP-with-tag, PAMPA shift) and deployment-realism story align with NMI's preference for causal, generalizable findings | Single domain (cyclic peptides), single endpoint (PAMPA), no novel architecture, no wet-lab validation. High desk-reject risk |
+| 1 | Nature Machine Intelligence        | ~23 | ~10-20%  | Mechanistic ablations (Single-with-tag, PAMPA shift) and deployment-realism story align with NMI's preference for causal, generalizable findings | Single domain (cyclic peptides), single endpoint (PAMPA), no novel architecture, no wet-lab validation. High desk-reject risk |
 | 2 | ACS Central Science                | ~21 | ~15-25%  | Methodological clarity, chemistry-relevant deployment angle                                             | Wants broader chemistry significance; cyclic-peptide PAMPA is narrow for their breadth bar                          |
 | 3 | Nature Communications              | ~17 | ~20-30%  | Broad scope tolerates niche methods; deployment-realism story can carry it                              | Reviewers will push for multi-endpoint or larger-scale empirical confirmation                                       |
 | 4 | Nature Computational Science       | ~15 | ~30-40%  | Computational-methods scope explicitly in remit; cross-backbone + ablation framing fits their typical paper. **Best stretch target** | Still wants more than empirical comparison; some theoretical/statistical framing would help                         |
@@ -481,10 +481,10 @@ novelty before the journals that would accept it.
 **Scope expansions that move the ladder:**
 
 - **Multi-endpoint validation** (add Caco-2 / logP / solubility):
-  shows MMP free lunch isn't PAMPA-specific. Lifts NMI / Nat Comp Sci /
+  shows Pair free lunch isn't PAMPA-specific. Lifts NMI / Nat Comp Sci /
   Nat Comm by ~10-15 pp each.
-- **Cross-domain test** (small-molecule MMP on a property like solubility
-  or activity): "MMP free lunch is universal, not peptide-specific."
+- **Cross-domain test** (small-molecule Pair on a property like solubility
+  or activity): "Pair free lunch is universal, not peptide-specific."
   Another ~10-15 pp lift; required for a serious NMI submission.
 - **Wet-lab validation** of even one predicted permeability gain or
   surprising finding: adds substantial weight at any nat-tier venue;
@@ -506,41 +506,41 @@ right; not a slam-dunk "novel method" paper at NMI.
 
 | Component                                                | Novelty             | Prior art                                                              |
 |----------------------------------------------------------|---------------------|------------------------------------------------------------------------|
-| MMP concept (pairs differing by single transformation)   | Established (~2010) | Hussain & Rea 2010; Griffen et al. 2011; Kenny & Sadowski 2005         |
+| Pair concept (pairs differing by single transformation)   | Established (~2010) | Hussain & Rea 2010; Griffen et al. 2011; Kenny & Sadowski 2005         |
 | Differential / delta-learning targets                    | Established (~2015) | Ramakrishnan et al. 2015 (delta-ML); Smith et al. 2019 (ANI-1ccx)      |
 | Pairwise / siamese network architectures                 | Established (~1993) | Bromley et al. 1993; Koch et al. 2015                                  |
-| Chemical-space network / MMP-network graph framing       | Established (~2014) | Wawer & Bajorath 2010; Maggiora & Bajorath 2014; Stumpfe et al. 2014   |
+| Chemical-space network / Pair-network graph framing       | Established (~2014) | Wawer & Bajorath 2010; Maggiora & Bajorath 2014; Stumpfe et al. 2014   |
 | 4-axis distance rule for cyclic peptides                 | **Novel-ish**       | Specific to this work; no published equivalent for cyclic peptides     |
 | CycPeptMPDB-4D multi-source assembly + dedup + WuXi      | **Novel resource**  | Re-curation from Kelly / Townsend / Furukawa / Naylor / Wang sources   |
 | Backbone-agnostic free-lunch empirical finding           | **Empirically new** | Conceptually expected from delta-learning prior art; not shown for cyclic peptides at this scope |
-| MMP lab-bias cancellation (per-source intercept removal) | Novel demonstration | Conceptually expected from delta-learning; empirical demo new for peptides |
-| Deployment-realistic eval (held-out-lab, anchor-based)   | Novel framing       | Within-lab MMP design pattern is implicit in med-chem MMP literature; explicit benchmark framing is new |
-| MMP-reconstructed-y beats SP at absolute prediction      | **Empirically new** | Reconstruction via `delta_y_to_y` is a natural extension; the empirical inversion of SP vs MMP at absolute-y is the novel observation |
+| Pair lab-bias cancellation (per-source intercept removal) | Novel demonstration | Conceptually expected from delta-learning; empirical demo new for peptides |
+| Deployment-realistic eval (held-out-lab, anchor-based)   | Novel framing       | Within-lab Pair design pattern is implicit in med-chem Pair literature; explicit benchmark framing is new |
+| Pair-reconstructed-y beats Single at absolute prediction      | **Empirically new** | Reconstruction via `delta_y_to_y` is a natural extension; the empirical inversion of Single vs Pair at absolute-y is the novel observation |
 | 2D-vs-3D split (paper 2)                                 | Application         | Standard 3D-equivariant ML; novelty is in chirality-specific subset evaluation |
 
 ### 8.2 Prior-art references — detailed
 
-**MMP foundational**
+**Pair foundational**
 
 - **Hussain JS, Rea J (2010).** "Computationally Efficient Algorithm to
-  Identify Matched Molecular Pairs (MMPs) in Large Data Sets."
+  Identify Pairs (MMPs) in Large Data Sets."
   *J. Chem. Inf. Model.* 50(3):339-348. The fragment-indexing
-  algorithm that made MMP analysis tractable on large databases
+  algorithm that made Pair analysis tractable on large databases
   (their algorithm scales sub-quadratically by canonicalizing
   fragment cuts and indexing identical "context" fragments). Cited
-  by essentially every subsequent MMP paper.
+  by essentially every subsequent Pair paper.
 
 - **Griffen E, Leach AG, Robb GR, Warner DJ (2011).** "Matched Molecular
   Pairs as a Medicinal Chemistry Tool." *J. Med. Chem.* 54(22):7739-7750.
-  Established the modern med-chem workflow for MMP analysis: extract
+  Established the modern med-chem workflow for Pair analysis: extract
   pairs from internal datasets, compute median property delta per
   transformation, prioritise transformations by sign and magnitude.
-  Defines what "MMP" means in industry practice.
+  Defines what "Pair" means in industry practice.
 
 - **Kenny PW, Sadowski J (2005).** "Structure Modification in Chemical
   Databases." In: *Chemoinformatics in Drug Discovery*, T. I. Oprea
   (Ed.), Wiley-VCH. Earlier formal treatment of matched-pair-style
-  structural transformations; pre-dates the "MMP" terminology.
+  structural transformations; pre-dates the "Pair" terminology.
 
 **Delta-learning targets**
 
@@ -550,7 +550,7 @@ right; not a slam-dunk "novel method" paper at NMI.
   Foundational delta-learning paper: train ML to predict the
   *difference* between an expensive high-level QM method and a cheap
   low-level one, rather than the absolute high-level value. Same
-  conceptual move as MMP delta-y but in quantum-chemistry space.
+  conceptual move as Pair delta-y but in quantum-chemistry space.
 
 - **Smith JS, Nebgen BT, Zubatyuk R, Lubbers N, Devereux C, Barros K,
   Tretiak S, Isayev O, Roitberg AE (2019).** "Approaching Coupled
@@ -573,12 +573,12 @@ right; not a slam-dunk "novel method" paper at NMI.
   for One-Shot Image Recognition." ICML Deep Learning Workshop.
   Modern revival of siamese training for low-resource learning.
 
-**Chemical-space / MMP networks (graph framing)**
+**Chemical-space / Pair networks (graph framing)**
 
 - **Wawer M, Bajorath J (2010).** "Local Structural Changes, Global Data
   Views: Graphical Substructure-Activity Relationship Compilation."
   *J. Med. Chem.* 53(23):8075-8088. First systematic construction of
-  an MMP-edged graph of a compound library, with property delta on
+  an Pair-edged graph of a compound library, with property delta on
   edges. Direct conceptual ancestor of the peptide-library-as-graph
   framing.
 
@@ -592,7 +592,7 @@ right; not a slam-dunk "novel method" paper at NMI.
 - **Stumpfe D, Hu Y, Dimova D, Bajorath J (2014).** "Recent Progress in
   Understanding Activity Cliffs and Their Utility in Medicinal
   Chemistry." *J. Med. Chem.* 57(1):18-28. Activity-cliff literature
-  built on MMP networks; relevant background for "edges with large
+  built on Pair networks; relevant background for "edges with large
   property delta" reasoning.
 
 **D-MPNN (chemprop2d backbone)**
@@ -645,13 +645,13 @@ Townsend et al. (Lilly cyclic peptide series), Furukawa et al.
 
 ### 8.3 What is truly novel in this work
 
-1. **First systematic backbone-agnostic empirical comparison** of MMP
-   vs SP on cyclic peptide permeability across 4 GNN architectures
+1. **First systematic backbone-agnostic empirical comparison** of Pair
+   vs Single on cyclic peptide permeability across 4 GNN architectures
    (chemprop2d D-MPNN, GIN+VN, AttentiveFP, GraphGPS) with paired
    per-split statistics over 10 splits.
 
 2. **4-axis distance rule** {side_chain, D/L flip, methyl, family_swap}
-   tailored to cyclic peptide chemistry. Small-molecule MMP
+   tailored to cyclic peptide chemistry. Small-molecule Pair
    literature uses fragment-cut transformations; the cyclic-peptide
    axes are not derivable from that framework.
 
@@ -659,18 +659,18 @@ Townsend et al. (Lilly cyclic peptide series), Furukawa et al.
    pair-graph PKLs (clip + noclip variants), dedup, and WuXi
    corrections. Reusable community resource.
 
-4. **Empirical free-lunch finding** (MMP wins SP in direction on every
+4. **Empirical free-lunch finding** (Pair wins Single in direction on every
    regime across all tested backbones, with consistent ~11-16% MAE
    reduction on harder regimes). The finding itself was not a priori
    guaranteed at this magnitude or generality.
 
-5. **Deployment-realistic evaluation** (held-out-lab eval, MMP cancels
+5. **Deployment-realistic evaluation** (held-out-lab eval, Pair cancels
    lab bias by construction, anchor-based calibration replaces lab
    tag) as the explicit framing for cheminformatics evaluation. The
    cheminformatics literature evaluates almost exclusively on
    stratified-random splits.
 
-6. **MMP-reconstructed-y beats SP-no-tag at absolute prediction**: the
+6. **Pair-reconstructed-y beats Single-no-tag at absolute prediction**: the
    observation that a model trained on Delta and re-anchored via
    `delta_y_to_y` outperforms a model trained directly on y is
    empirically new and surprising (the latter optimises directly for
@@ -678,7 +678,7 @@ Townsend et al. (Lilly cyclic peptide series), Furukawa et al.
 
 ### 8.4 What is NOT novel here
 
-1. **MMP as a concept.** Decades old in cheminformatics. Reviewers
+1. **Pair as a concept.** Decades old in cheminformatics. Reviewers
    will know this within five seconds of reading the abstract.
 2. **Delta-learning as a training paradigm.** Established in ML
    generally and in quantum chemistry specifically.
@@ -694,7 +694,7 @@ Townsend et al. (Lilly cyclic peptide series), Furukawa et al.
 
 At NCS / NMI / NatComm tier:
 
-- "MMP is well-established. What's the methodological contribution
+- "Pair is well-established. What's the methodological contribution
   beyond application?"
 - "Delta-learning is a known technique. Why is the cyclic-peptide
   application alone NCS-worthy?"
@@ -709,13 +709,13 @@ Defensible answers:
 - The contribution is the **systematic empirical demonstration**
   across 4 backbones with paired statistics, plus the **deployment
   framing** (held-out-lab, anchor-based calibration). No prior work
-  has shown MMP's free-lunch is backbone-agnostic at this scale for
+  has shown Pair's free-lunch is backbone-agnostic at this scale for
   cyclic peptides.
 - The **4-axis pair-graph framework** is specific to cyclic peptides
-  and not derivable from small-molecule MMP literature.
+  and not derivable from small-molecule Pair literature.
 - The **CycPeptMPDB-4D benchmark** with clip/noclip pair graphs is a
-  reusable community resource enabling future MMP / graph-based work.
-- The **MMP-reconstructed-y > SP-no-tag** observation at absolute
+  reusable community resource enabling future Pair / graph-based work.
+- The **Pair-reconstructed-y > Single-no-tag** observation at absolute
   prediction is an empirical inversion of the natural expectation.
 - [If wet-lab #1 added]: prospective experimental validation closes
   the deployment loop.
@@ -728,8 +728,8 @@ needed:
 
 | Boost                                                            | Effort               | NCS lift |
 |------------------------------------------------------------------|----------------------|----------|
-| Active-learning extension: use graph + MMP for sample-efficient peptide design | 4-6 weeks ML + eval  | +10-15 pp |
-| Cross-property generalization: MMP free-lunch on solubility / logP / aggregation, not just permeability | 3-4 weeks data + eval| +10-15 pp |
+| Active-learning extension: use graph + Pair for sample-efficient peptide design | 4-6 weeks ML + eval  | +10-15 pp |
+| Cross-property generalization: Pair free-lunch on solubility / logP / aggregation, not just permeability | 3-4 weeks data + eval| +10-15 pp |
 | Wet-lab prospective validation (#1 in wet-lab plan)              | 4-5 months + ~$35K   | +15-20 pp|
 
 None are blocking; each moves the needle. Best singleton for cost/lift
@@ -752,12 +752,12 @@ Bad framing (will be punished by reviewers as overclaim):
 
 - "We propose a novel ML method for peptide permeability."
 - "First application of difference learning to chemistry."
-- "Novel matched-molecular-pair framework."
+- "Novel pair framework."
 
 Good framing (defensible, NCS-worthy):
 
 - "We present a comprehensive empirical study establishing
-  matched-molecular-pair training as the recommended paradigm for
+  pair training as the recommended paradigm for
   cyclic peptide permeability prediction. We demonstrate
   backbone-agnostic free-lunch performance across 4 GNN architectures,
   deployment-realistic cross-lab evaluation, [and prospective

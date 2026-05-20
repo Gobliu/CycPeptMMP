@@ -29,7 +29,7 @@ backbone on this dataset (split-0 MAE 0.186 on `main`) — beat the strongest
 2D model?** If yes, the paper makes the "3D > 2D" claim. If no, the 3D
 track is dropped from the paper. One well-tuned 3D model suffices for this
 binary decision; no need to also test EGNN / DimeNet++ on the
-MMP-graph pipeline.
+Pair-graph pipeline.
 
 ### Fair comparison
 
@@ -83,7 +83,7 @@ results are in.
 ## Historical 3D backbones (tested on `main`)
 
 These were used with the older CycloFormer per-conformer pipeline, not the
-current MMP-graph pair model. Files are in `src/networks/` on `main`.
+current Pair-graph pair model. Files are in `src/networks/` on `main`.
 
 | Backbone           | File                  | Mechanism (short)                                   |
 | ------------------ | --------------------- | --------------------------------------------------- |

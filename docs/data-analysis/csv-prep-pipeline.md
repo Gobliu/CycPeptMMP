@@ -211,6 +211,6 @@ all read from `CycPeptMPDB-4D_postWuXi.csv`.
 - [`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md)
   -- pair-distance rule used by every per-source pair graph (which
   consume the canonical CSV from this pipeline).
-- [`matched-molecular-pair-data-summary.md`](matched-molecular-pair-data-summary.md)
+- [`pair-data-summary.md`](pair-data-summary.md)
   -- legacy 7-category Hamming-1 view of the data (built from the
   same canonical CSV).

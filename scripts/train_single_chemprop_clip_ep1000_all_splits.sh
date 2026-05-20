@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
-# Train SP chemprop2d on clip pair graphs across all 10 splits with
-# max_epochs=3000 (matching the MMP chemprop ep3000 budget for the
-# cross-backbone SP vs MMP comparison).
-#
-# Note: changing max_epochs also stretches the cosine annealing horizon
-# (T_max = max_epochs - warmup_epochs). This is the standard "raise the
-# budget uniformly" convention; see docs decision history.
+# Train Single chemprop2d on clip pair graphs across all 10 splits with
+# max_epochs=1000. Probe whether shortening the cosine annealing horizon
+# (T_max = max_epochs - warmup_epochs) recovers the small Single regression
+# we saw going from ep2000 -> ep3000.
 #
 # To adapt for a different combo, copy this file and edit these 4 knobs
 # (plus the max_epochs override below):
-#   MODE          mmp | sp
+#   MODE          pair | single
 #   BACKBONE      chemprop2d | attentivefp | gin_vn | graphgps | painn3d
 #   CLIP          empty (noclip, default) | "--clip" (clip variant)
 #   RUN_NAME      a directory-friendly identifier for the experiment
 
 set -euo pipefail
 
-MODE=sp
+MODE=single
 BACKBONE=chemprop2d
 CLIP=--clip                           # clip variant: swap _noclip_pair_graph.pkl -> _pair_graph.pkl
-RUN_NAME=sp_chemprop_clip_ep3000
-MAX_EPOCHS=3000
+RUN_NAME=single_chemprop_clip_ep1000
+MAX_EPOCHS=1000
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_NAME=$([ "${BACKBONE}" = "chemprop2d" ] && echo chemprop || echo mmp-unified)

@@ -1,7 +1,7 @@
 # Furukawa monomer side-chain SMILES lookup
 
 Per-residue side-chain SMILES for every Furukawa monomer token used in the
-matched-molecular-pair graph. Generated from the water-environment PDB
+pair graph. Generated from the water-environment PDB
 trajectories so the 10 opaque CycPeptMPDB SI codes (`Mono1`, `Mono34..45`)
 get real chemistry instead of being treated as nameless placeholders.
 

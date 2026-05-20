@@ -1,4 +1,4 @@
-"""Matched-molecular-pair edge pool loader + edge sampler.
+"""Pair edge pool loader + edge sampler.
 
 Featurization-agnostic — works with any of ``src.chemprop_loader``,
 ``src.pyg_loader``, ``src.three_d_loader`` because the sampler takes a
@@ -10,7 +10,7 @@ Public surface
 * ``REGIMES`` — tuple of the 5 regime labels.
 * ``load_edge_pools(split_csv, sources, split_k)`` — read pair-graph
   PKLs, bucket edges by regime, return ``(edge_pools, peptide_source)``.
-* ``MMPEdgeSampler(edges, collate_fn, batch_size, seed)`` — iterates
+* ``PairEdgeSampler(edges, collate_fn, batch_size, seed)`` — iterates
   R1 training-pool edges in node-uniform mode (each batch slot rotates
   through peptides in shuffled order; an incident edge is then sampled
   uniformly from that peptide's neighbours).
@@ -92,10 +92,10 @@ def _load_and_filter_source(
 
 
 # ---------------------------------------------------------------------------
-# Pair-graph peptide-id union — used by SP loaders to filter the training
-# peptide pool to those that participate in some MMP pair. Toggling clip
+# Pair-graph peptide-id union — used by Single loaders to filter the training
+# peptide pool to those that participate in some Pair pair. Toggling clip
 # vs noclip on ``data.sources.*.graph_pkl`` automatically changes which
-# peptides SP sees.
+# peptides Single sees.
 # ---------------------------------------------------------------------------
 def load_pair_graph_pids(
     sources: dict[str, dict],
@@ -105,7 +105,7 @@ def load_pair_graph_pids(
 
     Ignores ``pair_dist_cutoff`` — every peptide that appears in any edge
     (at any distance) counts. The returned set is intended as a filter
-    over a per-peptide DataFrame (SP-side) or as ``featurized_pids`` (MMP-side).
+    over a per-peptide DataFrame (Single-side) or as ``featurized_pids`` (Pair-side).
     """
     pids: set[int] = set()
     for name, cfg in sources.items():
@@ -211,9 +211,9 @@ def load_edge_pools(
 
 
 # ---------------------------------------------------------------------------
-# MMP edge sampler (node-uniform; single sampling strategy)
+# Pair edge sampler (node-uniform; single sampling strategy)
 # ---------------------------------------------------------------------------
-class MMPEdgeSampler:
+class PairEdgeSampler:
     """Iterate R1 training-pool edges in batches; yields pair-style batches.
 
     Per yielded batch:
@@ -238,7 +238,7 @@ class MMPEdgeSampler:
     exactly once per epoch (as the batch's "anchor"), and ~1 additional
     time as the partner of someone else's anchor (varies with degree),
     giving ~2 backbone exposures per peptide per epoch. This matches the
-    SP-mode convention where one epoch = one pass through train peptides.
+    Single-mode convention where one epoch = one pass through train peptides.
 
     The featurization step is fully decoupled: ``collate_fn`` is any
     callable that takes a list of pids and returns a batch (chemprop
@@ -254,7 +254,7 @@ class MMPEdgeSampler:
         seed: int,
     ) -> None:
         if len(edges) == 0:
-            raise ValueError("MMPEdgeSampler: empty training-pool edges")
+            raise ValueError("PairEdgeSampler: empty training-pool edges")
         if batch_size <= 0:
             raise ValueError(f"batch_size must be > 0, got {batch_size}")
 
@@ -271,7 +271,7 @@ class MMPEdgeSampler:
                 pep_to_edges.setdefault(pid, []).append(idx)
         self._pep_to_edges = pep_to_edges
         self._peptides = list(pep_to_edges.keys())
-        # One pass through the peptide list per epoch (matches SP convention
+        # One pass through the peptide list per epoch (matches Single convention
         # where one epoch = one pass through train peptides). Each peptide
         # gets ~1 anchor visit + ~1 partner visit = ~2 backbone exposures.
         self._n_batches = (len(self._peptides) + batch_size - 1) // batch_size

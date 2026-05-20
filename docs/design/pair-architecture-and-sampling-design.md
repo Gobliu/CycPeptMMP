@@ -182,7 +182,7 @@ Storage: O(num_edges x small_int) — typically tens of MB.
 ### Sampling strategy: node-uniform
 
 The R1 training-pool sampler
-(`src/mmp_edge_sampler.py::MMPEdgeSampler`) is single-mode:
+(`src/pair_edge_sampler.py::PairEdgeSampler`) is single-mode:
 
 1. **Anchor cycle.** For each batch slot, cycle deterministically through
    the R1 peptide list (shuffled per cycle; reshuffles when exhausted).
@@ -198,7 +198,7 @@ Naylor, so edge-uniform sampling would over-represent the dense sources.
 **Epoch length.** `ceil(n_peptides / batch_size)`. Each peptide is
 visited exactly once per epoch as the batch's "anchor" plus ~1 additional
 time as someone else's anchor's partner (the count varies with degree),
-giving ~2 backbone exposures per peptide per epoch. Matches the SP
+giving ~2 backbone exposures per peptide per epoch. Matches the Single
 convention where one epoch = one pass through train peptides.
 
 **Featurization-decoupled.** `collate_fn` is injected at construction,
@@ -622,7 +622,7 @@ In `/mnt/user-data/outputs/`:
 - `experiment_v3.py` — adds Model F (concat->MLP, with/without swap aug)
 - `experiment_v4.py` — final fair comparison across 3 seeds
 - `comparison*.png` — pred-vs-true scatter plots and distribution histograms
-- `mmp-architecture-and-sampling-design.md` — this document
+- `pair-architecture-and-sampling-design.md` — this document
 
 ---
 

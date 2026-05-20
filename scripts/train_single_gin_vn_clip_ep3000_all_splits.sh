@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
-# Train SP chemprop2d on clip pair graphs across all 10 splits with
-# max_epochs=1000. Probe whether shortening the cosine annealing horizon
-# (T_max = max_epochs - warmup_epochs) recovers the small SP regression
-# we saw going from ep2000 -> ep3000.
+# Train Single gin_vn on clip pair graphs across all 10 splits with
+# max_epochs=3000 (matching the cross-backbone ep3000 parity for the
+# Single vs Pair comparison; gin_vn was previously at ep2000).
 #
 # To adapt for a different combo, copy this file and edit these 4 knobs
 # (plus the max_epochs override below):
-#   MODE          mmp | sp
+#   MODE          pair | single
 #   BACKBONE      chemprop2d | attentivefp | gin_vn | graphgps | painn3d
 #   CLIP          empty (noclip, default) | "--clip" (clip variant)
 #   RUN_NAME      a directory-friendly identifier for the experiment
 
 set -euo pipefail
 
-MODE=sp
-BACKBONE=chemprop2d
+MODE=single
+BACKBONE=gin_vn
 CLIP=--clip                           # clip variant: swap _noclip_pair_graph.pkl -> _pair_graph.pkl
-RUN_NAME=sp_chemprop_clip_ep1000
-MAX_EPOCHS=1000
+RUN_NAME=single_gin_vn_clip_ep3000
+MAX_EPOCHS=3000
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_NAME=$([ "${BACKBONE}" = "chemprop2d" ] && echo chemprop || echo mmp-unified)

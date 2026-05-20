@@ -1,6 +1,6 @@
 """scripts/main_perf.py — dump every metric slice for one training run.
 
-For one trained run (mode = sp or mmp), compute Delta-level and y-level
+For one trained run (mode = single or pair), compute Delta-level and y-level
 metrics on the noclip eval universe and write one tidy CSV per run.
 
 Output CSV columns:
@@ -22,9 +22,9 @@ Output CSV columns:
 Rows with n == 0 are skipped (no edges / peptides in that cell).
 
 Eval universe is always the noclip pair graphs over the 5 sources,
-independent of how the model was trained (clip or noclip). For SP, we
+independent of how the model was trained (clip or noclip). For Single, we
 restrict edges to those where both endpoints have a prediction; for
-MMP, we look up Delta_pred from per_pair_predictions.pkl by
+Pair, we look up Delta_pred from per_pair_predictions.pkl by
 (id_i, id_j, regime). The edge identity and source label come from
 ``load_edge_pools`` either way so the two CSVs share the same row
 vocabulary and can be paired by joining on
@@ -32,8 +32,8 @@ vocabulary and can be paired by joining on
 
 Run:
     conda activate ensemformer
-    python scripts/main_perf.py --mode sp  --baseline-dir experiments/sp_chemprop_clip
-    python scripts/main_perf.py --mode mmp --baseline-dir experiments/mmp_<run>
+    python scripts/main_perf.py --mode single  --baseline-dir experiments/single_chemprop_clip
+    python scripts/main_perf.py --mode pair --baseline-dir experiments/pair_<run>
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ import pandas as pd
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.mmp_edge_sampler import load_edge_pools                # noqa: E402
+from src.pair_edge_sampler import load_edge_pools                # noqa: E402
 from src.performance_metrics import (                            # noqa: E402
     compute_mae,
     compute_pr_auc,
@@ -88,7 +88,7 @@ CSV_COLUMNS = (
 # ---------------------------------------------------------------------------
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
-    parser.add_argument("--mode", choices=("sp", "mmp"), required=True)
+    parser.add_argument("--mode", choices=("single", "pair"), required=True)
     parser.add_argument(
         "--baseline-dir", type=pathlib.Path, required=True,
         help="dir containing split<k>/run_<v>/ with prediction artifacts",
@@ -188,22 +188,22 @@ def _build_delta_table(
 
     Columns: regime, source, dis, type, id_i, id_j, delta_y_pred, delta_y_true
     """
-    if mode == "mmp":
+    if mode == "pair":
         pkl_df = pd.read_pickle(run_dir / "per_pair_predictions.pkl")
         # (id_i, id_j, regime) -> Delta_pred. Ignore the pkl's own source/type
         # columns; we re-derive source from load_edge_pools and type from
-        # the edges' 'events' field so SP and MMP rows share the same
+        # the edges' 'events' field so Single and Pair rows share the same
         # vocabulary.
         pred_map = {
             (int(r["id_i"]), int(r["id_j"]), str(r["regime"])): float(r["delta_y_pred"])
             for _, r in pkl_df.iterrows()
         }
         y_pred = None
-    else:                                  # mode == "sp"
-        sp = pd.read_csv(run_dir / "per_peptide_predictions.csv")
+    else:                                  # mode == "single"
+        single = pd.read_csv(run_dir / "per_peptide_predictions.csv")
         y_pred = dict(zip(
-            sp["CycPeptMPDB_ID"].astype(int),
-            sp["pred"].astype(float),
+            single["CycPeptMPDB_ID"].astype(int),
+            single["pred"].astype(float),
         ))
         pred_map = None
 
@@ -213,8 +213,8 @@ def _build_delta_table(
         if len(edges) == 0:
             continue
 
-        if mode == "sp":
-            # Restrict to edges where both endpoints have a SP prediction.
+        if mode == "single":
+            # Restrict to edges where both endpoints have a Single prediction.
             mask = (edges["id_i"].astype(int).isin(y_pred)
                     & edges["id_j"].astype(int).isin(y_pred))
             edges = edges[mask].reset_index(drop=True)
@@ -223,7 +223,7 @@ def _build_delta_table(
             delta_pred = y_to_delta_y(
                 y_pred, edges, regime, pampa_true, train_pids,
             )
-        else:                              # mmp
+        else:                              # pair
             delta_pred = np.array(
                 [pred_map.get((int(i), int(j), regime), np.nan)
                  for i, j in zip(edges["id_i"], edges["id_j"])],
@@ -232,7 +232,7 @@ def _build_delta_table(
             keep = ~np.isnan(delta_pred)
             if not keep.all():
                 logging.warning(
-                    "regime %s: %d edges missing from MMP pkl — dropping",
+                    "regime %s: %d edges missing from Pair pkl — dropping",
                     regime, int((~keep).sum()),
                 )
                 edges = edges.loc[keep].reset_index(drop=True)
@@ -274,20 +274,20 @@ def _build_y_table(
 
     Columns: pid, role, source, y_true, y_pred
     """
-    if mode == "sp":
-        sp = pd.read_csv(run_dir / "per_peptide_predictions.csv")
-        sp = sp.rename(columns={
+    if mode == "single":
+        single = pd.read_csv(run_dir / "per_peptide_predictions.csv")
+        single = single.rename(columns={
             "CycPeptMPDB_ID": "pid", "pred": "y_pred", "true": "y_true",
         })
-        sp["pid"] = sp["pid"].astype(int)
-        sp = sp[sp["role"].isin(Y_GROUPS)].reset_index(drop=True)
-        sp["source"] = sp["pid"].map(peptide_source)
-        # Drop peptides absent from the noclip pair-graph universe so SP
-        # and MMP report on the same peptide set per source.
-        sp = sp.dropna(subset=["source"]).reset_index(drop=True)
-        return sp[["pid", "role", "source", "y_true", "y_pred"]]
+        single["pid"] = single["pid"].astype(int)
+        single = single[single["role"].isin(Y_GROUPS)].reset_index(drop=True)
+        single["source"] = single["pid"].map(peptide_source)
+        # Drop peptides absent from the noclip pair-graph universe so Single
+        # and Pair report on the same peptide set per source.
+        single = single.dropna(subset=["source"]).reset_index(drop=True)
+        return single[["pid", "role", "source", "y_true", "y_pred"]]
 
-    # mode == "mmp": reconstruct y via R2 edges.
+    # mode == "pair": reconstruct y via R2 edges.
     pieces = []
     for group, pids in (("val", val_pids), ("test", test_pids)):
         regime = f"R2_{group}"
@@ -403,7 +403,7 @@ def _score_delta(
 def _extract_type(events) -> str:
     """For dist=1 single-axis edges return the axis name; otherwise 'multi'.
 
-    Mirror of ``scripts.main_infer_mmp._extract_type`` so this script does
+    Mirror of ``scripts.main_infer_pair._extract_type`` so this script does
     not import a sibling script (and so the inference pipeline can change
     without breaking analysis).
     """

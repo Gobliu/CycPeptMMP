@@ -1,8 +1,8 @@
-"""scripts/main_sp_mmp_paired_ttest.py — paired t-test SP vs MMP for one backbone.
+"""scripts/main_single_pair_paired_ttest.py — paired t-test Single vs Pair for one backbone.
 
 For one backbone, pair per-split test-set metrics from
-  experiments/sp_<backbone>_clip_ep3000/perf_metrics.csv
-  experiments/mmp_<backbone>_noclip_ep3000/perf_metrics.csv
+  experiments/single_<backbone>_clip_ep3000/perf_metrics.csv
+  experiments/pair_<backbone>_noclip_ep3000/perf_metrics.csv
 and report a paired two-sided t-test (scipy.stats.ttest_rel, df=9) per cell.
 
 Cells reported (source=all, subset=all):
@@ -11,15 +11,15 @@ Cells reported (source=all, subset=all):
   - y-level test         (level=y,     group=test)
 Metrics per cell: MAE, Spearman, PR-AUC.
 
-Pairing convention: split-i SP paired with split-i MMP. Sign convention:
-Delta = MMP_mean - SP_mean; ttest_rel(mmp_vals, sp_vals), so t and Delta
+Pairing convention: split-i Single paired with split-i Pair. Sign convention:
+Delta = Pair_mean - Single_mean; ttest_rel(pair_vals, single_vals), so t and Delta
 carry the same sign. Caveats (CV-fold dependence, n=10, no multiple-
 comparisons correction) are documented in
-docs/experiment/sp-vs-mmp-4-backbones.md; reproduces the per-backbone
+docs/experiment/single-vs-pair-4-backbones.md; reproduces the per-backbone
 rows in the R2_test / R3_test / y-level test tables there.
 
 Run:
-    python scripts/main_sp_mmp_paired_ttest.py
+    python scripts/main_single_pair_paired_ttest.py
 Switch backbones by editing BACKBONE under `if __name__ == "__main__":`.
 """
 
@@ -51,46 +51,46 @@ _METRICS = ("mae", "spearman", "pr_auc")
 # Top-level
 # ---------------------------------------------------------------------------
 def main(backbone: str) -> None:
-    sp_run  = _EXPERIMENTS / f"sp_{backbone}_clip_ep3000"
-    mmp_run = _EXPERIMENTS / f"mmp_{backbone}_noclip_ep3000"
-    sp_csv  = sp_run  / "perf_metrics.csv"
-    mmp_csv = mmp_run / "perf_metrics.csv"
-    for p in (sp_csv, mmp_csv):
+    single_run  = _EXPERIMENTS / f"single_{backbone}_clip_ep3000"
+    pair_run = _EXPERIMENTS / f"pair_{backbone}_noclip_ep3000"
+    single_csv  = single_run  / "perf_metrics.csv"
+    pair_csv = pair_run / "perf_metrics.csv"
+    for p in (single_csv, pair_csv):
         if not p.is_file():
             raise FileNotFoundError(p)
 
-    sp_df  = pd.read_csv(sp_csv)
-    mmp_df = pd.read_csv(mmp_csv)
+    single_df  = pd.read_csv(single_csv)
+    pair_df = pd.read_csv(pair_csv)
 
-    print(f"SP vs MMP paired t-test - backbone: {backbone}")
-    print(f"SP run:  {sp_run.name}")
-    print(f"MMP run: {mmp_run.name}")
+    print(f"Single vs Pair paired t-test - backbone: {backbone}")
+    print(f"Single run: {single_run.name}")
+    print(f"Pair run:   {pair_run.name}")
     print(f"n_splits: {_N_SPLITS}, df: {_N_SPLITS - 1}")
     print()
 
     for cell_name, cell_filter in _CELLS:
-        sp_cell  = _filter_cell(sp_df,  cell_filter)
-        mmp_cell = _filter_cell(mmp_df, cell_filter)
-        _print_cell_table(cell_name, sp_cell, mmp_cell)
+        single_cell  = _filter_cell(single_df,  cell_filter)
+        pair_cell = _filter_cell(pair_df, cell_filter)
+        _print_cell_table(cell_name, single_cell, pair_cell)
         print()
 
 
 # ---------------------------------------------------------------------------
 # Per-cell driver
 # ---------------------------------------------------------------------------
-def _print_cell_table(name: str, sp: pd.DataFrame, mmp: pd.DataFrame) -> None:
+def _print_cell_table(name: str, single: pd.DataFrame, pair: pd.DataFrame) -> None:
     rows = []
     for metric in _METRICS:
-        sp_vals  = sp[metric].to_numpy(dtype=np.float64)
-        mmp_vals = mmp[metric].to_numpy(dtype=np.float64)
-        if np.isnan(sp_vals).any() or np.isnan(mmp_vals).any():
+        single_vals  = single[metric].to_numpy(dtype=np.float64)
+        pair_vals = pair[metric].to_numpy(dtype=np.float64)
+        if np.isnan(single_vals).any() or np.isnan(pair_vals).any():
             raise ValueError(f"NaN in {metric} for cell {name!r}")
-        t_stat, p_val = ttest_rel(mmp_vals, sp_vals)
+        t_stat, p_val = ttest_rel(pair_vals, single_vals)
         rows.append({
             "metric": "PR-AUC" if metric == "pr_auc" else metric.upper(),
-            "sp":     float(sp_vals.mean()),
-            "mmp":    float(mmp_vals.mean()),
-            "delta":  float(mmp_vals.mean() - sp_vals.mean()),
+            "single":     float(single_vals.mean()),
+            "pair":    float(pair_vals.mean()),
+            "delta":  float(pair_vals.mean() - single_vals.mean()),
             "t":      float(t_stat),
             "p":      float(p_val),
             "sig":    _sig_star(float(p_val)),
@@ -98,11 +98,11 @@ def _print_cell_table(name: str, sp: pd.DataFrame, mmp: pd.DataFrame) -> None:
 
     print(f"{name} (source=all, subset=all)")
     print("┌──────────┬────────┬────────┬──────────┬─────────┬──────────┬──────┐")
-    print("│ metric   │  SP    │  MMP   │  Delta   │    t    │     p    │ sig  │")
+    print("│ metric   │ Single │  Pair  │  Delta   │    t    │     p    │ sig  │")
     print("├──────────┼────────┼────────┼──────────┼─────────┼──────────┼──────┤")
     for r in rows:
         print(
-            f"│ {r['metric']:<8} │ {r['sp']:6.4f} │ {r['mmp']:6.4f} │ "
+            f"│ {r['metric']:<8} │ {r['single']:6.4f} │ {r['pair']:6.4f} │ "
             f"{r['delta']:+8.4f} │ {r['t']:+7.3f} │ {r['p']:8.2e} │ {r['sig']:<4} │"
         )
     print("└──────────┴────────┴────────┴──────────┴─────────┴──────────┴──────┘")

@@ -2,45 +2,45 @@
 
 Question
 --------
-The y-level table in `docs/experiment/sp-vs-mmp-4-backbones.md` shows MMP
-beating SP at the per-peptide level. Is this advantage driven mainly by
+The y-level table in `docs/experiment/single-vs-pair-4-backbones.md` shows Pair
+beating Single at the per-peptide level. Is this advantage driven mainly by
 *anchor-averaging*?
 
-  - SP predicts y for each peptide directly from the model: one forward
+  - Single predicts y for each peptide directly from the model: one forward
     pass per peptide, no averaging.
-  - MMP predicts pair-level Delta_y. The per-peptide y for a held-out
+  - Pair predicts pair-level Delta_y. The per-peptide y for a held-out
     peptide P is reconstructed via `delta_y_to_y`: for each R2_test edge
     (P, T) where T is a train anchor, one estimate is
         y_pred(P | T) = y_true(T) + signed Delta_pred(P, T).
     The final y_pred(P) is the *mean* over all such anchor estimates.
 
-If MMP's y-level advantage came purely from this averaging, then
-peptides with more anchor edges should show a bigger MMP-vs-SP gap. A
+If Pair's y-level advantage came purely from this averaging, then
+peptides with more anchor edges should show a bigger Pair-vs-Single gap. A
 test peptide with anchor count = 1 would not get any noise reduction.
 
 Three MAEs are computed, all peptide-uniform (each peptide contributes
 one number to the mean):
-  - SP_MAE          = mean over P of |y_sp(P) - y_true(P)|
-  - MMP_1anchor_MAE = mean over P of (mean over T of |y_pred(P|T) - y_true(P)|)
-  - MMP_full_MAE    = mean over P of |y_mmp_avg(P) - y_true(P)|
+  - Single_MAE          = mean over P of |y_single(P) - y_true(P)|
+  - Pair_1anchor_MAE = mean over P of (mean over T of |y_pred(P|T) - y_true(P)|)
+  - Pair_full_MAE    = mean over P of |y_mmp_avg(P) - y_true(P)|
 
-`MMP_1anchor_MAE` strips out the averaging benefit by averaging the
+`Pair_1anchor_MAE` strips out the averaging benefit by averaging the
 per-anchor errors *within* each peptide before averaging across
-peptides. By Jensen's inequality, MMP_full_MAE <= MMP_1anchor_MAE, and
+peptides. By Jensen's inequality, Pair_full_MAE <= Pair_1anchor_MAE, and
 the spread between them measures how much the anchor-averaging step
 buys above and beyond the per-pair Delta predictor's quality.
 
 Output
 ------
-For one (SP, MMP) backbone pair, this script collects all 10 splits'
-test peptides, computes per-peptide errors for SP, MMP single-anchor,
-and MMP averaged, attaches the anchor count = number of R2_test edges
+For one (Single, Pair) backbone pair, this script collects all 10 splits'
+test peptides, computes per-peptide errors for Single, Pair single-anchor,
+and Pair averaged, attaches the anchor count = number of R2_test edges
 where the peptide is the held-out endpoint, then aggregates MAE per
 anchor-count bin.
 
 Run
 ---
-The MMP run's `per_pair_predictions.pkl` files must be readable in the
+The Pair run's `per_pair_predictions.pkl` files must be readable in the
 current Python env (numpy ABI must match the writer env). Use the env
 that the inference was run under:
 
@@ -80,8 +80,8 @@ NOCLIP_SOURCES = {
 }
 
 # Wong colorblind-friendly palette
-COLOR_SP    = "#0072B2"   # blue
-COLOR_MMP   = "#D55E00"   # vermillion
+COLOR_Single    = "#0072B2"   # blue
+COLOR_Pair   = "#D55E00"   # vermillion
 COLOR_DELTA = "#000000"
 
 
@@ -89,20 +89,20 @@ COLOR_DELTA = "#000000"
 # Top-level: per-(split, peptide) table -> bin summary -> plot
 # ---------------------------------------------------------------------------
 def collect_per_peptide_table(
-    sp_dir: pathlib.Path,
-    mmp_dir: pathlib.Path,
+    single_dir: pathlib.Path,
+    pair_dir: pathlib.Path,
     n_splits: int,
 ) -> pd.DataFrame:
-    """One row per (split, held-out test peptide) with SP, MMP-full, MMP-1anchor.
+    """One row per (split, held-out test peptide) with Single, Pair-full, Pair-1anchor.
 
     Columns:
-        split, pid, n_anchors, y_true, y_sp, y_mmp,
-        abs_err_sp, abs_err_mmp_full, abs_err_mmp_1anchor, delta_err
+        split, pid, n_anchors, y_true, y_single, y_pair,
+        abs_err_single, abs_err_mmp_full, abs_err_mmp_1anchor, delta_err
     where:
-        abs_err_sp          = |y_sp - y_true|
+        abs_err_single          = |y_single - y_true|
         abs_err_mmp_full    = |y_mmp_avg - y_true|       (averaging benefit included)
         abs_err_mmp_1anchor = mean_T |y_pred(P|T) - y_true(P)|  (no averaging)
-        delta_err           = abs_err_mmp_full - abs_err_sp  (negative -> MMP wins)
+        delta_err           = abs_err_mmp_full - abs_err_single  (negative -> Pair wins)
     Test peptides with zero R2_test anchors are excluded.
     """
     peptides = pd.read_csv(SPLIT_CSV)
@@ -113,44 +113,44 @@ def collect_per_peptide_table(
 
     pieces = []
     for split_k in range(n_splits):
-        sp_csv  = sp_dir  / f"split{split_k}" / "run_0" / "per_peptide_predictions.csv"
-        mmp_pkl = mmp_dir / f"split{split_k}" / "run_0" / "per_pair_predictions.pkl"
-        if not sp_csv.exists():
-            raise FileNotFoundError(f"split {split_k}: missing {sp_csv}")
-        if not mmp_pkl.exists():
-            raise FileNotFoundError(f"split {split_k}: missing {mmp_pkl}")
+        single_csv  = single_dir  / f"split{split_k}" / "run_0" / "per_peptide_predictions.csv"
+        pair_pkl = pair_dir / f"split{split_k}" / "run_0" / "per_pair_predictions.pkl"
+        if not single_csv.exists():
+            raise FileNotFoundError(f"split {split_k}: missing {single_csv}")
+        if not pair_pkl.exists():
+            raise FileNotFoundError(f"split {split_k}: missing {pair_pkl}")
 
         train_pids, test_pids = _split_roles(peptides, split_k)
-        sp_pred = _load_sp_predictions(sp_csv)
-        mmp_recon = _reconstruct_mmp_y_test_with_per_anchor(
-            mmp_pkl=mmp_pkl, pampa_true=pampa_true,
+        single_pred = _load_sp_predictions(single_csv)
+        pair_recon = _reconstruct_mmp_y_test_with_per_anchor(
+            pair_pkl=pair_pkl, pampa_true=pampa_true,
             train_pids=train_pids, test_pids=test_pids, split_k=split_k,
         )
 
-        for _, row in mmp_recon.iterrows():
+        for _, row in pair_recon.iterrows():
             pid = int(row["pid"])
             n_anchors = int(row["n_neighbors"])
             if n_anchors == 0:
                 continue
-            if pid not in sp_pred:
+            if pid not in single_pred:
                 continue
             y_true = pampa_true[pid]
-            y_sp   = sp_pred[pid]
-            y_mmp  = float(row["y_pred"])
-            abs_err_sp = abs(y_sp - y_true)
-            abs_err_mmp_full = abs(y_mmp - y_true)
+            y_single   = single_pred[pid]
+            y_pair  = float(row["y_pred"])
+            abs_err_single = abs(y_single - y_true)
+            abs_err_mmp_full = abs(y_pair - y_true)
             abs_err_mmp_1anchor = float(row["mean_abs_err_per_anchor"])
             pieces.append({
                 "split":                split_k,
                 "pid":                  pid,
                 "n_anchors":            n_anchors,
                 "y_true":               y_true,
-                "y_sp":                 y_sp,
-                "y_mmp":                y_mmp,
-                "abs_err_sp":           abs_err_sp,
+                "y_single":                 y_single,
+                "y_pair":                y_pair,
+                "abs_err_single":           abs_err_single,
                 "abs_err_mmp_full":     abs_err_mmp_full,
                 "abs_err_mmp_1anchor":  abs_err_mmp_1anchor,
-                "delta_err":            abs_err_mmp_full - abs_err_sp,
+                "delta_err":            abs_err_mmp_full - abs_err_single,
             })
 
     return pd.DataFrame(pieces)
@@ -164,11 +164,11 @@ def bin_and_summarize(
 
     Columns:
         bin_label, lo, hi, n_peptides, median_anchors,
-        mae_sp, mae_mmp_1anchor, mae_mmp_full,
-        delta_mae_full        = mae_mmp_full - mae_sp        (MMP full vs SP)
-        delta_mae_1anchor     = mae_mmp_1anchor - mae_sp     (MMP single vs SP)
+        mae_single, mae_mmp_1anchor, mae_mmp_full,
+        delta_mae_full        = mae_mmp_full - mae_single        (Pair full vs Single)
+        delta_mae_1anchor     = mae_mmp_1anchor - mae_single     (Pair single vs Single)
         averaging_benefit     = mae_mmp_full - mae_mmp_1anchor  (<=0, by Jensen)
-        frac_mmp_wins         = fraction of peptides where MMP full < SP
+        frac_mmp_wins         = fraction of peptides where Pair full < Single
     """
     rows = []
     for i, lo in enumerate(bin_edges):
@@ -186,7 +186,7 @@ def bin_and_summarize(
         sub = df.loc[mask]
         if len(sub) == 0:
             continue
-        mae_sp = float(sub["abs_err_sp"].mean())
+        mae_single = float(sub["abs_err_single"].mean())
         mae_mmp_full = float(sub["abs_err_mmp_full"].mean())
         mae_mmp_1anchor = float(sub["abs_err_mmp_1anchor"].mean())
         rows.append({
@@ -195,11 +195,11 @@ def bin_and_summarize(
             "hi":                hi if hi is not None else int(df["n_anchors"].max()) + 1,
             "n_peptides":        int(len(sub)),
             "median_anchors":    int(sub["n_anchors"].median()),
-            "mae_sp":            mae_sp,
+            "mae_single":            mae_single,
             "mae_mmp_1anchor":   mae_mmp_1anchor,
             "mae_mmp_full":      mae_mmp_full,
-            "delta_mae_full":    mae_mmp_full - mae_sp,
-            "delta_mae_1anchor": mae_mmp_1anchor - mae_sp,
+            "delta_mae_full":    mae_mmp_full - mae_single,
+            "delta_mae_1anchor": mae_mmp_1anchor - mae_single,
             "averaging_benefit": mae_mmp_full - mae_mmp_1anchor,
             "frac_mmp_wins":     float((sub["delta_err"] < 0).mean()),
         })
@@ -212,20 +212,20 @@ def plot_mae_vs_anchor_count(
     title_prefix: str,
 ) -> None:
     """Two-panel plot:
-      left  — SP, MMP_1anchor, MMP_full MAE bars per anchor-count bin
-      right — Delta MAE (full vs SP) and Delta MAE (1anchor vs SP) bars
+      left  — Single, Pair_1anchor, Pair_full MAE bars per anchor-count bin
+      right — Delta MAE (full vs Single) and Delta MAE (1anchor vs Single) bars
 
     A flat `delta_mae_full` across bins argues against the pure
-    anchor-averaging hypothesis; `mae_mmp_1anchor <= mae_sp` would say
-    per-pair Delta is intrinsically better than SP's direct prediction.
+    anchor-averaging hypothesis; `mae_mmp_1anchor <= mae_single` would say
+    per-pair Delta is intrinsically better than Single's direct prediction.
     """
     fig, (ax_mae, ax_d) = plt.subplots(1, 2, figsize=(16, 6))
 
     x = np.arange(len(summary))
     width = 0.27
-    ax_mae.bar(x - width, summary["mae_sp"],           width, color=COLOR_SP,        label="SP")
-    ax_mae.bar(x,         summary["mae_mmp_1anchor"], width, color="#56B4E9",       label="MMP 1-anchor")
-    ax_mae.bar(x + width, summary["mae_mmp_full"],    width, color=COLOR_MMP,       label="MMP full (averaged)")
+    ax_mae.bar(x - width, summary["mae_single"],           width, color=COLOR_Single,        label="Single")
+    ax_mae.bar(x,         summary["mae_mmp_1anchor"], width, color="#56B4E9",       label="Pair 1-anchor")
+    ax_mae.bar(x + width, summary["mae_mmp_full"],    width, color=COLOR_Pair,       label="Pair full (averaged)")
     ax_mae.set_xticks(x)
     ax_mae.set_xticklabels(summary["bin_label"], fontsize=13)
     ax_mae.set_xlabel("# anchor edges per test peptide (R2_test)", fontsize=16)
@@ -242,15 +242,15 @@ def plot_mae_vs_anchor_count(
 
     width_d = 0.4
     ax_d.bar(x - width_d / 2, summary["delta_mae_1anchor"], width_d,
-             color="#56B4E9", label="MMP 1-anchor - SP")
+             color="#56B4E9", label="Pair 1-anchor - Single")
     ax_d.bar(x + width_d / 2, summary["delta_mae_full"], width_d,
-             color=COLOR_MMP, label="MMP full - SP")
+             color=COLOR_Pair, label="Pair full - Single")
     ax_d.axhline(0, color="gray", linewidth=0.8)
     ax_d.set_xticks(x)
     ax_d.set_xticklabels(summary["bin_label"], fontsize=13)
     ax_d.set_xlabel("# anchor edges per test peptide (R2_test)", fontsize=16)
-    ax_d.set_ylabel("Delta MAE (negative -> MMP wins)", fontsize=16)
-    ax_d.set_title(f"{title_prefix}: MMP gain over SP by anchor count", fontsize=18)
+    ax_d.set_ylabel("Delta MAE (negative -> Pair wins)", fontsize=16)
+    ax_d.set_title(f"{title_prefix}: Pair gain over Single by anchor count", fontsize=18)
     ax_d.legend(fontsize=13, loc="upper right")
     ax_d.tick_params(axis="y", labelsize=13)
 
@@ -280,23 +280,23 @@ def _split_roles(
     return train_pids, test_pids
 
 
-def _load_sp_predictions(sp_csv: pathlib.Path) -> dict[int, float]:
-    sp = pd.read_csv(sp_csv)
+def _load_sp_predictions(single_csv: pathlib.Path) -> dict[int, float]:
+    single = pd.read_csv(single_csv)
     return dict(zip(
-        sp["CycPeptMPDB_ID"].astype(int),
-        sp["pred"].astype(float),
+        single["CycPeptMPDB_ID"].astype(int),
+        single["pred"].astype(float),
     ))
 
 
 def _reconstruct_mmp_y_test_with_per_anchor(
     *,
-    mmp_pkl: pathlib.Path,
+    pair_pkl: pathlib.Path,
     pampa_true: dict[int, float],
     train_pids: set[int],
     test_pids: set[int],
     split_k: int,
 ) -> pd.DataFrame:
-    """Reconstruct MMP y_pred per test peptide AND keep per-anchor errors.
+    """Reconstruct Pair y_pred per test peptide AND keep per-anchor errors.
 
     Inlines the same averaging logic as `delta_y_to_y` but also computes
     `mean_abs_err_per_anchor` per peptide (mean over T of single-anchor
@@ -305,11 +305,11 @@ def _reconstruct_mmp_y_test_with_per_anchor(
     Returns DataFrame with: pid, y_pred (mean reconstruction),
     n_neighbors, mean_abs_err_per_anchor.
     """
-    pkl = pd.read_pickle(mmp_pkl)
+    pkl = pd.read_pickle(pair_pkl)
     r2_test = pkl[pkl["regime"] == "R2_test"]
     if len(r2_test) == 0:
         raise ValueError(
-            f"split {split_k}: no R2_test rows in {mmp_pkl}"
+            f"split {split_k}: no R2_test rows in {pair_pkl}"
         )
 
     estimates: dict[int, list[float]] = {}
@@ -346,26 +346,26 @@ def _reconstruct_mmp_y_test_with_per_anchor(
 if __name__ == "__main__":
     # ---- Configuration: edit these to switch backbones ----
     PAIRINGS = [
-        ("chemprop",    "sp_chemprop_clip_ep3000",    "mmp_chemprop_noclip_ep3000"),
-        ("gin_vn",      "sp_gin_vn_clip_ep3000",      "mmp_gin_vn_noclip_ep3000"),
-        ("graphgps",    "sp_graphgps_clip_ep3000",    "mmp_graphgps_noclip_ep3000"),
-        ("attentivefp", "sp_attentivefp_clip_ep3000", "mmp_attentivefp_noclip_ep3000"),
+        ("chemprop",    "single_chemprop_clip_ep3000",    "pair_chemprop_noclip_ep3000"),
+        ("gin_vn",      "single_gin_vn_clip_ep3000",      "pair_gin_vn_noclip_ep3000"),
+        ("graphgps",    "single_graphgps_clip_ep3000",    "pair_graphgps_noclip_ep3000"),
+        ("attentivefp", "single_attentivefp_clip_ep3000", "pair_attentivefp_noclip_ep3000"),
     ]
     N_SPLITS  = 10
     BIN_EDGES = [1, 2, 3, 5, 10, 20, 50]   # half-open lower edges; last is open-ended
 
     out_dir = _REPO_ROOT / "docs" / "experiment" / "figures"
 
-    for backbone, sp_run, mmp_run in PAIRINGS:
-        sp_dir   = _REPO_ROOT / "experiments" / sp_run
-        mmp_dir  = _REPO_ROOT / "experiments" / mmp_run
+    for backbone, single_run, pair_run in PAIRINGS:
+        single_dir   = _REPO_ROOT / "experiments" / single_run
+        pair_dir  = _REPO_ROOT / "experiments" / pair_run
         fig_path = out_dir / f"y_mae_vs_anchor_count_{backbone}.png"
 
         print("\n" + "=" * 80)
-        print(f"backbone={backbone}  SP={sp_run}  MMP={mmp_run}")
+        print(f"backbone={backbone}  Single={single_run}  Pair={pair_run}")
         print("=" * 80)
 
-        df = collect_per_peptide_table(sp_dir, mmp_dir, N_SPLITS)
+        df = collect_per_peptide_table(single_dir, pair_dir, N_SPLITS)
         print(
             f"collected {len(df)} (split, pid) rows across {N_SPLITS} splits"
             f"; anchor count: min={df['n_anchors'].min()},"
@@ -373,21 +373,21 @@ if __name__ == "__main__":
             f" max={df['n_anchors'].max()}"
         )
 
-        sp_mae      = float(df["abs_err_sp"].mean())
-        mmp_1anchor = float(df["abs_err_mmp_1anchor"].mean())
-        mmp_full    = float(df["abs_err_mmp_full"].mean())
-        total_gap   = mmp_full - sp_mae
-        avg_benefit = mmp_full - mmp_1anchor
-        intrinsic   = mmp_1anchor - sp_mae
+        single_mae      = float(df["abs_err_single"].mean())
+        pair_1anchor = float(df["abs_err_mmp_1anchor"].mean())
+        pair_full    = float(df["abs_err_mmp_full"].mean())
+        total_gap   = pair_full - single_mae
+        avg_benefit = pair_full - pair_1anchor
+        intrinsic   = pair_1anchor - single_mae
         share_avg   = (avg_benefit / total_gap * 100) if total_gap != 0 else float("nan")
         share_int   = (intrinsic   / total_gap * 100) if total_gap != 0 else float("nan")
 
         print("--- Headline (peptide-uniform) ---")
-        print(f"  SP_MAE           = {sp_mae:.4f}")
-        print(f"  MMP_1anchor_MAE  = {mmp_1anchor:.4f}    (no averaging)")
-        print(f"  MMP_full_MAE     = {mmp_full:.4f}    (anchor-averaged)")
-        print(f"  Delta vs SP, 1anchor  = {intrinsic:+.4f}    ({share_int:5.1f}% of total)")
-        print(f"  Delta vs SP, full     = {total_gap:+.4f}")
+        print(f"  Single_MAE           = {single_mae:.4f}")
+        print(f"  Pair_1anchor_MAE  = {pair_1anchor:.4f}    (no averaging)")
+        print(f"  Pair_full_MAE     = {pair_full:.4f}    (anchor-averaged)")
+        print(f"  Delta vs Single, 1anchor  = {intrinsic:+.4f}    ({share_int:5.1f}% of total)")
+        print(f"  Delta vs Single, full     = {total_gap:+.4f}")
         print(f"  Averaging benefit     = {avg_benefit:+.4f}    ({share_avg:5.1f}% of total)")
 
         print(f"--- Binned summary (BIN_EDGES={BIN_EDGES}) ---")

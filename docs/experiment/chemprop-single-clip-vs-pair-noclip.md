@@ -1,17 +1,17 @@
-# chemprop SP-clip vs MMP-noclip — paired performance comparison
+# chemprop Single-clip vs Pair-noclip — paired performance comparison
 
 Two chemprop2d runs over the same 10 stratified splits:
 
 | run dir                              | mode | clip state | head        |
 |--------------------------------------|------|------------|-------------|
-| `experiments/sp_chemprop_clip/`      | SP   | clip       | ScalarHead  |
-| `experiments/mmp_chemprop_noclip/`   | MMP  | noclip     | PairHead    |
+| `experiments/single_chemprop_clip/`      | Single   | clip       | ScalarHead  |
+| `experiments/pair_chemprop_noclip/`   | Pair  | noclip     | PairHead    |
 
-(MMP must train on noclip — `_assert_noclip_sources_for_mmp` in `scripts/main_train_mmp.py`. SP is on clip to mirror the historical chemprop-baseline protocol.)
+(Pair must train on noclip — `_assert_noclip_sources_for_pair` in `scripts/main_train_pair.py`. Single is on clip to mirror the historical chemprop-baseline protocol.)
 
 Heads are siblings: both are 3-linear MLPs with `h = 2 * in_dim`
-(`ScalarHead` in `src/sp_model.py:25`, `PairHead` in `src/mmp_model.py`).
-Only the input width differs: SP feeds one peptide feature; MMP feeds
+(`ScalarHead` in `src/single_model.py:25`, `PairHead` in `src/pair_model.py`).
+Only the input width differs: Single feeds one peptide feature; Pair feeds
 the concat of two.
 
 ## Protocol
@@ -19,19 +19,19 @@ the concat of two.
 Evaluation universe is **the noclip pair graphs over all 5 sources**,
 identical for both runs. Per-run metrics are written by
 `scripts/main_perf.py` to `<run>/perf_metrics.csv`. Comparison is the
-paired difference (MMP − SP) per (split × level × regime/group × source ×
+paired difference (Pair − Single) per (split × level × regime/group × source ×
 subset) cell, summarized as mean ± std over the 10 splits.
 
 Metrics (from `src/performance_metrics.py`):
 
-- **MAE** — mean |pred − true|. Lower is better, so ΔMAE < 0 favors MMP.
+- **MAE** — mean |pred − true|. Lower is better, so ΔMAE < 0 favors Pair.
 - **Spearman** — rank correlation between signed pred and true. Higher is better.
 - **PR-AUC** — re-oriented signed-Δ (delta level, τ = 0.43) / signed y (y level, cutoff = 0).
   Higher is better.
 
-For SP-Δ, predictions come from `y_to_delta_y` with R2 anchor-truth
+For Single-Δ, predictions come from `y_to_delta_y` with R2 anchor-truth
 substitution (the train-side endpoint uses ground truth `PAMPA_norm`).
-For MMP-y, predictions come from `delta_y_to_y` averaging over R2
+For Pair-y, predictions come from `delta_y_to_y` averaging over R2
 train-neighbour edges.
 
 ## Δ-level results
@@ -49,8 +49,8 @@ train-neighbour edges.
 └─────────┴────────────────────┴────────────────────┴────────────────────┘
 ```
 
-MMP wins all 3 metrics on every regime. R3 gains are roughly **2x** R2 —
-the harder regime (both endpoints unseen) gets the bigger MMP edge.
+Pair wins all 3 metrics on every regime. R3 gains are roughly **2x** R2 —
+the harder regime (both endpoints unseen) gets the bigger Pair edge.
 
 ### [2] Per-source @ R2_test (subset=all)
 
@@ -82,11 +82,11 @@ the harder regime (both endpoints unseen) gets the bigger MMP edge.
 └──────────┴────────────────────┴────────────────────┴────────────────────┘
 ```
 
-kelly / townsend / furukawa: consistent MMP wins, low std. naylor (n ≈ 120
+kelly / townsend / furukawa: consistent Pair wins, low std. naylor (n ≈ 120
 edges) and wang (n ≈ 23 at R2_test, <10 at R3_test) are dominated by
 sample noise. The `+2.0000 ± nan` cell in wang R3_test means only one
 of the 10 splits had enough edges for Spearman at all, and on that
-single split SP scored ρ = −1 while MMP scored ρ = +1.
+single split Single scored ρ = −1 while Pair scored ρ = +1.
 
 ### [4] Per-subset @ R2_test source=all (modification axis at dist=1)
 
@@ -103,8 +103,8 @@ single split SP scored ρ = −1 while MMP scored ρ = +1.
 └────────────────────┴────────────────────┴────────────────────┴────────────────────┘
 ```
 
-methyl / stereo: biggest MMP gains in Spearman and PR-AUC.
-side_chain: MMP wins on MAE; Spearman/PR-AUC effectively tied (already
+methyl / stereo: biggest Pair gains in Spearman and PR-AUC.
+side_chain: Pair wins on MAE; Spearman/PR-AUC effectively tied (already
 near 0.97 — both models nail this subset). family_swap: too small per
 split (n ≈ 37) for the variance to settle.
 
@@ -140,5 +140,5 @@ split (n ≈ 37) for the variance to settle.
 └──────────┴────────────────────┴────────────────────┴────────────────────┘
 ```
 
-Same pattern as Δ-level: MMP wins on the three high-n sources, naylor
+Same pattern as Δ-level: Pair wins on the three high-n sources, naylor
 and wang are too small per split for the paired-diff stats to settle.

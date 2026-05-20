@@ -1,7 +1,7 @@
 """Config validator for training entrypoints.
 
 Fast-fail on missing or invalid YAML keys before any training setup runs.
-Same validator covers both MMP and SP — the YAML schema is identical
+Same validator covers both Pair and Single — the YAML schema is identical
 across modes (the mode is selected by which train script you invoke,
 not by the config).
 """
@@ -18,7 +18,7 @@ _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 # Public API
 # ---------------------------------------------------------------------------
 def validate_config(cfg: Any) -> None:
-    """Validate config for `scripts/main_train_{mmp,sp}.py`.
+    """Validate config for `scripts/main_train_{pair,single}.py`.
 
     Raises KeyError / TypeError / ValueError on the first problem found.
 
@@ -179,8 +179,8 @@ def _validate_graphgps(c: dict) -> None:
 
 def _validate_head(h: dict) -> None:
     # `hidden_dim` removed: both heads compute h = 2 * in_dim internally
-    # (see src/mmp_model.py::PairHead and src/sp_model.py::ScalarHead).
-    # `task_type` removed: both MMP/SP are regression-only (MSE on Delta_y / y).
+    # (see src/pair_model.py::PairHead and src/single_model.py::ScalarHead).
+    # `task_type` removed: both Pair/Single are regression-only (MSE on Delta_y / y).
     _require(h, "dropout", "head", (int, float))
 
 

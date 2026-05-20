@@ -9,7 +9,7 @@ classification below.
 
 The complementary design context (why pair-graph at all, sampling
 strategy, siamese-F head) is in
-[`mmp-architecture-and-sampling-design.md`](mmp-architecture-and-sampling-design.md).
+[`pair-architecture-and-sampling-design.md`](pair-architecture-and-sampling-design.md).
 
 ---
 
@@ -349,10 +349,10 @@ the metric is used at scale:
 
 ## See also
 
-- [`mmp-architecture-and-sampling-design.md`](mmp-architecture-and-sampling-design.md)
+- [`pair-architecture-and-sampling-design.md`](pair-architecture-and-sampling-design.md)
   — siamese-F architecture, graph-as-sampler design, why pair training.
-- [`../data-analysis/matched-molecular-pair-data-summary.md`](../data-analysis/matched-molecular-pair-data-summary.md)
-  — cross-source MMP data summary; the legacy 7-category counts.
+- [`../data-analysis/pair-data-summary.md`](../data-analysis/pair-data-summary.md)
+  — cross-source Pair data summary; the legacy 7-category counts.
 - [`../data-analysis/kelly-summary.md`](../data-analysis/kelly-summary.md),
   [`townsend-summary.md`](../data-analysis/townsend-summary.md),
   [`furukawa-summary.md`](../data-analysis/furukawa-summary.md),

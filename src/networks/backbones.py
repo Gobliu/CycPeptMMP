@@ -1,4 +1,4 @@
-"""Per-peptide feature-extractor backbones, shared between MMP and SP models.
+"""Per-peptide feature-extractor backbones, shared between Pair and Single models.
 
 Each backbone is an ``nn.Module`` with:
   * ``out_dim``: int  — feature width of the per-peptide output.

@@ -1,8 +1,8 @@
-"""Siamese-F MMP model: shared backbone + concat-MLP pair head.
+"""Siamese-F Pair model: shared backbone + concat-MLP pair head.
 
 The backbone layer (chemprop2d / painn3d / attentivefp / gin_vn / graphgps)
 lives in ``src.networks.backbones``; this module composes it with the pair
-head and provides the ``MMPModel`` top-level wrapper.
+head and provides the ``PairModel`` top-level wrapper.
 
   PairHead   : two pre-extracted feature tensors (f_A, f_B) -> predicted
                DeltaPAMPA. Two-hidden-layer concat-MLP:
@@ -11,9 +11,9 @@ head and provides the ``MMPModel`` top-level wrapper.
                Not antisymmetric by construction — antisymmetry is learned
                via the swap-augmented training loss.
 
-  MMPModel : composes Backbone (via ``build_backbone``) + PairHead.
+  PairModel : composes Backbone (via ``build_backbone``) + PairHead.
 
-See docs/design/mmp-architecture-and-sampling-design.md §4 for the
+See docs/design/pair-architecture-and-sampling-design.md §4 for the
 architecture rationale.
 """
 
@@ -62,7 +62,7 @@ class PairHead(nn.Module):
 # ---------------------------------------------------------------------------
 # Composed model
 # ---------------------------------------------------------------------------
-class MMPModel(nn.Module):
+class PairModel(nn.Module):
     """Backbone + PairHead, composed.
 
     For training and per-pool eval the caller should:

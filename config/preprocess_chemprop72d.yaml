@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------
 # Derived from config/default.yaml (the canonical CycloFormer config). Only
 # the keys actually read by scripts/preprocess_trajectories.py are kept;
-# values are tuned to build the PaiNN-side MMP-3D cache from
+# values are tuned to build the PaiNN-side Pair-3D cache from
 # kelly_data_split.csv.
 #
 # Run with:

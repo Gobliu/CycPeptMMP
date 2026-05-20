@@ -1,8 +1,8 @@
-# MMP-pair training signal & augmentation
+# Pair-pair training signal & augmentation
 
 ## TL;DR
 
-The matched-molecular-pair siamese-F training (both `chemprop2d` and
+The pair siamese-F training (both `chemprop2d` and
 `painn3d` backbones) memorizes the R1 (train-pool) edges by epoch 1
 — train loss goes to ~0 and stays there. After that point R1 carries
 almost no useful gradient; remaining val-MAE improvements come from
@@ -136,23 +136,23 @@ absolute-PAMPA head is initialized & supervised correctly.
 
 |    # | task                                                                                                                                                                                                                                                                                       | est. effort | priority |
 | ---: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------: | -------: |
-|    1 | Add per-epoch frame sampling to `_load_3d_lookup_from_cache` and `MMPEdgeSampler`. Re-run painn3d on split 0 with multi-frame, compare R2_val/MAE to the rep-frame-only run currently underway.                                                                                            |    half day |     high |
+|    1 | Add per-epoch frame sampling to `_load_3d_lookup_from_cache` and `PairEdgeSampler`. Re-run painn3d on split 0 with multi-frame, compare R2_val/MAE to the rep-frame-only run currently underway.                                                                                            |    half day |     high |
 |    2 | Add optional `data.coord_jitter_std` (default 0.0) and apply it to `x` in `collate_peptides_3d`. Compose with (1).                                                                                                                                                                         |        1 hr |   medium |
 |    3 | Add aux per-peptide PAMPA head + loss (`auxiliary_pampa_weight: 0.0` default). Sweep the weight and check whether it helps R2/R3 independently of (1).                                                                                                                                     |       1 day |   medium |
-|    4 | If (1)/(2)/(3) move the needle, update `mmp-architecture-and-sampling-design.md` with the augmentation-aware training recipe and re-run the 10-split sweep.                                                                                                                                |     0.5 day |      low |
+|    4 | If (1)/(2)/(3) move the needle, update `pair-architecture-and-sampling-design.md` with the augmentation-aware training recipe and re-run the 10-split sweep.                                                                                                                                |     0.5 day |      low |
 |    5 | Sanity-check that multi-frame sampling doesn't change the **statistics of `dist`** at the radius-graph cutoff (different frames give different edge sets); decide whether the loader needs to handle variable n_edges per epoch (it already does, since edges are concatenated per-batch). |      30 min |     high |
 
 ## Files touched (current state, before any of the above)
 
 - `src/three_d_loader.py` - `_load_3d_lookup_from_cache`, `collate_peptides_3d`, `Loader3D`
-- `src/mmp_edge_sampler.py` - `MMPEdgeSampler` (node-uniform edge sampling)
+- `src/pair_edge_sampler.py` - `PairEdgeSampler` (node-uniform edge sampling)
 - `src/networks/backbones.py` - `_PaiNN3DBackbone` (norm-pool sum/100; matches chemprop NormAggregation)
-- `scripts/main_train_mmp.py` - `_BACKEND` registry; `train_one_epoch`; `evaluate_pool`
+- `scripts/main_train_pair.py` - `_BACKEND` registry; `train_one_epoch`; `evaluate_pool`
 - `config/train.yaml` - `backbone.kind` selector + per-kind blocks; `data.split_k`, `data.frame_envs`, `data.cutoff`
 
 ## Related docs
 
-- `docs/design/mmp-architecture-and-sampling-design.md` - architecture rationale and split design
+- `docs/design/pair-architecture-and-sampling-design.md` - architecture rationale and split design
 - `docs/design/peptide-pair-distance.md` - pair-distance bucket definitions
-- `docs/experiment/mmp-graph-vs-chemprop-baseline-kelly-10splits.md` - chemprop2d-vs-baseline 10-split results (the 0.029 R2_val/MAE reference gap)
+- `docs/experiment/pair-graph-vs-chemprop-baseline-kelly-10splits.md` - chemprop2d-vs-baseline 10-split results (the 0.029 R2_val/MAE reference gap)
 - `docs/data-analysis/kelly-pdb-helm-mismatch.md` - 9 Kelly IDs excluded from the chemprop72d cache

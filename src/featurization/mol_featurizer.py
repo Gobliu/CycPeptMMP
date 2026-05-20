@@ -6,7 +6,7 @@ Two featurization paths are provided:
   - ``featurize_single_molecule``           : 25-d hand-coded atom features
                                               (used by the CycloFormer cache).
   - ``featurize_single_molecule_chemprop72d``: 72-d chemprop MultiHotAtomFeaturizer.v2
-                                              (used by the PaiNN-side MMP-3D cache).
+                                              (used by the PaiNN-side Pair-3D cache).
                                               Requires the ``SMILES`` column on the row.
 """
 

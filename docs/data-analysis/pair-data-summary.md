@@ -1,6 +1,6 @@
-# Matched-molecular-pair data — cross-source summary
+# Pair data — cross-source summary
 
-Aggregate view of the matched-molecular-pair (MMP) sets we have built
+Aggregate view of the pair (Pair) sets we have built
 from the five CycPeptMPDB-4D source subsets. This doc rolls up what is
 spelled out per source in
 [`kelly-summary.md`](kelly-summary.md),
@@ -11,7 +11,7 @@ spelled out per source in
 
 Pair training (architecture, sampling, splits, loss) is a separate
 concern — see
-[`../design/mmp-architecture-and-sampling-design.md`](../design/mmp-architecture-and-sampling-design.md).
+[`../design/pair-architecture-and-sampling-design.md`](../design/pair-architecture-and-sampling-design.md).
 
 ## Scope
 
@@ -245,4 +245,4 @@ Adjacent analyses:
 - [`stereo-flip-pairs.md`](stereo-flip-pairs.md) — RDKit topology cross-check
 - [`kelly-name-decoding.md`](kelly-name-decoding.md) — Kelly compound-name encoding rules
 - [`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md) — distance rule for graph-edge enumeration
-- [`../design/mmp-architecture-and-sampling-design.md`](../design/mmp-architecture-and-sampling-design.md) — siamese-F architecture and split design
+- [`../design/pair-architecture-and-sampling-design.md`](../design/pair-architecture-and-sampling-design.md) — siamese-F architecture and split design

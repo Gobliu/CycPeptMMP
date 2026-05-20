@@ -1,4 +1,4 @@
-"""Run a trained MMP model on its pair-graph edges -> per_pair_predictions.pkl.
+"""Run a trained Pair model on its pair-graph edges -> per_pair_predictions.pkl.
 
 Pure inference, no metrics: for each ``split<k>/run_<v>`` under
 ``--baseline-dir``, load the config + best checkpoint, build the
@@ -22,7 +22,7 @@ stddev across those ``N^2`` samples.
 Run:
     conda activate chemprop     # chemprop2d backbone
     conda activate ensemformer  # painn3d / attentivefp / gin_vn / graphgps
-    python scripts/main_infer_mmp.py --baseline-dir experiments/mmp_<exp>
+    python scripts/main_infer_pair.py --baseline-dir experiments/pair_<exp>
 """
 
 from __future__ import annotations
@@ -40,9 +40,9 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.mmp_edge_sampler import REGIMES                # noqa: E402
-from src.mmp_model import MMPModel                       # noqa: E402
-from scripts.main_train_mmp import _BACKEND              # noqa: E402
+from src.pair_edge_sampler import REGIMES                # noqa: E402
+from src.pair_model import PairModel                       # noqa: E402
+from scripts.main_train_pair import _BACKEND              # noqa: E402
 
 
 def main() -> None:
@@ -138,10 +138,10 @@ def _infer_one_run(
         )
 
     backend = _BACKEND[kind]
-    model = MMPModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
+    model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
-    val_metric_key = "R2_val/MAE"   # MMP is regression-only (classification removed)
+    val_metric_key = "R2_val/MAE"   # Pair is regression-only (classification removed)
     logging.info(
         "split run %s (%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
         run_dir.name, kind, n_frames, state["epoch"],

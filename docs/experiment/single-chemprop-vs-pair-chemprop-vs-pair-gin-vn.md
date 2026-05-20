@@ -1,16 +1,16 @@
-# Three-run comparison: SP-chemprop-clip vs MMP-chemprop-noclip vs MMP-gin_vn-noclip
+# Three-run comparison: Single-chemprop-clip vs Pair-chemprop-noclip vs Pair-gin_vn-noclip
 
 Same 10 stratified splits, same noclip-pair-graph eval universe, three
 training runs:
 
 | run                      | mode | backbone   | clip state |
 |--------------------------|------|------------|------------|
-| `sp_chemprop_clip`       | SP   | chemprop2d | clip       |
-| `mmp_chemprop_noclip`    | MMP  | chemprop2d | noclip     |
-| `mmp_gin_vn_noclip`      | MMP  | gin_vn     | noclip     |
+| `single_chemprop_clip`       | Single   | chemprop2d | clip       |
+| `pair_chemprop_noclip`    | Pair  | chemprop2d | noclip     |
+| `pair_gin_vn_noclip`      | Pair  | gin_vn     | noclip     |
 
-(MMP must train on noclip per `_assert_noclip_sources_for_mmp` in
-`scripts/main_train_mmp.py`. SP-clip mirrors the historical chemprop
+(Pair must train on noclip per `_assert_noclip_sources_for_pair` in
+`scripts/main_train_pair.py`. Single-clip mirrors the historical chemprop
 baseline.)
 
 All cells = mean ± std across the 10 splits. Δ-level metrics from
@@ -22,16 +22,16 @@ had enough positives for the metric to be defined.
 
 ## Headlines
 
-- **MMP-chemprop wins almost every cell** — best MAE / ρ / PR-AUC on the
+- **Pair-chemprop wins almost every cell** — best MAE / ρ / PR-AUC on the
   top-line, on every source except wang where it ties, on every
   modification subset, and on y-level overall.
-- **MMP-gin_vn loses to SP-chemprop on R2 MAE** (0.141 vs 0.129) but
-  **beats SP on R3 MAE** (0.171 vs 0.187). The MMP mode advantage is
+- **Pair-gin_vn loses to Single-chemprop on R2 MAE** (0.141 vs 0.129) but
+  **beats Single on R3 MAE** (0.171 vs 0.187). The Pair mode advantage is
   smaller than the chemprop-vs-gin_vn backbone gap on R2; it survives
-  the gap on R3 where MMP's architectural lift is bigger.
-- **gin_vn gives up ~0.025–0.045 absolute MAE vs chemprop2d** at MMP
+  the gap on R3 where Pair's architectural lift is bigger.
+- **gin_vn gives up ~0.025–0.045 absolute MAE vs chemprop2d** at Pair
   level — large enough to swamp the mode effect on R2.
-- **MMP-gin_vn does beat SP-chemprop on y-level test MAE** (0.125 vs 0.140)
+- **Pair-gin_vn does beat Single-chemprop on y-level test MAE** (0.125 vs 0.140)
   — the per-peptide reconstruction step recovers some of the mode lift
   that R2-Δ scoring misses.
 
@@ -39,7 +39,7 @@ had enough positives for the metric to be defined.
 
 ```
 ┌──────────────────────────────────────┬────────────────┬────────────────┬────────────────┐
-│ cell                                 │   SP cp clip   │     MMP cp     │   MMP gin_vn   │
+│ cell                                 │   Single cp clip   │     Pair cp     │   Pair gin_vn   │
 ├──────────────────────────────────────┼────────────────┼────────────────┼────────────────┤
 │ Δ top-line (source=all, subset=all)  │                │                │                │
 │ R2_val                               │ 0.1235±0.0039  │ 0.1111±0.0050  │ 0.1399±0.0109  │
@@ -104,7 +104,7 @@ had enough positives for the metric to be defined.
 
 ```
 ┌──────────────────────────────────────┬────────────────┬────────────────┬────────────────┐
-│ cell                                 │   SP cp clip   │     MMP cp     │   MMP gin_vn   │
+│ cell                                 │   Single cp clip   │     Pair cp     │   Pair gin_vn   │
 ├──────────────────────────────────────┼────────────────┼────────────────┼────────────────┤
 │ Δ top-line (source=all, subset=all)  │                │                │                │
 │ R2_val                               │ 0.8813±0.0065  │ 0.8993±0.0075  │ 0.8527±0.0168  │
@@ -169,7 +169,7 @@ had enough positives for the metric to be defined.
 
 ```
 ┌──────────────────────────────────────┬────────────────┬────────────────┬────────────────┐
-│ cell                                 │   SP cp clip   │     MMP cp     │   MMP gin_vn   │
+│ cell                                 │   Single cp clip   │     Pair cp     │   Pair gin_vn   │
 ├──────────────────────────────────────┼────────────────┼────────────────┼────────────────┤
 │ Δ top-line (source=all, subset=all)  │                │                │                │
 │ R2_val                               │ 0.8477±0.0129  │ 0.8826±0.0141  │ 0.8416±0.0217  │

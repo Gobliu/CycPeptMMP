@@ -5,8 +5,8 @@ for pair-level Delta_y — using the **same three metrics** in both:
 MAE, Spearman, PR-AUC. F1 is intentionally dropped, see §4 for why.
 
 The metrics live in `src/performance_metrics.py` and are imported from
-notebooks. The y-level suite is used for both SP predictions
-(direct from `main_infer_sp.py` outputs) and MMP-derived per-peptide
+notebooks. The y-level suite is used for both Single predictions
+(direct from `main_infer_single.py` outputs) and Pair-derived per-peptide
 predictions (after running `delta_y_to_y` on the saved pair predictions).
 
 ---
@@ -202,10 +202,10 @@ tunable knob.
 
 ---
 
-## 8. Per-peptide y from MMP predictions
+## 8. Per-peptide y from Pair predictions
 
-For an MMP-trained model the natural output is `Delta_y` per edge, not
-`y` per peptide. To compare MMP against SP on the y-level suite, the
+For an Pair-trained model the natural output is `Delta_y` per edge, not
+`y` per peptide. To compare Pair against Single on the y-level suite, the
 analysis script reconstructs per-peptide `y_pred` via
 `src.performance_metrics.delta_y_to_y`:
 

@@ -124,6 +124,6 @@ Original CSV preserved at
 
 ## See also
 
-- [`matched-molecular-pair-data-summary.md`](matched-molecular-pair-data-summary.md) — cross-source MMP data summary; counts predate the dedup.
+- [`pair-data-summary.md`](pair-data-summary.md) — cross-source Pair data summary; counts predate the dedup.
 - [`furukawa-summary.md`](furukawa-summary.md) — Furukawa library structure including the L1∩L2 intersection that produces the 18 dup groups.
 - [`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md) — pair-distance rule used by the per-source pair graphs.

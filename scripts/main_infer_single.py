@@ -1,4 +1,4 @@
-"""Run a trained SP model on all peptides -> per_peptide_predictions.csv.
+"""Run a trained Single model on all peptides -> per_peptide_predictions.csv.
 
 Pure inference, no metrics: load the best checkpoint for each
 ``split<k>/run_<v>`` under ``--baseline-dir``, reconstruct the loader
@@ -14,7 +14,7 @@ the downstream performance-analysis script.
 
 Run:
     conda activate mmp-unified
-    python scripts/main_infer_sp.py --baseline-dir experiments/sp_<exp>
+    python scripts/main_infer_single.py --baseline-dir experiments/single_<exp>
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config            # noqa: E402
-from src.sp_model import SPModel                             # noqa: E402
+from src.single_model import SingleModel                             # noqa: E402
 from src.utils import seed_everything                        # noqa: E402
-from scripts.main_train_sp import _SP_BACKEND                # noqa: E402
+from scripts.main_train_single import _SINGLE_BACKEND                # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -96,16 +96,16 @@ def _infer_one_run(
     cfg = yaml.safe_load(config_path.read_text())
     validate_config(cfg)
     kind = cfg["backbone"]["kind"]
-    hooks = _SP_BACKEND[kind]
+    hooks = _SINGLE_BACKEND[kind]
 
     seed_everything(cfg["training"]["seed"])
-    from src.mmp_edge_sampler import load_pair_graph_pids
+    from src.pair_edge_sampler import load_pair_graph_pids
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
     loader = hooks["build_loader"](cfg, allowed_pids)
-    model = SPModel(cfg["backbone"], cfg["head"]).to(device)
+    model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
 
     state = torch.load(ckpt_path, map_location=device, weights_only=False)
-    if "model" in state:                     # main_train_sp.py format
+    if "model" in state:                     # main_train_single.py format
         model.load_state_dict(state["model"])
     elif "model_state_dict" in state:        # alternative key
         model.load_state_dict(state["model_state_dict"])

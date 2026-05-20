@@ -2,13 +2,13 @@
 
 ## Motivation
 
-The cross-backbone SP vs MMP comparison in `sp-vs-mmp-4-backbones.md` answers "is MMP the right training mode?" — yes, across all 4 of our 2D backbones. This doc starts a different question: **how high can 2D backbones reach, axis by axis?**
+The cross-backbone Single vs Pair comparison in `single-vs-pair-4-backbones.md` answers "is Pair the right training mode?" — yes, across all 4 of our 2D backbones. This doc starts a different question: **how high can 2D backbones reach, axis by axis?**
 
 Each pair-graph edge at dist=1 belongs to exactly one of four single-axis types: methyl, stereo, side_chain, family_swap. If 2D backbones already saturate the achievable PR-AUC on some axes, pursuing 3D/4D representations is wasted effort there. If they plateau well below the achievable ceiling on others, those axes are where richer geometric representations might pay off.
 
 ## Setup
 
-PR-AUC at R2_test, cutoff τ=0.43, source=all, MMP-mode, ep3000, 4 backbones × 10 splits. Family_swap is omitted from the main table: n_pos median = 2 per R2_test split, PR-AUC swings between 0.03 and 1.00, R3_test PR-AUC is undefined because n_pos = 0 in every split.
+PR-AUC at R2_test, cutoff τ=0.43, source=all, Pair-mode, ep3000, 4 backbones × 10 splits. Family_swap is omitted from the main table: n_pos median = 2 per R2_test split, PR-AUC swings between 0.03 and 1.00, R3_test PR-AUC is undefined because n_pos = 0 in every split.
 
 Sample sizes per split (median):
 
@@ -19,7 +19,7 @@ Sample sizes per split (median):
 | stereo      |    1057 |    75 |       7 % |
 | family_swap |      40 |     2 |       5 % (omitted) |
 
-## Per-axis PR-AUC across 4 backbones (MMP, R2_test, mean ± sd over 10 splits)
+## Per-axis PR-AUC across 4 backbones (Pair, R2_test, mean ± sd over 10 splits)
 
 | axis       | chemprop      | gin_vn        | graphgps      | attentivefp   |
 |------------|---------------|---------------|---------------|---------------|
@@ -33,7 +33,7 @@ Ranking is consistent across backbones: **side_chain >> methyl > stereo**.
 
 PR-AUC is bounded above by 1.0 and below by the base rate. The maximum achievable lift over base rate is `1 / base`, which depends on the axis:
 
-| axis        | base | max lift = 1/base | chemprop MMP lift | % of ceiling reached |
+| axis        | base | max lift = 1/base | chemprop Pair lift | % of ceiling reached |
 |-------------|-----:|------------------:|------------------:|---------------------:|
 | side_chain  | 0.39 |             2.56× |             2.51× |                 98 % |
 | methyl      | 0.14 |             7.14× |             4.03× |                 56 % |
@@ -76,12 +76,12 @@ The per-axis ranking aligns with **how much of the underlying structural change 
 - **side_chain**: already near the absolute ceiling (98 %) with 2D backbones. Moving to 3D probably won't add much here.
 - **4D / trajectory-aware** representations are orthogonal: they capture conformational ensembles rather than static geometry, which may matter more for permeability prediction overall than for chirality detection specifically.
 
-The natural next experiment is a painn3d sweep on the same MMP-noclip-ep3000 protocol, with per-axis PR-AUC reported in the same format as the table above.
+The natural next experiment is a painn3d sweep on the same Pair-noclip-ep3000 protocol, with per-axis PR-AUC reported in the same format as the table above.
 
 ## Caveats
 
 - **R2_test only.** R3_test PR-AUC at dist=1 has n_pos = 3-10 per split (vs 75-257 for R2_test); per-split swings make the comparison too noisy for axis rankings.
 - **family_swap omitted** for the same reason — too few positives per split (1-4 for R2_test, 0 for R3_test).
-- **MMP-mode only.** SP shows the same axis ranking but with uniformly lower PR-AUC; see `sp-vs-mmp-4-backbones.md` for the SP vs MMP comparison.
+- **Pair-mode only.** Single shows the same axis ranking but with uniformly lower PR-AUC; see `single-vs-pair-4-backbones.md` for the Single vs Pair comparison.
 - **"2D backbone" here means** chemprop2d, gin_vn, graphgps, attentivefp. painn3d has not yet been swept; that comparison is the natural next step.
 - **PR-AUC reorientation.** The cutoff τ=0.43 is on `|Δ_y|`, and the score is reoriented so positives are large-magnitude pairs regardless of sign. See `docs/design/evaluation-metrics.md`.

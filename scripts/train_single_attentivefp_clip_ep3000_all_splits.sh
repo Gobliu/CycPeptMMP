@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Train MMP attentivefp on noclip pair graphs across all 10 splits with
-# max_epochs=3000 (matching the graphgps ep3000 budget).
+# Train Single attentivefp on clip pair graphs across all 10 splits with
+# max_epochs=3000 (matching the Pair attentivefp ep3000 budget).
 #
 # Note: changing max_epochs also stretches the cosine annealing horizon
 # (T_max = max_epochs - warmup_epochs). This is the standard "raise the
@@ -8,17 +8,17 @@
 #
 # To adapt for a different combo, copy this file and edit these 4 knobs
 # (plus the max_epochs override below):
-#   MODE          mmp | sp
+#   MODE          pair | single
 #   BACKBONE      chemprop2d | attentivefp | gin_vn | graphgps | painn3d
 #   CLIP          empty (noclip, default) | "--clip" (clip variant)
 #   RUN_NAME      a directory-friendly identifier for the experiment
 
 set -euo pipefail
 
-MODE=mmp
+MODE=single
 BACKBONE=attentivefp
-CLIP=                                 # set to "--clip" for the clip variant
-RUN_NAME=mmp_attentivefp_noclip_ep3000
+CLIP=--clip                           # clip variant: swap _noclip_pair_graph.pkl -> _pair_graph.pkl
+RUN_NAME=single_attentivefp_clip_ep3000
 MAX_EPOCHS=3000
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

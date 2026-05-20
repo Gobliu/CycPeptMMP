@@ -1,4 +1,4 @@
-"""Train matched-molecular-pair graph siamese-F model (any registered backbone).
+"""Train pair graph siamese-F model (any registered backbone).
 
 Predicts DeltaPAMPA between two peptides via:
 
@@ -19,7 +19,7 @@ backbone-agnostic.
 
 Eval regimes (kelly_data_split.csv per-component splits + the
 kelly_pair_graph.pkl edge list; see
-docs/design/mmp-architecture-and-sampling-design.md §6 for the regime
+docs/design/pair-architecture-and-sampling-design.md §6 for the regime
 definitions and split rules):
 
     R1   both train             -> training pool, sampled for SGD (not reported)
@@ -32,8 +32,8 @@ Run env: depends on ``backbone.kind``:
     painn3d    -> conda activate ensemformer  (no chemprop dependency)
 
 Usage:
-    python scripts/main_train_mmp.py \\
-        --config config/mmp.yaml
+    python scripts/main_train_pair.py \\
+        --config config/pair.yaml
 """
 
 import argparse
@@ -50,8 +50,8 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.three_d_loader import Loader3D
-from src.mmp_edge_sampler import MMPEdgeSampler
-from src.mmp_model import MMPModel
+from src.pair_edge_sampler import PairEdgeSampler
+from src.pair_model import PairModel
 from src.config_validation import validate_config
 from src.utils import seed_everything, get_next_version, print_parameters_count
 
@@ -134,13 +134,13 @@ def _build_loader_painn3d(cfg: dict, repo_root: pathlib.Path):
 
 
 def _build_train_sampler(loader, edges_R1, training_cfg: dict):
-    """Single MMP edge sampler used by all backbones — featurization-agnostic.
+    """Single Pair edge sampler used by all backbones — featurization-agnostic.
 
     Hooks into ``loader.collate`` (chemprop BMG / PyG Batch / 3D dict, depending
     on the loader). The sampler builds 2*B-pid lists from R1 edges via
     node-uniform scheduling and calls collate to featurize.
     """
-    return MMPEdgeSampler(
+    return PairEdgeSampler(
         edges=edges_R1,
         collate_fn=loader.collate,
         batch_size=training_cfg["batch_size"],
@@ -214,7 +214,7 @@ _BACKEND = {
         "set_eval_mode":       _set_mode_noop,
     },
     # gin_vn shares the OGB-featurized PyG data path with attentivefp;
-    # only the backbone class (built by `MMPModel`) differs.
+    # only the backbone class (built by `PairModel`) differs.
     "gin_vn": {
         "build_loader":        _build_loader_pyg,
         "build_train_sampler": _build_train_sampler,
@@ -248,21 +248,21 @@ _BACKEND = {
 # Config + run dir
 # ---------------------------------------------------------------------------
 def load_config(config_path: pathlib.Path) -> dict:
-    """Load YAML and validate against the matched-molecular-pair-graph schema.
+    """Load YAML and validate against the pair-graph schema.
 
-    MMP-specific guard: refuse to train on clip pair graphs. Clipped-label
+    Pair-specific guard: refuse to train on clip pair graphs. Clipped-label
     edges pollute the Delta_y target (the difference between two censored
-    measurements is meaningless), so MMP training requires every source's
+    measurements is meaningless), so Pair training requires every source's
     ``graph_pkl`` to be a ``*_noclip_pair_graph.pkl``.
     """
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
     validate_config(cfg)
-    _assert_noclip_sources_for_mmp(cfg["data"]["sources"])
+    _assert_noclip_sources_for_pair(cfg["data"]["sources"])
     return cfg
 
 
-def _assert_noclip_sources_for_mmp(sources: dict) -> None:
+def _assert_noclip_sources_for_pair(sources: dict) -> None:
     """Fast-fail if any source's graph_pkl is not a *_noclip_pair_graph.pkl."""
     bad = [
         f"  {name}: {cfg['graph_pkl']}"
@@ -271,7 +271,7 @@ def _assert_noclip_sources_for_mmp(sources: dict) -> None:
     ]
     if bad:
         raise ValueError(
-            "MMP training requires noclip pair graphs (clipped edges pollute "
+            "Pair training requires noclip pair graphs (clipped edges pollute "
             "the Delta_y target). The following data.sources entries do not "
             "match the *_noclip_pair_graph.pkl convention:\n"
             + "\n".join(bad)
@@ -316,7 +316,7 @@ def setup_logging(run_dir: pathlib.Path, cfg: dict) -> None:
 # Training step (backbone-agnostic; only `to_device` is backend-specific)
 # ---------------------------------------------------------------------------
 def train_one_epoch(
-    model: MMPModel,
+    model: PairModel,
     sampler,
     optimizer: torch.optim.Optimizer,
     criterion: nn.Module,
@@ -366,7 +366,7 @@ def train_one_epoch(
 # Eval step (one pool at a time; backbone-agnostic via collate_eval/to_device)
 # ---------------------------------------------------------------------------
 def evaluate_pool(
-    model: MMPModel,
+    model: PairModel,
     edges,                              # pd.DataFrame with id_i, id_j, pampa_diff
     *,
     loader,
@@ -383,7 +383,7 @@ def evaluate_pool(
     ``symmetrize=True`` the prediction is antisymmetrized:
     ``0.5 * (head(f_A, f_B) - head(f_B, f_A))``. Per-zone / per-type /
     classification breakdowns are computed offline by
-    ``scripts/main_perf_mmp.py`` from the predictions ``main_infer_mmp.py``
+    ``scripts/main_perf_pair.py`` from the predictions ``main_infer_pair.py``
     saves, so this in-training eval is intentionally minimal.
     """
     model.eval()
@@ -462,7 +462,7 @@ def main(config_path: pathlib.Path) -> None:
 
     # 3. Model — backbone (registry-dispatched) + concat-MLP head.
     device = torch.device("cuda")
-    model = MMPModel(
+    model = PairModel(
         backbone_cfg=cfg["backbone"],
         head_cfg=cfg["head"],
     ).to(device)
@@ -517,7 +517,7 @@ def main(config_path: pathlib.Path) -> None:
         )
 
     # 5. CSV metrics + inline early stopping. (TensorBoard removed; analysis
-    # downstream reads training_log.csv via pandas, same as the SP pipeline.)
+    # downstream reads training_log.csv via pandas, same as the Single pipeline.)
     csv_path = run_dir / "training_log.csv"
     csv_fieldnames: list[str] | None = None  # determined from the first row.
 
@@ -597,7 +597,7 @@ def main(config_path: pathlib.Path) -> None:
                          epoch, patience)
             break
 
-    # Test eval is NOT done here. Run scripts/main_eval_mmp.py
+    # Test eval is NOT done here. Run scripts/main_eval_pair.py
     # against this run's saved best checkpoint to produce per-regime / per-zone /
     # confusion-matrix reports — same convention as the chemprop baseline pipeline.
     logging.info("Done. Best %s: %.4f", val_metric_key, best_val)
@@ -605,7 +605,7 @@ def main(config_path: pathlib.Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Matched-molecular-pair graph siamese-F training",
+        description="Pair graph siamese-F training",
     )
     parser.add_argument("--config", type=pathlib.Path, required=True)
     args = parser.parse_args()

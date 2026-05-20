@@ -1,4 +1,4 @@
-"""Performance metrics for SP and MMP analysis.
+"""Performance metrics for Single and Pair analysis.
 
 Two parallel metric suites — same three metrics in each:
 
@@ -155,7 +155,7 @@ def y_to_delta_y(
     pampa_true: dict[int, float],
     train_pids: set[int],
 ) -> np.ndarray:
-    """SP -> pair Delta_y, dispatched by regime.
+    """Single -> pair Delta_y, dispatched by regime.
 
     R2 regimes (``R2_val`` / ``R2_test``)
         Exactly one endpoint is in ``train_pids`` ("anchor"); use its
@@ -206,8 +206,8 @@ def delta_y_to_y(
     train_pids: set[int],
     query_pids: set[int],
 ) -> pd.DataFrame:
-    """Pair -> SP: reconstruct per-peptide y for each query peptide via its
-    matched-molecular-pair neighbors in train.
+    """Pair -> Single: reconstruct per-peptide y for each query peptide via its
+    pair neighbors in train.
 
     Protocol: for each query q (a val or test peptide) and each pair-graph
     neighbor t (a train peptide) that q has an edge with, one estimate of

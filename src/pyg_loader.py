@@ -1,12 +1,12 @@
-"""PyG / OGB featurizer for both SP and MMP training.
+"""PyG / OGB featurizer for both Single and Pair training.
 
 Per-peptide featurization via OGB ``smiles2graph`` (9-d atom feats incl.
 chirality + 3-d bond feats incl. E/Z stereo), optionally attaching
 Random Walk Structural Encoding (RWSE) per atom as ``data.random_walk_pe``
 for the graphgps backbone.
 
-Same role-as-``src.chemprop_loader``: this file is the featurizer; MMP
-edge-sampling lives in ``src.mmp_edge_sampler`` and is wired via
+Same role-as-``src.chemprop_loader``: this file is the featurizer; Pair
+edge-sampling lives in ``src.pair_edge_sampler`` and is wired via
 ``loader.collate``.
 """
 
@@ -50,7 +50,7 @@ def _build_pyg_cache(
                 f"rwse_walk_length must be > 0; got {rwse_walk_length}"
             )
         from torch_geometric.transforms import AddRandomWalkPE
-        # Default attr_name is 'random_walk_pe' — same as MMP-side, so the
+        # Default attr_name is 'random_walk_pe' — same as Pair-side, so the
         # graphgps backbone reads the same attribute regardless of pipeline.
         rwse_transform = AddRandomWalkPE(walk_length=rwse_walk_length)
     cache: dict[int, Data] = {}
@@ -69,7 +69,7 @@ def _build_pyg_cache(
 
 class PyGLoader:
     """PyG featurization + role partitioning + (optional) y lookup
-    + (optional) MMP edge pools.
+    + (optional) Pair edge pools.
 
     Parameters
     ----------
@@ -77,13 +77,13 @@ class PyGLoader:
         Multi-source per-peptide CSV.
     split_k : int  in 0..9.
     target_col : str, optional
-        Per-peptide regression target column. Required for SP training.
+        Per-peptide regression target column. Required for Single training.
     rwse_walk_length : int, optional
         When set, each peptide's ``Data`` gets a ``random_walk_pe`` field
         of shape ``(num_nodes, rwse_walk_length)`` for graphgps.
     sources : dict, optional
         Pair-graph source spec. When provided, ``self.edge_pools`` and
-        ``self.peptide_source`` are populated for MMP training.
+        ``self.peptide_source`` are populated for Pair training.
     """
 
     def __init__(
@@ -167,9 +167,9 @@ class PyGLoader:
             f" (target={target_col})" if target_col else "",
         )
 
-        # MMP-side: load pair-graph + bucket edges by regime.
+        # Pair-side: load pair-graph + bucket edges by regime.
         if sources is not None:
-            from src.mmp_edge_sampler import load_edge_pools
+            from src.pair_edge_sampler import load_edge_pools
             self.edge_pools, self.peptide_source = load_edge_pools(
                 split_csv, sources, split_k,
                 featurized_pids=set(self.all_pids),
@@ -196,7 +196,7 @@ class PyGLoader:
         shuffle: bool,
         seed: int,
     ) -> Iterator[tuple[Batch, torch.Tensor]]:
-        """SP-style iterator over a list of pids."""
+        """Single-style iterator over a list of pids."""
         if self._target_col is None:
             raise RuntimeError(
                 "PyGLoader.iter_peptide_batches requires target_col at init"

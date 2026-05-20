@@ -1,13 +1,13 @@
 """Train a single-peptide regression model (any registered backbone).
 
-Unified entry point for all SP backbones — chemprop2d, attentivefp,
+Unified entry point for all Single backbones — chemprop2d, attentivefp,
 gin_vn, graphgps, painn3d. Dispatches loader / featurization /
-to-device from ``_SP_BACKEND`` based on ``backbone.kind``; the model
-itself is ``src.sp_model.SPModel``, which dispatches its backbone via
+to-device from ``_SINGLE_BACKEND`` based on ``backbone.kind``; the model
+itself is ``src.single_model.SingleModel``, which dispatches its backbone via
 ``src.networks.backbones.build_backbone``.
 
-Mirrors the structure of ``scripts/main_train_mmp.py``: one Python
-file, one ``_SP_BACKEND`` dict, one training loop. Adding a new SP
+Mirrors the structure of ``scripts/main_train_pair.py``: one Python
+file, one ``_SINGLE_BACKEND`` dict, one training loop. Adding a new Single
 backbone is one registry entry here (loader + to_device + mode hooks)
 plus the backbone class in ``src.networks.backbones``.
 
@@ -18,11 +18,11 @@ Output (under ``paths.experiments_dir/run_<v>``):
     best_ckpt.pth                best by val MAE
     per_peptide_predictions.csv  every peptide: CycPeptMPDB_ID, SMILES,
                                  true, pred, role — input to the
-                                 unified ``main_eval_sp.py``
+                                 unified ``main_eval_single.py``
 
 Run:
     conda activate mmp-unified
-    python scripts/main_train_sp.py --config config/sp_<exp>.yaml
+    python scripts/main_train_single.py --config config/single_<exp>.yaml
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config                        # noqa: E402
-from src.sp_model import SPModel                                          # noqa: E402
+from src.single_model import SingleModel                                          # noqa: E402
 from src.utils import seed_everything, get_next_version                   # noqa: E402
 
 
@@ -142,7 +142,7 @@ def _set_eval_mode_painn3d(loader) -> None:
     loader.set_eval_mode()
 
 
-_SP_BACKEND = {
+_SINGLE_BACKEND = {
     "chemprop2d":  {
         "build_loader":   _build_loader_chemprop,
         "to_device":      _to_device_chemprop,
@@ -182,13 +182,13 @@ _SP_BACKEND = {
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
     parser.add_argument("--config", type=pathlib.Path, required=True,
-                        help="YAML config; see config/sp_kelly_attentivefp.yaml for the schema.")
+                        help="YAML config; see config/single_kelly_attentivefp.yaml for the schema.")
     args = parser.parse_args()
 
     cfg = yaml.safe_load(args.config.read_text())
     validate_config(cfg)
     kind = cfg["backbone"]["kind"]
-    hooks = _SP_BACKEND[kind]
+    hooks = _SINGLE_BACKEND[kind]
 
     run_dir = _make_run_dir(cfg["paths"]["experiments_dir"])
     _setup_logging(run_dir)
@@ -199,16 +199,16 @@ def main() -> None:
     seed_everything(cfg["training"]["seed"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    from src.mmp_edge_sampler import load_pair_graph_pids
+    from src.pair_edge_sampler import load_pair_graph_pids
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
     loader = hooks["build_loader"](cfg, allowed_pids)
-    model = SPModel(cfg["backbone"], cfg["head"]).to(device)
+    model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     logging.info("model: %s | params=%d", kind, sum(p.numel() for p in model.parameters()))
 
     best_val_mae = _run_training(cfg, model, loader, hooks, run_dir, device)
     logging.info("training done | best_val_mae=%.4f", best_val_mae)
     logging.info(
-        "Run scripts/main_infer_sp.py against this run dir to write "
+        "Run scripts/main_infer_single.py against this run dir to write "
         "per_peptide_predictions.csv."
     )
 

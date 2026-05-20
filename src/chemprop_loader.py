@@ -1,14 +1,14 @@
-"""Chemprop featurizer for both SP and MMP training.
+"""Chemprop featurizer for both Single and Pair training.
 
 Pre-featurizes every peptide once on init, then exposes:
   * ``collate(pids)``           — pack a list of pids into a BatchMolGraph
   * ``y_tensor(pids)``          — per-pid target tensor (if ``target_col`` set)
-  * ``iter_peptide_batches(...)`` — SP-style iteration (yields batch, y)
+  * ``iter_peptide_batches(...)`` — Single-style iteration (yields batch, y)
   * role-partitioned pid lists (``train_pids`` / ``val_pids`` / ``test_pids``)
 
-MMP training uses ``collate`` from ``src.mmp_edge_sampler.MMPEdgeSampler``
+Pair training uses ``collate`` from ``src.pair_edge_sampler.PairEdgeSampler``
 (which builds 2*B-pid lists from pair-graph edges and calls
-``loader.collate(pids)`` to featurize). SP training uses
+``loader.collate(pids)`` to featurize). Single training uses
 ``iter_peptide_batches`` directly. Both share the same featurization cache.
 """
 
@@ -63,7 +63,7 @@ def _build_molgraph_cache(peptides: pd.DataFrame) -> dict[int, MolGraph]:
 
 class ChempropLoader:
     """Chemprop featurization + role partitioning + (optional) y lookup
-    + (optional) MMP edge pools.
+    + (optional) Pair edge pools.
 
     Parameters
     ----------
@@ -74,13 +74,13 @@ class ChempropLoader:
         Index of ``strat_split_<k>`` column to use (0..9).
     target_col : str, optional
         Column name to use as the per-peptide regression target (e.g.
-        ``"PAMPA_norm"``). Required for SP training; unused by MMP
+        ``"PAMPA_norm"``). Required for Single training; unused by Pair
         training (which gets Delta_y from edge ``pampa_diff`` directly).
     sources : dict, optional
         Pair-graph source spec ``{name: {graph_pkl, pair_dist_cutoff}}``.
         When provided, ``self.edge_pools`` and ``self.peptide_source``
-        are populated via ``src.mmp_edge_sampler.load_edge_pools`` —
-        required for MMP training; omit for SP.
+        are populated via ``src.pair_edge_sampler.load_edge_pools`` —
+        required for Pair training; omit for Single.
     """
 
     def __init__(
@@ -160,16 +160,16 @@ class ChempropLoader:
             f" (target={target_col})" if target_col else "",
         )
 
-        # MMP-side: load pair-graph + bucket edges by regime.
+        # Pair-side: load pair-graph + bucket edges by regime.
         if sources is not None:
-            from src.mmp_edge_sampler import load_edge_pools
+            from src.pair_edge_sampler import load_edge_pools
             self.edge_pools, self.peptide_source = load_edge_pools(
                 split_csv, sources, split_k,
                 featurized_pids=set(self.all_pids),
             )
 
     # -----------------------------------------------------------------------
-    # Collate / y lookup — primitives used by both SP iter and MMP sampler.
+    # Collate / y lookup — primitives used by both Single iter and Pair sampler.
     # -----------------------------------------------------------------------
     def collate(self, pids: list[int]) -> BatchMolGraph:
         """Pack a list of pids into one BatchMolGraph (positions follow input order)."""
@@ -187,7 +187,7 @@ class ChempropLoader:
         )
 
     # -----------------------------------------------------------------------
-    # SP iteration — yields (batch, y) per chunk of pids.
+    # Single iteration — yields (batch, y) per chunk of pids.
     # -----------------------------------------------------------------------
     def iter_peptide_batches(
         self,
@@ -196,7 +196,7 @@ class ChempropLoader:
         shuffle: bool,
         seed: int,
     ) -> Iterator[tuple[BatchMolGraph, torch.Tensor]]:
-        """SP-style iterator over a list of pids."""
+        """Single-style iterator over a list of pids."""
         if self._target_col is None:
             raise RuntimeError(
                 "ChempropLoader.iter_peptide_batches requires target_col at init"

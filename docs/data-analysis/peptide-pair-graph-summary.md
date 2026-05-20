@@ -14,7 +14,7 @@ edge as POS / NEG / HARD using `tau = 0.43`.
 
 The complementary legacy view (Hamming-1 only, 7-category scheme on
 `<source>_pairs.pkl`) is in
-[`matched-molecular-pair-data-summary.md`](matched-molecular-pair-data-summary.md).
+[`pair-data-summary.md`](pair-data-summary.md).
 
 ## Edges by distance
 
@@ -638,7 +638,7 @@ changed (used to derive the `dis=1` axis tally above).
 ## See also
 
 - [`../design/peptide-pair-distance.md`](../design/peptide-pair-distance.md) — distance rule and per-source dist=1 PAMPA-effect statistics
-- [`matched-molecular-pair-data-summary.md`](matched-molecular-pair-data-summary.md) — legacy 7-category Hamming-1 view (`<source>_pairs.pkl`)
+- [`pair-data-summary.md`](pair-data-summary.md) — legacy 7-category Hamming-1 view (`<source>_pairs.pkl`)
 - Per-source data summaries (scaffold, monomer vocabulary, library structure):
   [`kelly-summary.md`](kelly-summary.md),
   [`townsend-summary.md`](townsend-summary.md),

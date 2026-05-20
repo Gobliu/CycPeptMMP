@@ -1,14 +1,14 @@
 """Single-peptide regression model: shared backbone + scalar head.
 
-Mirrors the structure of ``src.mmp_model``: the backbone layer
+Mirrors the structure of ``src.pair_model``: the backbone layer
 (chemprop2d / painn3d / attentivefp / gin_vn / graphgps) lives in
 ``src.networks.backbones``; this module composes it with the scalar head
-and provides the ``SPModel`` top-level wrapper.
+and provides the ``SingleModel`` top-level wrapper.
 
   ScalarHead : one peptide feature tensor -> predicted scalar y.
                Single ``nn.Linear(in_dim, 1)``; forward squeezes to (B,).
 
-  SPModel    : composes Backbone (via ``build_backbone``) + ScalarHead.
+  SingleModel    : composes Backbone (via ``build_backbone``) + ScalarHead.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from src.networks.backbones import build_backbone
 class ScalarHead(nn.Module):
     """Maps a per-peptide feature vector to predicted scalar y.
 
-    Mirrors ``PairHead`` in ``src.mmp_model``: 3 linear layers (2 hidden +
+    Mirrors ``PairHead`` in ``src.pair_model``: 3 linear layers (2 hidden +
     1 output) with ReLU + dropout between them; hidden width is fixed at
     ``2 * in_dim`` so head capacity scales with the backbone output.
 
@@ -56,7 +56,7 @@ class ScalarHead(nn.Module):
 # ---------------------------------------------------------------------------
 # Composed model
 # ---------------------------------------------------------------------------
-class SPModel(nn.Module):
+class SingleModel(nn.Module):
     """Backbone + ScalarHead, composed.
 
     forward(batch) -> (B,) scalar predictions, one per peptide in ``batch``.

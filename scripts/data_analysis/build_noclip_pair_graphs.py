@@ -3,12 +3,12 @@
 Drops every pair edge whose endpoint is a clipped peptide
 (``|PAMPA_norm| == 1.0``). PAMPA values were clipped to ``[-1, 1]`` at
 CSV-prep time; a pair edge with a clipped endpoint has a ``pampa_diff``
-that is a lower bound on the true Delta_y rather than its true value. MMP
+that is a lower bound on the true Delta_y rather than its true value. Pair
 training that wants to avoid this lower-bound bias points its config's
 ``data.sources.<src>.graph_pkl`` at the noclip variant.
 
-The clipping filter is purely offline and per-source. The MMP training
-loader (``src.mmp_edge_sampler.load_edge_pools``) is unaware — it reads
+The clipping filter is purely offline and per-source. The Pair training
+loader (``src.pair_edge_sampler.load_edge_pools``) is unaware — it reads
 whichever PKL the config points at.
 
 Reproduces the on-disk noclip PKLs exactly:
@@ -24,7 +24,7 @@ import pandas as pd
 _DATA_DIR = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 
 # Master peptide table — source of truth for ``PAMPA_norm``. Same CSV used
-# by all MMP training configs.
+# by all Pair training configs.
 _PEPTIDE_CSV = _DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
 
 # Sources whose pair graphs participate in the noclip multi-source sweeps.

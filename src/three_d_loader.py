@@ -1,11 +1,11 @@
-"""3D featurizer for both SP and MMP training (painn3d backbone).
+"""3D featurizer for both Single and Pair training (painn3d backbone).
 
 Loads the preprocessed trajectory cache (built by
 ``scripts/preprocess_trajectories.py``) and exposes:
   * per-peptide ``(h, x, edges)`` featurization via ``_PerEpochFrameSampler``
     — random-frame sampling at training, deterministic rep-frame at eval.
   * ``collate(pids)`` -> batched dict consumed by PaiNN backbones.
-  * SP-style ``iter_peptide_batches(...)`` yielding ``(batch, y)``.
+  * Single-style ``iter_peptide_batches(...)`` yielding ``(batch, y)``.
   * mode switching via ``set_train_mode()`` / ``set_eval_mode()``.
 
 Module file name uses ``three_d_`` because Python rejects modules whose
@@ -184,10 +184,10 @@ class Loader3D:
     frame_seed : int
         Seed for the frame-sampling RNG.
     target_col : str, optional
-        Per-peptide regression target column. Required for SP training.
+        Per-peptide regression target column. Required for Single training.
     sources : dict, optional
         Pair-graph source spec. When provided, ``self.edge_pools`` and
-        ``self.peptide_source`` are populated for MMP training.
+        ``self.peptide_source`` are populated for Pair training.
     """
 
     def __init__(
@@ -273,7 +273,7 @@ class Loader3D:
         self.train_pids: list[int] = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "train"]
         self.val_pids: list[int]   = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "val"]
         self.test_pids: list[int]  = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "test"]
-        self.failed_ids: set[int]  = failed_ids   # exposed so MMP can drop incident edges
+        self.failed_ids: set[int]  = failed_ids   # exposed so Pair can drop incident edges
 
         self._target_col = target_col
         if target_col is not None:
@@ -293,10 +293,10 @@ class Loader3D:
             len(failed_ids),
         )
 
-        # MMP-side: load pair-graph + bucket edges by regime, dropping
+        # Pair-side: load pair-graph + bucket edges by regime, dropping
         # edges incident to peptides missing from the cache.
         if sources is not None:
-            from src.mmp_edge_sampler import load_edge_pools
+            from src.pair_edge_sampler import load_edge_pools
             self.edge_pools, self.peptide_source = load_edge_pools(
                 split_csv, sources, split_k,
                 featurized_pids=set(self.all_pids),
@@ -328,7 +328,7 @@ class Loader3D:
         shuffle: bool,
         seed: int,
     ) -> Iterator[tuple[dict, torch.Tensor]]:
-        """SP-style iterator over a list of pids."""
+        """Single-style iterator over a list of pids."""
         if self._target_col is None:
             raise RuntimeError(
                 "Loader3D.iter_peptide_batches requires target_col at init"

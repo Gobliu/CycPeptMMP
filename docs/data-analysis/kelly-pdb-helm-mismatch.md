@@ -10,7 +10,7 @@ agree with the published Kelly 2021 SI; the PDB is the broken artifact.
 
 These 9 IDs are excluded from `data/kelly_data_split_hexane+water_noH_chemprop72d.pt`
 by `scripts/preprocess_trajectories.py` (see `KNOWN_BAD_KELLY_IDS`). The
-PaiNN-side MMP-3D loader (`src/three_d_loader.py`)
+PaiNN-side Pair-3D loader (`src/three_d_loader.py`)
 drops pair-graph edges incident to these 9 via the existing
 "missing-from-cache" path.
 
