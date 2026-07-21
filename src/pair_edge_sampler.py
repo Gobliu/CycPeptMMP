@@ -130,6 +130,7 @@ def load_edge_pools(
     sources: dict[str, dict],
     split_k: int,
     featurized_pids: set[int] | None = None,
+    clamp_min_absdiff: float | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[int, str]]:
     """Load multi-source pair-graph PKLs + bucket edges by regime.
 
@@ -142,6 +143,13 @@ def load_edge_pools(
                     Edges incident to a pid NOT in this set are dropped
                     before regime bucketing. Used by the 3D pipeline where
                     some peptides are excluded from the trajectory cache.
+        clamp_min_absdiff: optional out-range edge filter (used with CLIP graphs
+                    to keep censored edges). ``None`` (default) = no filter.
+                    When set, keep in-range edges (neither endpoint clipped) plus
+                    *significant* clamp-vs-interior edges (exactly one endpoint at
+                    ``|PAMPA_norm| == 1`` and ``|pampa_diff| > clamp_min_absdiff``);
+                    drop both-clamped (direction undetermined) and near-floor
+                    one-clamped (direction within noise). No-op on noclip graphs.
 
     Returns:
         edge_pools     : {regime -> edge DataFrame} for the 5 usable regimes.
@@ -182,6 +190,26 @@ def load_edge_pools(
                 n_dropped_missing,
             )
 
+    # Out-range edge filter (opt-in; see clamp_min_absdiff in the docstring).
+    # Keep in-range + significant clamp-vs-interior edges; drop both-clamped and
+    # near-floor one-clamped. Requires pampa_i / pampa_j / pampa_diff columns
+    # (present in every pair-graph pkl). No-op on noclip graphs (no clamped edges).
+    if clamp_min_absdiff is not None:
+        ci = edges["pampa_i"].astype(float).abs() == 1.0
+        cj = edges["pampa_j"].astype(float).abs() == 1.0
+        one_clamped  = ci ^ cj
+        both_clamped = ci & cj
+        significant  = edges["pampa_diff"].astype(float).abs() > clamp_min_absdiff
+        keep = (~ci & ~cj) | (one_clamped & significant)
+        logging.info(
+            "load_edge_pools: clamp_min_absdiff=%.3f -> keep %d/%d edges "
+            "(drop %d both-clamped, %d near-floor one-clamped; %d sig clamp-vs-interior kept)",
+            clamp_min_absdiff, int(keep.sum()), len(edges),
+            int(both_clamped.sum()), int((one_clamped & ~significant).sum()),
+            int((one_clamped & significant).sum()),
+        )
+        edges = edges[keep].reset_index(drop=True)
+
     regimes_per_edge: list[str | None] = []
     for u, v in zip(edges["id_i"], edges["id_j"]):
         if u not in roles or v not in roles:
@@ -217,13 +245,16 @@ class PairEdgeSampler:
     """Iterate R1 training-pool edges in batches; yields pair-style batches.
 
     Per yielded batch:
-        (batch, idx_A, idx_B, delta_y)
+        (batch, idx_A, idx_B, delta_y, pampa_i, pampa_j)
 
     where ``batch`` is the result of ``collate_fn(pids)`` over the 2*B
     peptides in this batch — A peptides at positions ``[0, B)`` and B
     peptides at ``[B, 2*B)``. ``idx_A`` / ``idx_B`` index into the
     per-peptide feature tensor produced by the backbone over those 2*B
     peptides. ``delta_y`` is a 1-d float tensor of ``pampa_diff`` values.
+    ``pampa_i`` / ``pampa_j`` are the two endpoints' ``PAMPA_norm`` values
+    (so an out-range/censored loss can tell which endpoint is clamped and
+    on which side); plain MSE consumers just ignore them.
 
     Sampling: **node-uniform**. Each batch slot deterministically cycles
     through R1-pool peptides in shuffled order (no replacement at peptide
@@ -309,4 +340,6 @@ class PairEdgeSampler:
         idx_A = torch.arange(0, n,     dtype=torch.long)
         idx_B = torch.arange(n, 2 * n, dtype=torch.long)
         delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32)
-        return batch, idx_A, idx_B, delta_y
+        pampa_i = torch.tensor(rows["pampa_i"].values, dtype=torch.float32)
+        pampa_j = torch.tensor(rows["pampa_j"].values, dtype=torch.float32)
+        return batch, idx_A, idx_B, delta_y, pampa_i, pampa_j

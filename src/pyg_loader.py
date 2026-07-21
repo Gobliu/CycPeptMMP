@@ -94,6 +94,7 @@ class PyGLoader:
         rwse_walk_length: int | None = None,
         sources: dict[str, dict] | None = None,
         allowed_pids: set[int] | None = None,
+        clamp_min_absdiff: float | None = None,
     ) -> None:
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
@@ -173,6 +174,7 @@ class PyGLoader:
             self.edge_pools, self.peptide_source = load_edge_pools(
                 split_csv, sources, split_k,
                 featurized_pids=set(self.all_pids),
+                clamp_min_absdiff=clamp_min_absdiff,
             )
 
     # -----------------------------------------------------------------------

@@ -74,7 +74,9 @@ NOCLIP_SOURCES = {
 DELTA_REGIMES = ("R2_val", "R2_test", "R3_val", "R3_test")
 Y_GROUPS      = ("val", "test")
 
-TAU      = 0.43   # PR-AUC cutoff for pair-Delta (directional-pair detection)
+TAU      = 0.21   # PR-AUC cutoff for pair-Delta on SCALED pampa_diff: 90% noise-floor
+                 # threshold (= 0.43 RAW). Was 0.43 (raw value on scaled Δ) = ~2x too strict.
+                 # See docs/design/noise-floor-derivation.md.
 Y_CUTOFF = 0.0    # PR-AUC cutoff for per-peptide y (PAMPA_norm midpoint)
 
 CSV_COLUMNS = (

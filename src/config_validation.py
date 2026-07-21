@@ -50,6 +50,12 @@ def validate_config(cfg: Any) -> None:
     _validate_head(head)
     _validate_training(training)
 
+    # `loss` is optional for backward compat (absent == plain MSE, the prior
+    # behavior); validated strictly when present. The Single trainer requires
+    # it explicitly. Pair ignores it (always swap-augmented MSE on Delta_y).
+    if "loss" in cfg:
+        _validate_loss(_require_mapping(cfg, "loss", "config"))
+
     backbone_block = _require_mapping(backbone, kind, "backbone")
     if kind == "chemprop2d":
         _validate_chemprop2d(backbone_block)
@@ -102,6 +108,13 @@ def _validate_data_common(d: dict) -> None:
             raise ValueError(
                 f"data.sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; "
                 f"got {cfg['pair_dist_cutoff']}"
+            )
+    # Optional out-range edge filter (Pair significance_bce). null/absent == off.
+    if d.get("clamp_min_absdiff") is not None:
+        v = d["clamp_min_absdiff"]
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
+            raise ValueError(
+                f"data.clamp_min_absdiff must be a positive number or null; got {v!r}"
             )
 
 
@@ -177,6 +190,29 @@ def _validate_graphgps(c: dict) -> None:
         )
 
 
+def _validate_loss(l: dict) -> None:
+    kind = _require(l, "kind", "loss", str)
+    if kind not in ("mse", "censored_mse", "significance_bce"):
+        raise ValueError(
+            "loss.kind must be 'mse', 'censored_mse' (Single) or "
+            f"'significance_bce' (Pair); got {kind!r}"
+        )
+    if kind == "censored_mse":
+        lo = _require(l, "censor_lo", "loss", (int, float))
+        hi = _require(l, "censor_hi", "loss", (int, float))
+        if lo >= hi:
+            raise ValueError(
+                f"loss.censor_lo ({lo}) must be < loss.censor_hi ({hi})"
+            )
+    if kind == "significance_bce":
+        se = _require(l, "se_diff", "loss", (int, float))
+        if se <= 0:
+            raise ValueError(f"loss.se_diff must be > 0; got {se}")
+        eps = _require(l, "label_eps", "loss", (int, float))
+        if not 0.0 < eps < 0.5:
+            raise ValueError(f"loss.label_eps must be in (0, 0.5); got {eps}")
+
+
 def _validate_head(h: dict) -> None:
     # `hidden_dim` removed: both heads compute h = 2 * in_dim internally
     # (see src/pair_model.py::PairHead and src/single_model.py::ScalarHead).
@@ -193,6 +229,8 @@ def _validate_training(t: dict) -> None:
     _require(t, "final_lr",      "training", (int, float))
     _require(t, "max_epochs",    "training", int)
     _require(t, "patience",      "training", int)
+    if "balance_censored_sides" in t:
+        _require(t, "balance_censored_sides", "training", bool)
 
 
 # ---------------------------------------------------------------------------

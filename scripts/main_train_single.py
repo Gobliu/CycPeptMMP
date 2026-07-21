@@ -44,6 +44,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config                        # noqa: E402
 from src.single_model import SingleModel                                          # noqa: E402
+from src.censored_loss import censored_mae, censored_mse                  # noqa: E402
 from src.utils import seed_everything, get_next_version                   # noqa: E402
 
 
@@ -202,6 +203,9 @@ def main() -> None:
     from src.pair_edge_sampler import load_pair_graph_pids
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
     loader = hooks["build_loader"](cfg, allowed_pids)
+    _log_censor_stats(loader, cfg)
+    if cfg["training"].get("balance_censored_sides", False):
+        _balance_censored_sides(loader, cfg)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     logging.info("model: %s | params=%d", kind, sum(p.numel() for p in model.parameters()))
 
@@ -221,6 +225,7 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
     patience  = cfg["training"]["patience"]
     batch_size = cfg["training"]["batch_size"]
     seed_base = cfg["training"]["seed"]
+    train_loss_fn, val_metric_fn = _build_loss_fns(cfg)
 
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg["training"]["init_lr"])
     scheduler = _make_warmup_cosine_lr(
@@ -242,8 +247,9 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
     for epoch in range(epochs):
         train_loss = _train_one_epoch(
             model, loader, hooks, optimizer, device, batch_size, seed_base + epoch,
+            train_loss_fn,
         )
-        val_mae = _eval_mae(model, loader, hooks, device, batch_size)
+        val_mae = _eval_metric(model, loader, hooks, device, batch_size, val_metric_fn)
         cur_lr = optimizer.param_groups[0]["lr"]
         scheduler.step()
         with log_path.open("a") as fh:
@@ -275,7 +281,8 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
     return best_val_mae
 
 
-def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) -> float:
+def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed,
+                     train_loss_fn) -> float:
     model.train()
     hooks["set_train_mode"](loader)
     total_loss, total_n = 0.0, 0
@@ -286,7 +293,7 @@ def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) 
         y = y.to(device)
         optimizer.zero_grad()
         pred = model(batch_in)
-        loss = nn.functional.mse_loss(pred, y)
+        loss = train_loss_fn(pred, y)
         loss.backward()
         optimizer.step()
         n = y.size(0)
@@ -296,24 +303,114 @@ def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed) 
 
 
 @torch.no_grad()
-def _eval_mae(model, loader, hooks, device, batch_size) -> float:
+def _eval_metric(model, loader, hooks, device, batch_size, val_metric_fn) -> float:
+    """Mean val metric (plain MAE for mse; censored MAE for censored_mse).
+
+    Early stopping tracks this, so it matches the training objective —
+    the censored metric does not penalize predicting past a clip bound.
+    """
     model.eval()
     hooks["set_eval_mode"](loader)
-    abs_err, n = 0.0, 0
+    metric_sum, n = 0.0, 0
     for batch_in, y in loader.iter_peptide_batches(
         loader.val_pids, batch_size, shuffle=False, seed=0,
     ):
         batch_in = hooks["to_device"](batch_in, device)
         y = y.to(device)
         pred = model(batch_in)
-        abs_err += (pred - y).abs().sum().item()
-        n += y.size(0)
-    return abs_err / max(n, 1)
+        bs = y.size(0)
+        metric_sum += val_metric_fn(pred, y).item() * bs
+        n += bs
+    return metric_sum / max(n, 1)
 
 
 # ===========================================================================
 # Helpers
 # ===========================================================================
+def _build_loss_fns(cfg: dict):
+    """Return (train_loss_fn, val_metric_fn), each ``(pred, y) -> scalar``.
+
+    ``loss.kind``:
+      mse          — train MSE, early-stop plain MAE (prior default).
+      censored_mse — train censored MSE, early-stop censored MAE, treating the
+                     PAMPA_norm clip bounds as one-sided constraints
+                     (see src/censored_loss.py).
+    """
+    if "loss" not in cfg:
+        raise KeyError(
+            "config missing required 'loss' section (loss.kind: mse | censored_mse)"
+        )
+    loss_cfg = cfg["loss"]
+    kind = loss_cfg["kind"]
+    if kind == "mse":
+        return (
+            lambda pred, y: nn.functional.mse_loss(pred, y),
+            lambda pred, y: (pred - y).abs().mean(),
+        )
+    if kind == "censored_mse":
+        lo = float(loss_cfg["censor_lo"])
+        hi = float(loss_cfg["censor_hi"])
+        return (
+            lambda pred, y: censored_mse(pred, y, lo, hi),
+            lambda pred, y: censored_mae(pred, y, lo, hi),
+        )
+    raise ValueError(f"loss.kind must be 'mse' or 'censored_mse'; got {kind!r}")
+
+
+def _balance_censored_sides(loader, cfg: dict) -> None:
+    """Duplicate upper-censored (y >= censor_hi) TRAIN peptides until their
+    count matches the lower-censored (y <= censor_lo) count, balancing the two
+    one-sided censored tails. Only extends ``loader.train_pids`` (val/test
+    untouched); the appended pids are the same molecules sampled again per
+    epoch (oversampling). Duplicates cycle through the upper-censored pids."""
+    lo = float(cfg["loss"]["censor_lo"])
+    hi = float(cfg["loss"]["censor_hi"])
+    pids = list(loader.train_pids)
+    ys = loader.y_tensor(pids).tolist()
+    lo_pids = [p for p, y in zip(pids, ys) if y <= lo]
+    hi_pids = [p for p, y in zip(pids, ys) if y >= hi]
+    n_lo, n_hi = len(lo_pids), len(hi_pids)
+    if n_hi == 0:
+        raise ValueError(
+            "balance_censored_sides: no upper-censored (y >= censor_hi) train "
+            "peptides to duplicate — check the clip pool and loss.censor_hi."
+        )
+    n_add = n_lo - n_hi
+    if n_add <= 0:
+        logging.info(
+            "balance_censored_sides: upper (%d) already >= lower (%d); no duplication",
+            n_hi, n_lo,
+        )
+        return
+    dups = [hi_pids[i % n_hi] for i in range(n_add)]
+    loader.train_pids = pids + dups
+    logging.info(
+        "balance_censored_sides: upper-censored %d -> %d (each ~%.1fx) to match "
+        "lower %d; train pool %d -> %d",
+        n_hi, n_hi + n_add, (n_hi + n_add) / n_hi, n_lo, len(pids), len(loader.train_pids),
+    )
+
+
+def _log_censor_stats(loader, cfg: dict) -> None:
+    """Log the loss kind and, for censored_mse, how many train/val peptides
+    sit on a clip bound — i.e. how many points the censored loss actually
+    affects. Zero on the noclip pool, where censored_mse == mse."""
+    loss_cfg = cfg["loss"]
+    if loss_cfg["kind"] != "censored_mse":
+        logging.info("loss: %s", loss_cfg["kind"])
+        return
+    lo, hi = float(loss_cfg["censor_lo"]), float(loss_cfg["censor_hi"])
+    for role, pids in (("train", loader.train_pids), ("val", loader.val_pids)):
+        y = loader.y_tensor(pids)
+        n_lo = int((y <= lo).sum())
+        n_hi = int((y >= hi).sum())
+        logging.info(
+            "loss: censored_mse (lo=%.2f hi=%.2f) | %s pool: %d at lower bound, "
+            "%d at upper bound, of %d",
+            lo, hi, role, n_lo, n_hi, len(pids),
+        )
+
+
 def _make_warmup_cosine_lr(optimizer, warmup_epochs, total_epochs,
                            init_lr, max_lr, final_lr):
     """Linear warmup init_lr -> max_lr over ``warmup_epochs``, then cosine

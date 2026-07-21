@@ -136,6 +136,8 @@ bash scripts/train_pair_chemprop_noclip_all_splits.sh
 
 ### Experiment
 - `docs/experiment/pampa-clipping-effect-on-pair-graph-training.md`
+- `docs/experiment/censored-peptides-hurt-single-inrange-prediction.md`
+- `docs/experiment/pair-vs-single-directional-confidence-keep-outrange.md`
 
 ### Publication
 - `docs/publication-readiness-pair-graph.md`

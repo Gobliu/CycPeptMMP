@@ -37,6 +37,13 @@ data:
       pair_dist_cutoff: 3
   frame_envs: [hexane, water]    # painn3d only
   cutoff:     5.0                # painn3d only — radius-graph cutoff in Å
+  # Pair significance_bce only: out-range edge filter on CLIP graphs. Keep
+  # in-range edges + clamp-vs-interior edges with |pampa_diff| > this value;
+  # drop both-clamped (direction undetermined) and near-floor one-clamped
+  # (direction within noise). null => no filter (the default; required non-null
+  # for loss.kind == significance_bce). 0.21 = 90%-decisive noise-floor threshold
+  # in scaled pampa_diff units (see docs/design/noise-floor-derivation.md).
+  clamp_min_absdiff: null
 
 backbone:
   kind: chemprop2d
@@ -72,6 +79,26 @@ backbone:
 head:
   dropout: 0.2
 
+loss:
+  # Loss selector. Which kinds are valid depends on the train script invoked:
+  #   Single (main_train_single.py): mse | censored_mse
+  #   Pair   (main_train_pair.py):   mse | significance_bce
+  #
+  #   mse             — plain MSE. Single: on PAMPA_norm. Pair: swap-augmented on
+  #                     Delta_y (requires noclip pair graphs).
+  #   censored_mse    — SINGLE only. Treat the PAMPA_norm clip bounds as one-sided
+  #                     constraints: a peptide at y == censor_lo (censor_hi) is a
+  #                     lower (upper) bound, not an exact target. Clip pool only.
+  #   significance_bce— PAIR only. Head output is a logit z; s = sigmoid(z) =
+  #                     P(A more permeable than B). Soft label t = Phi(Delta/se_diff);
+  #                     BCE-with-logits, one-sided (censored) for clamp-vs-interior
+  #                     edges. Requires CLIP pair graphs + data.clamp_min_absdiff.
+  kind: mse
+  censor_lo: -1.0     # censored_mse only
+  censor_hi:  1.0     # censored_mse only
+  se_diff:    0.13    # significance_bce only — SE of the scaled pampa_diff noise floor
+  label_eps:  0.02    # significance_bce only — soft-label smoothing: clamp t to [eps, 1-eps]
+
 training:
   seed:          42
   batch_size:    50
@@ -81,3 +108,7 @@ training:
   final_lr:      1.0e-4
   max_epochs:    2000
   patience:      200
+  # Single mode only: if true, duplicate upper-censored (y >= loss.censor_hi)
+  # TRAIN peptides up to the lower-censored (y <= loss.censor_lo) count, to
+  # balance the two one-sided censored tails. val/test untouched. Off by default.
+  balance_censored_sides: false

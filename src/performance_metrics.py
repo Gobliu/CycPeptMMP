@@ -9,10 +9,11 @@ Two parallel metric suites — same three metrics in each:
 The two suites differ only in what the inputs mean and whether the
 PR-AUC re-orients its score:
 
-  compute_metrics_delta(delta_pred, delta_true, regime, tau=0.43)
+  compute_metrics_delta(delta_pred, delta_true, regime, tau=0.21)
     Pair-level Delta_y. PR-AUC re-orients (flip rows where true < 0)
     so that directional pairs end up on the +-side; signed score after
-    re-orientation. cutoff = tau (default 0.43).
+    re-orientation. cutoff = tau (default 0.21 = 90% noise-floor threshold
+    on SCALED pampa_diff; = 0.43 raw PAMPA).
 
   compute_metrics_y(y_pred, y_true, group, cutoff=0.0)
     Per-peptide y. PR-AUC does NOT re-orient — y is on an absolute
@@ -35,7 +36,12 @@ from scipy.stats import spearmanr
 from sklearn.metrics import average_precision_score
 
 
-_TAU = 0.43
+# Decisive |Δ| threshold on SCALED pampa_diff (difference of PAMPA_norm values).
+# 90% coverage of the pair-difference noise floor: SE_diff = 0.13 (scaled),
+# tau = 1.645 * 0.13 ≈ 0.21. NB: the 0.43 previously used here is the RAW-PAMPA
+# threshold (0.43 raw = 0.21 scaled); applying 0.43 to scaled Δ was ~2x too
+# strict. See docs/design/noise-floor-derivation.md.
+_TAU = 0.21
 
 
 def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:

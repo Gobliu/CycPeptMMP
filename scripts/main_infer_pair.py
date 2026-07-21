@@ -2,16 +2,25 @@
 
 Pure inference, no metrics: for each ``split<k>/run_<v>`` under
 ``--baseline-dir``, load the config + best checkpoint, build the
-loader, run the model (symmetrized: 0.5 * (head(A,B) - head(B,A))) over
-every edge in ``loader.edge_pools[regime]``, and write
-``per_pair_predictions.pkl`` into the same run dir.
+loader, run the model over every edge in ``loader.edge_pools[regime]``,
+and write ``per_pair_predictions.pkl`` into the same run dir.
 
-Per-run pickle schema (one row per edge):
-    regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
-    [delta_y_pred_std if n_frames > 1, painn3d only]
+The output schema depends on the run's ``loss.kind`` (read from config.yaml):
 
-``delta_y_pred`` is the symmetrized scalar output of the pair head. No
-metric / aggregate / confusion-matrix logic — that's the downstream
+  mse (default) — regression head. Prediction = symmetrized Delta_y
+    ``0.5 * (head(A,B) - head(B,A))``. Per-row schema:
+        regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
+        [delta_y_pred_std if n_frames > 1, painn3d only]
+
+  significance_bce — logit head. Prediction = order-symmetrized directional
+    confidence ``s = 0.5 * (sigmoid(z_fwd) + (1 - sigmoid(z_swp)))`` =
+    P(i more permeable than j). Per-row schema:
+        regime, source, dis, id_i, id_j, confidence, delta_y_true,
+        pampa_i, pampa_j, zone, type
+    (``pampa_i`` / ``pampa_j`` let the downstream eval bucket edges into
+    in-range vs clamp-vs-interior. Multi-frame eval is not supported here.)
+
+No metric / aggregate / confusion-matrix logic — that's the downstream
 performance-analysis step.
 
 For painn3d, ``--n-frames > 1`` enables Cartesian multi-frame eval:
@@ -42,6 +51,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from src.pair_edge_sampler import REGIMES                # noqa: E402
 from src.pair_model import PairModel                       # noqa: E402
+from src.pair_significance_loss import combined_confidence  # noqa: E402
 from scripts.main_train_pair import _BACKEND              # noqa: E402
 
 
@@ -137,15 +147,22 @@ def _infer_one_run(
             f"n_frames={n_frames} only meaningful for painn3d; got kind={kind!r}"
         )
 
+    is_sig = cfg.get("loss", {}).get("kind", "mse") == "significance_bce"
+    if is_sig and n_frames > 1:
+        raise ValueError(
+            "significance_bce inference does not support multi-frame eval "
+            f"(n_frames={n_frames}); rerun with n_frames=1."
+        )
+
     backend = _BACKEND[kind]
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
-    val_metric_key = "R2_val/MAE"   # Pair is regression-only (classification removed)
+    val_metric_key = "R2_val/BCE" if is_sig else "R2_val/MAE"
     logging.info(
-        "split run %s (%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
-        run_dir.name, kind, n_frames, state["epoch"],
-        val_metric_key, state["metrics"][val_metric_key],
+        "split run %s (%s, loss=%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
+        run_dir.name, kind, "significance_bce" if is_sig else "mse", n_frames,
+        state["epoch"], val_metric_key, state["metrics"][val_metric_key],
     )
 
     loader = backend["build_loader"](cfg, _REPO_ROOT)
@@ -158,6 +175,34 @@ def _infer_one_run(
         edges = loader.edge_pools[regime]
         if len(edges) == 0:
             continue
+        delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
+        zones   = edges["zone"].tolist()
+        types   = [_extract_type(ev) for ev in edges["events"]]
+        sources = edges["library_i"].tolist()
+        dists   = edges["dis"].astype(int).tolist()
+
+        if is_sig:
+            confidence = _predict_edges_significance(
+                model, edges, loader, backend, device, batch_size=batch_size,
+            )
+            pampa_i = edges["pampa_i"].to_numpy(dtype=np.float64)
+            pampa_j = edges["pampa_j"].to_numpy(dtype=np.float64)
+            for k in range(len(edges)):
+                records.append({
+                    "regime":       regime,
+                    "source":       sources[k],
+                    "dis":          dists[k],
+                    "id_i":         int(edges.iloc[k]["id_i"]),
+                    "id_j":         int(edges.iloc[k]["id_j"]),
+                    "confidence":   float(confidence[k]),
+                    "delta_y_true": float(delta_true[k]),
+                    "pampa_i":      float(pampa_i[k]),
+                    "pampa_j":      float(pampa_j[k]),
+                    "zone":         zones[k],
+                    "type":         types[k],
+                })
+            continue
+
         if n_frames == 1:
             delta_pred, delta_pred_std = _predict_edges(
                 model, edges, loader, backend, device, batch_size=batch_size,
@@ -168,11 +213,6 @@ def _infer_one_run(
                 n_frames=n_frames, avg_mode=avg_mode, device=device,
                 batch_size=multiframe_batch_size,
             )
-        delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
-        zones   = edges["zone"].tolist()
-        types   = [_extract_type(ev) for ev in edges["events"]]
-        sources = edges["library_i"].tolist()
-        dists   = edges["dis"].astype(int).tolist()
         for k in range(len(edges)):
             rec = {
                 "regime":       regime,
@@ -225,6 +265,37 @@ def _predict_edges(model, edges, loader, backend, device, batch_size=256):
         np.concatenate(means) if means else np.zeros(0, dtype=np.float64),
         np.concatenate(stds)  if stds  else np.zeros(0, dtype=np.float64),
     )
+
+
+@torch.no_grad()
+def _predict_edges_significance(model, edges, loader, backend, device, batch_size=256):
+    """Order-symmetrized directional confidence P(i more permeable than j).
+
+    The significance head emits a logit; s = sigmoid(z). To cancel the
+    concat-head's input-order bias we symmetrize over the two orderings
+    (same formula the training loss uses at eval, ``combined_confidence``):
+
+        s = 0.5 * (sigmoid(head(f_i, f_j)) + (1 - sigmoid(head(f_j, f_i)))).
+
+    Returns confidence (n,) as a float64 numpy array in [0, 1].
+    """
+    model.eval()
+    edges = edges.reset_index(drop=True)
+    confs = []
+    for start in range(0, len(edges), batch_size):
+        rows = edges.iloc[start:start + batch_size]
+        batch_combined, idx_A, idx_B = backend["collate_eval"](loader, rows)
+        batch_combined = backend["to_device"](batch_combined, device)
+        idx_A = idx_A.to(device)
+        idx_B = idx_B.to(device)
+        features = model.backbone(batch_combined)                     # (2n, hidden)
+        f_A = features[idx_A]
+        f_B = features[idx_B]
+        z_fwd = model.head(f_A, f_B).squeeze(-1)
+        z_swp = model.head(f_B, f_A).squeeze(-1)
+        s = combined_confidence(z_fwd, z_swp)
+        confs.append(s.cpu().numpy().astype(np.float64))
+    return np.concatenate(confs) if confs else np.zeros(0, dtype=np.float64)
 
 
 @torch.no_grad()
