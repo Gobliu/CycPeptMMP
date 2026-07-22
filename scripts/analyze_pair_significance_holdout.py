@@ -215,7 +215,7 @@ def _pr_f1(conf: np.ndarray, y: np.ndarray, thr: float) -> tuple[float, float, f
 
 def _report_f1(df: pd.DataFrame) -> None:
     """Directional detection as a decision: positive = truly i>j (delta_y_true>0),
-    score = confidence P(i>j). Reports average precision (threshold-free) and
+    score = confidence P(i>j). Reports PR-AUC (average precision; threshold-free) and
     precision / recall / F1 at confidence cutoffs — "if you only act on >cutoff
     confident calls, how precise, and how many do you catch?" — pair vs single,
     over the pooled (ALL-regime) decisive edges. Exposes single's overconfidence:
@@ -245,7 +245,7 @@ def _report_f1(df: pd.DataFrame) -> None:
                          if len(np.unique(yk)) == 2 else float("nan"))
         print(f"\n=== {label}  |  n_dec={int(base.sum())}  |  "
               f"prevalence(i>j)={prev:.3f}  |  "
-              f"AP: pair={fmt(ap['pair'])}  single={fmt(ap['single'])} ===")
+              f"PR-AUC: pair={fmt(ap['pair'])}  single={fmt(ap['single'])} ===")
         rows = []
         for thr in F1_THRESHOLDS:
             cells = [f"{thr:.2f}"]

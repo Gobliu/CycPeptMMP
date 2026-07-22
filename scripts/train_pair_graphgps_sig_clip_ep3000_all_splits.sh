@@ -11,7 +11,13 @@ set -uo pipefail
 
 BACKBONE=graphgps
 RUN_NAME=pair_graphgps_sig_clip_ep3000
-MAX_EPOCHS=3000
+# graphgps is a slow converger (val peaks ~2868) — the 3000 early-stop cap was
+# too tight (peak+200 > 3000, so it hit the cap instead of early-stopping). Raise
+# the cap to 6000 but PIN the LR cosine horizon at 3000 (lr_cosine_epochs), so the
+# schedule is identical to the other backbones and the extra cap epochs just run
+# at final_lr — giving room for a clean early-stop without changing dynamics.
+MAX_EPOCHS=6000
+LR_COSINE_EPOCHS=3000
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_NAME=$([ "${BACKBONE}" = "chemprop2d" ] && echo chemprop || echo mmp-unified)
@@ -35,6 +41,7 @@ for split in 0 1 2 3 4 5 6 7 8 9; do
         --set  "data.split_k=${split}" \
         --set  "paths.experiments_dir=experiments/${RUN_NAME}/split${split}" \
         --set  "training.max_epochs=${MAX_EPOCHS}" \
+        --add  "training.lr_cosine_epochs=${LR_COSINE_EPOCHS}" \
         --set  "loss.kind=significance_bce" \
         --set  "data.clamp_min_absdiff=0.21" \
         --clip

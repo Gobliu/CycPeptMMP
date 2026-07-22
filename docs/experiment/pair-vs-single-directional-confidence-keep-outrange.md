@@ -4,9 +4,9 @@
 confidence* task — predict `s = P(peptide i is more permeable than j)`. On a
 10-split chemprop sweep (531k test edges), keeping the censored/out-range data
 in both models, the **calibration-free metrics** — direction accuracy, ROC-AUC,
-average precision, which use no threshold and no recalibration — show the pair
+PR-AUC (average precision), which use no threshold and no recalibration — show the pair
 model beating the single baseline **overall and in-range** (dir_acc 0.950 vs
-0.917, AUC 0.987 vs 0.971, AP 0.988 vs 0.970) and **tying on the out-range
+0.917, AUC 0.987 vs 0.971, PR-AUC 0.988 vs 0.970) and **tying on the out-range
 (clamp-vs-interior) edges**. That is the load-bearing result. Separately, once
 both confidences are recalibrated (standard temperature scaling — optional
 polish, not the headline), pair also wins the thresholded decision metric F1.
@@ -88,13 +88,13 @@ on the *decisive* subset (`|pampa_diff| > 0.21`, the 90% noise-floor threshold
 
 These three metrics depend only on the **ranking** of the confidences, not their
 absolute scale: direction accuracy (is the confident side the right side, at the
-0.5 line), ROC-AUC, and average precision (AP). They use **no threshold and no
+0.5 line), ROC-AUC, and PR-AUC (average precision). They use **no threshold and no
 recalibration**, and they never touch the val set — so they are the clean,
 load-bearing comparison.
 
 ```
 ┌───────────────────┬────────┬──────────┬────────┬────────┐
-│ bucket            │ model  │ dir_acc  │  AUC   │   AP   │
+│ bucket            │ model  │ dir_acc  │  AUC   │ PR-AUC │
 ├───────────────────┼────────┼──────────┼────────┼────────┤
 │ TOTAL (all)       │ pair   │  0.950   │ 0.987  │ 0.988  │
 │                   │ single │  0.917   │ 0.971  │ 0.970  │
@@ -103,8 +103,8 @@ load-bearing comparison.
 │ clamp-vs-interior │ pair   │  0.918   │ 0.976  │ 0.973  │
 │                   │ single │  0.904   │ 0.971  │ 0.965  │
 └───────────────────┴────────┴──────────┴────────┴────────┘
- in_range : pair clearly ahead (dir_acc +0.038, AUC +0.018, AP +0.018)
- clamp    : ~tie             (dir_acc +0.014, AUC +0.005, AP +0.008)
+ in_range : pair clearly ahead (dir_acc +0.038, AUC +0.018, PR-AUC +0.018)
+ clamp    : ~tie             (dir_acc +0.014, AUC +0.005, PR-AUC +0.008)
  TOTAL    : pair ahead, driven by the in_range bulk
 ```
 
@@ -137,7 +137,7 @@ different confidence scales, not a capability gap.
 
 **Fix = temperature scaling** (Guo et al. 2017): rescale the logit,
 `s' = sigmoid(logit(s) / T)`, fitting one scalar `T` per model. Monotonic, so
-it does not change dir_acc / AUC / AP at all — only the confidence values (hence
+it does not change dir_acc / AUC / PR-AUC at all — only the confidence values (hence
 F1 / Brier) move.
 
 Protocol (matters — an earlier "leave-one-split-out" idea is wrong here):
@@ -179,7 +179,7 @@ not change, and is not needed for, the headline in §3.
 ## 5. What it means
 
 - **In-range: pair is meaningfully better** — the calibration-free metrics
-  (dir_acc, AUC, AP) all agree, no recalibration required.
+  (dir_acc, AUC, PR-AUC) all agree, no recalibration required.
 - **Out-range (clamp-vs-interior): a genuine tie.** These edges are directionally
   *easy* — one peptide is at an extreme, so even single's regressed-to-mean
   prediction lands on the right side. Both models nail them.
@@ -221,7 +221,7 @@ bash scripts/train_pair_chemprop_sig_clip_ep3000_all_splits.sh
 # 2. Inference -> per_pair_predictions.pkl (confidence schema) for all splits.
 python scripts/main_infer_pair.py --baseline-dir experiments/pair_chemprop_sig_clip_ep3000
 
-# 3. Pooled eval: calibration-free (dir_acc/AUC/AP) + raw F1 tables, pair vs single.
+# 3. Pooled eval: calibration-free (dir_acc/AUC/PR-AUC) + raw F1 tables, pair vs single.
 #    Single baseline = single_chemprop_censored_clip_ep3000 (constant in the script).
 python scripts/analyze_pair_significance_holdout.py   # run in mmp-unified
 ```

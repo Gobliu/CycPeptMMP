@@ -231,6 +231,16 @@ def _validate_training(t: dict) -> None:
     _require(t, "patience",      "training", int)
     if "balance_censored_sides" in t:
         _require(t, "balance_censored_sides", "training", bool)
+    # Optional: LR cosine decay horizon, decoupled from max_epochs (the early-stop
+    # cap). Absent => equals max_epochs (plain warmup+cosine). When present it must
+    # be a positive int <= max_epochs (cosine over lr_cosine_epochs, then hold
+    # final_lr to the cap).
+    if "lr_cosine_epochs" in t:
+        lce = _require(t, "lr_cosine_epochs", "training", int)
+        if lce <= 0 or lce > t["max_epochs"]:
+            raise ValueError(
+                f"training.lr_cosine_epochs must be in 1..max_epochs ({t['max_epochs']}); got {lce}"
+            )
 
 
 # ---------------------------------------------------------------------------

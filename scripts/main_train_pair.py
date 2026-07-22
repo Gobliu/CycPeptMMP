@@ -659,10 +659,26 @@ def main(config_path: pathlib.Path) -> None:
     # training.warmup_epochs > 0, switch to chemprop-style Noam:
     # LinearLR warmup from init_lr to max_lr (the peak), then CosineAnnealingLR
     # from max_lr to final_lr.
+    #
+    # `training.lr_cosine_epochs` (default = max_epochs) sets the cosine decay
+    # HORIZON, decoupled from `max_epochs` (which is only the early-stop cap).
+    # When lr_cosine_epochs < max_epochs, the cosine decays over lr_cosine_epochs
+    # and the LR then HOLDS at final_lr for the remaining cap epochs (a
+    # ConstantLR phase) — so raising the early-stop cap does NOT stretch or
+    # revive the LR schedule. With the default (== max_epochs) the behavior is
+    # identical to the plain warmup+cosine.
     warmup_epochs = int(cfg["training"].get("warmup_epochs", 0))
     init_lr       = float(cfg["training"].get("init_lr",  cfg["training"]["max_lr"]))
     final_lr      = float(cfg["training"].get("final_lr", 0.0))
     max_lr        = float(cfg["training"]["max_lr"])
+    max_epochs    = int(cfg["training"]["max_epochs"])
+    lr_cosine_epochs = int(cfg["training"].get("lr_cosine_epochs", max_epochs))
+    hold = None
+    if lr_cosine_epochs < max_epochs:
+        # Constant final_lr for epochs [lr_cosine_epochs, max_epochs).
+        hold = torch.optim.lr_scheduler.ConstantLR(
+            optimizer, factor=max(final_lr / max_lr, 1e-12), total_iters=max_epochs,
+        )
     if warmup_epochs > 0:
         warmup = torch.optim.lr_scheduler.LinearLR(
             optimizer,
@@ -672,25 +688,46 @@ def main(config_path: pathlib.Path) -> None:
         )
         decay = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer,
-            T_max=max(1, cfg["training"]["max_epochs"] - warmup_epochs),
+            T_max=max(1, lr_cosine_epochs - warmup_epochs),
             eta_min=final_lr,
         )
-        scheduler = torch.optim.lr_scheduler.SequentialLR(
-            optimizer, schedulers=[warmup, decay], milestones=[warmup_epochs],
-        )
-        logging.info(
-            "LR schedule: noam-like — warmup (%d ep, %.1e -> %.1e) then cosine to %.1e over %d ep",
-            warmup_epochs, init_lr, max_lr, final_lr,
-            cfg["training"]["max_epochs"] - warmup_epochs,
-        )
+        if hold is not None:
+            scheduler = torch.optim.lr_scheduler.SequentialLR(
+                optimizer, schedulers=[warmup, decay, hold],
+                milestones=[warmup_epochs, lr_cosine_epochs],
+            )
+            logging.info(
+                "LR schedule: warmup (%d ep, %.1e -> %.1e), cosine to %.1e over %d ep, "
+                "then HOLD %.1e to the %d-ep early-stop cap",
+                warmup_epochs, init_lr, max_lr, final_lr,
+                lr_cosine_epochs - warmup_epochs, final_lr, max_epochs,
+            )
+        else:
+            scheduler = torch.optim.lr_scheduler.SequentialLR(
+                optimizer, schedulers=[warmup, decay], milestones=[warmup_epochs],
+            )
+            logging.info(
+                "LR schedule: noam-like — warmup (%d ep, %.1e -> %.1e) then cosine to %.1e over %d ep",
+                warmup_epochs, init_lr, max_lr, final_lr, lr_cosine_epochs - warmup_epochs,
+            )
     else:
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=cfg["training"]["max_epochs"], eta_min=final_lr,
+        decay = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=lr_cosine_epochs, eta_min=final_lr,
         )
-        logging.info(
-            "LR schedule: cosine — %.1e -> %.1e over %d ep (no warmup)",
-            max_lr, final_lr, cfg["training"]["max_epochs"],
-        )
+        if hold is not None:
+            scheduler = torch.optim.lr_scheduler.SequentialLR(
+                optimizer, schedulers=[decay, hold], milestones=[lr_cosine_epochs],
+            )
+            logging.info(
+                "LR schedule: cosine %.1e -> %.1e over %d ep then HOLD %.1e to the %d-ep cap (no warmup)",
+                max_lr, final_lr, lr_cosine_epochs, final_lr, max_epochs,
+            )
+        else:
+            scheduler = decay
+            logging.info(
+                "LR schedule: cosine — %.1e -> %.1e over %d ep (no warmup)",
+                max_lr, final_lr, lr_cosine_epochs,
+            )
 
     # 5. CSV metrics + inline early stopping. (TensorBoard removed; analysis
     # downstream reads training_log.csv via pandas, same as the Single pipeline.)

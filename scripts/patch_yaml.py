@@ -54,18 +54,23 @@ def _coerce(s: str):
     return s
 
 
-def _apply_override(cfg: dict, key_path: str, value) -> None:
+def _apply_override(cfg: dict, key_path: str, value, *, allow_new_leaf: bool = False) -> None:
     """Set ``cfg[k1][k2]...[kN] = value``. Raises if any intermediate key
-    is missing or not a mapping."""
+    is missing or not a mapping. The leaf key must already exist unless
+    ``allow_new_leaf`` (used by ``--add`` to introduce a new optional field);
+    the intermediate-path typo guard always applies."""
+    flag = "--add" if allow_new_leaf else "--set"
     parts = key_path.split(".")
     node = cfg
     for p in parts[:-1]:
         if not isinstance(node, dict) or p not in node:
-            raise KeyError(f"--set {key_path}: '{p}' not in base config")
+            raise KeyError(f"{flag} {key_path}: '{p}' not in base config")
         node = node[p]
     leaf = parts[-1]
-    if not isinstance(node, dict) or leaf not in node:
-        raise KeyError(f"--set {key_path}: '{leaf}' not in base config")
+    if not isinstance(node, dict):
+        raise KeyError(f"{flag} {key_path}: parent of '{leaf}' is not a mapping")
+    if leaf not in node and not allow_new_leaf:
+        raise KeyError(f"--set {key_path}: '{leaf}' not in base config (use --add for a new key)")
     node[leaf] = value
 
 
@@ -98,6 +103,12 @@ def main() -> None:
         help="Override an existing field. Repeatable.",
     )
     parser.add_argument(
+        "--add", action="append", default=[], dest="additions",
+        metavar="KEY.PATH=VALUE",
+        help="Add a NEW optional leaf under an existing parent (e.g. an optional "
+             "training knob absent from the base). Repeatable.",
+    )
+    parser.add_argument(
         "--clip", action="store_true",
         help="Swap _noclip_pair_graph.pkl -> _pair_graph.pkl in data.sources.*.",
     )
@@ -112,6 +123,12 @@ def main() -> None:
             )
         key_path, raw_value = override.split("=", 1)
         _apply_override(cfg, key_path, _coerce(raw_value))
+
+    for addition in args.additions:
+        if "=" not in addition:
+            raise ValueError(f"--add requires KEY.PATH=VALUE form; got {addition!r}")
+        key_path, raw_value = addition.split("=", 1)
+        _apply_override(cfg, key_path, _coerce(raw_value), allow_new_leaf=True)
 
     if args.clip:
         _apply_clip(cfg)

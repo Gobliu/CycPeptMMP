@@ -37,18 +37,36 @@ stopping.
 Same 1100 train peptides, same chemistry — but the supervision shape
 makes a structural difference:
 
-| factor                          | single-peptide chemprop    | pair model                                |
-| ------------------------------- | -------------------------- | ----------------------------------------- |
-| labels                          | 1100 absolute PAMPA values | 37k Delta_y values (74k with swap-aug)    |
-| effective info content          | 1100 PAMPA values          | same 1100 PAMPA values                    |
-| updates per peptide per epoch   | ~1                         | ~67                                       |
-| gradient SNR per peptide-update | low (one noisy sample)     | high (averaged over ~67 pair constraints) |
-| solution space at train_loss=0  | unique (`pred(x) = y(x)`)  | infinite family (`pred(x) = y(x) + C`)    |
+| factor                               | single-peptide chemprop   | pair model                                                         |
+| ------------------------------------ | ------------------------- | ------------------------------------------------------------------ |
+| labels                               | 1100 absolute PAMPA values| 37k Delta_y edges in the R1 pool (74k with swap-aug)               |
+| effective info content               | 1100 PAMPA values         | same 1100 PAMPA values                                             |
+| backbone exposures per peptide/epoch | ~1                        | ~2 (once as anchor + ~once as a partner; node-uniform sampler)     |
+| edges sampled per epoch              | n/a                       | ~1100 (one per anchor), NOT all 37k — the pool is covered over many epochs |
+| optimizer steps per epoch            | ceil(n_pep / batch_size)  | ceil(n_pep / batch_size) — the SAME                                |
+| solution space at train_loss=0       | unique (`pred(x) = y(x)`) | infinite family (`pred(x) = y(x) + C`)                             |
 
-The pair framing gives ~67x more SGD updates per peptide per epoch,
-each one averaged over many mutually-consistent pair constraints,
-into a much larger basin of zero-loss weight configurations. That
-combination drives memorization in 1 epoch.
+So a pair epoch does ~2x the single per-epoch backbone compute (each peptide is
+encoded ~twice), but runs the **same** number of optimizer steps. The fast
+memorization is therefore **not** an update-count effect — it is the
+**difference target**: because the label is a difference of two peptides, any
+per-peptide function offset by a constant C achieves zero loss
+(`pred(x) = y(x) + C`), so the zero-train-loss basin is enormous and trivially
+reachable. The model only has to fit *relative* permeability, not absolute
+values, and swap-augmentation keeps those relative constraints mutually
+consistent — which is why train loss collapses within an epoch or two.
+
+> **Correction — node-uniform sampler.** An earlier version of this analysis
+> cited "~67 updates per peptide per epoch." That was the **edge-uniform**
+> sampler iterating all 37k R1 edges (37k x 2 endpoints / 1100 peptides ~ 67
+> exposures/peptide/epoch), which over-exposed high-degree peptides and dense
+> sources. It was replaced by the **node-uniform** `PairEdgeSampler` (see
+> `pair-architecture-and-sampling-design.md`, "Sampling strategy: node-uniform"),
+> which caps exposure at ~2 per peptide per epoch — a ~33x drop in per-epoch
+> exposure. The fast-memorization conclusion still holds (it rests on the
+> difference-target degeneracy above, which is sampler-independent), but the
+> trajectory numbers in the table above may predate the switch, so the exact
+> "memorized by epoch 1" timing is worth re-confirming under the current sampler.
 
 ### Implication
 

@@ -188,7 +188,10 @@ The R1 training-pool sampler
    the R1 peptide list (shuffled per cycle; reshuffles when exhausted).
 2. **Edge draw.** From the cycled peptide, draw one of its incident
    edges uniformly at random (with replacement at the edge level).
-3. Yield `(batch, idx_A, idx_B, delta_y)`.
+3. Yield `(batch, idx_A, idx_B, delta_y, pampa_i, pampa_j)`. The two
+   `pampa_*` endpoints are the pair's `PAMPA_norm` values, consumed only by
+   the out-range/censored losses (significance_bce) to locate clamped
+   endpoints; plain-MSE consumers ignore them.
 
 Effect: every R1 peptide gets equal per-epoch backbone exposure
 regardless of degree. This corrects for multi-source degree imbalance —
@@ -200,6 +203,16 @@ visited exactly once per epoch as the batch's "anchor" plus ~1 additional
 time as someone else's anchor's partner (the count varies with degree),
 giving ~2 backbone exposures per peptide per epoch. Matches the Single
 convention where one epoch = one pass through train peptides.
+
+**Epoch-equivalence vs Single (for comparing training length).** Both modes
+run the *same* number of optimizer steps per epoch (`ceil(n_peptides /
+batch_size)`), but each pair batch encodes `2*B` peptides (anchors + partners)
+vs `B` in Single. So a pair epoch costs **~2x the backbone compute** of a
+single epoch and gives each peptide **~2x the exposures** — while the gradient-
+update count per epoch is identical. When comparing convergence or epoch
+budgets across modes, treat one pair epoch as ~2 single epochs of per-peptide
+exposure (and ~2x wall-clock, since training is backbone-bound), NOT as an
+extra factor of optimizer steps.
 
 **Featurization-decoupled.** `collate_fn` is injected at construction,
 so the same sampler class works for chemprop `BatchMolGraph`, PyG
