@@ -109,9 +109,12 @@ def _collect_rows() -> list[pd.DataFrame]:
             continue
 
         y_pred = _load_single_pred(single_csv)
+        roles = _load_split_roles(k)
         pair["single_conf"] = [
-            _single_conf(y_pred.get(int(i)), y_pred.get(int(j)))
-            for i, j in zip(pair["id_i"], pair["id_j"])
+            _single_conf_edge(int(i), int(j), float(pi), float(pj), reg, y_pred, roles)
+            for i, j, pi, pj, reg in zip(
+                pair["id_i"], pair["id_j"], pair["pampa_i"], pair["pampa_j"], pair["regime"],
+            )
         ]
         pair["split"] = k
         out.append(pair[[
@@ -124,6 +127,43 @@ def _collect_rows() -> list[pd.DataFrame]:
 def _load_single_pred(single_csv: pathlib.Path) -> dict[int, float]:
     s = pd.read_csv(single_csv)
     return dict(zip(s["CycPeptMPDB_ID"].astype(int), s["pred"].astype(float)))
+
+
+def _load_split_roles(k: int) -> dict[int, str]:
+    """Per-peptide train/val/test role for split ``k`` (from the split CSV's
+    ``strat_split_{k}`` column). Used to find the R2 'anchor' — the one endpoint
+    that is in TRAIN and whose true PAMPA_norm is therefore known."""
+    s = pd.read_csv(CSV, low_memory=False)
+    return dict(zip(s["CycPeptMPDB_ID"].astype(int), s[f"strat_split_{k}"].astype(str)))
+
+
+def _single_conf_edge(
+    id_i: int, id_j: int, pampa_i: float, pampa_j: float,
+    regime: str, y_pred: dict[int, float], roles: dict[int, str],
+) -> float:
+    """Single's directional confidence Phi((y_i - y_j) / SE_DIFF) for the (i, j)
+    ordering, regime-aware.
+
+    R2 edges have exactly one TRAIN endpoint (the 'anchor'); in the lead-opt
+    scenario its measured PAMPA_norm is KNOWN, so single uses that endpoint's
+    TRUTH (pampa_*) and its per-peptide PREDICTION only for the held-out endpoint
+    (matches performance_metrics.py::y_to_delta_y). R3 edges are both held out ->
+    prediction for both. NaN if a needed prediction is missing.
+    """
+    if regime.startswith("R2"):
+        if roles.get(id_i) == "train":
+            y_i, y_j = pampa_i, y_pred.get(id_j)          # i = anchor (truth), j = held-out (pred)
+        elif roles.get(id_j) == "train":
+            y_i, y_j = y_pred.get(id_i), pampa_j          # j = anchor (truth), i = held-out (pred)
+        else:
+            # R2 by definition has one train endpoint; fall back to pred/pred if
+            # the split roles somehow disagree with the pkl's regime label.
+            y_i, y_j = y_pred.get(id_i), y_pred.get(id_j)
+    else:  # R3: both endpoints held out
+        y_i, y_j = y_pred.get(id_i), y_pred.get(id_j)
+    if y_i is None or y_j is None:
+        return float("nan")
+    return float(ndtr((y_i - y_j) / SE_DIFF))
 
 
 def _single_conf(y_i: float | None, y_j: float | None) -> float:

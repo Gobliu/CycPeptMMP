@@ -12,7 +12,7 @@ IMPORTANT: Where to save what:
 EnsemFormer trains peptide membrane-permeability models on multi-source CycPeptMPDB-4D data (Kelly + Townsend + Furukawa + Naylor + Wang, ~5142 peptides). Two modes:
 
 - **Single**: backbone -> per-peptide feature -> `ScalarHead` -> predicted `y` (PAMPA_norm).
-- **Pair**: backbone runs on both peptides -> `PairHead(f_A, f_B)` -> predicted `Delta_y`. Swap-augmented at train time.
+- **Pair**: backbone runs on both peptides -> a pair head (`head.kind`: `concat` / `diff_mean_cos`) -> predicted `Delta_y` (`loss.kind: mse`) or a direction logit (`significance_bce`). Swap-augmented at train time.
 
 Both modes share a backbone registry (5 options: `chemprop2d`, `painn3d`, `attentivefp`, `gin_vn`, `graphgps`). Heads have identical structure (3-linear MLP with `h = 2 * in_dim`); only the input width differs (single feature vs concat). Loss is MSE (regression-only).
 
@@ -34,7 +34,7 @@ config/train.yaml -> main_train_{pair,single}.py -> best_epoch_ckpt.pth
 - **One config, mode = script choice.** Both Pair and Single train scripts accept the same `train.yaml`. Switching modes = different script invocation, not a YAML edit.
 - **Single peptide pool follows the pair graphs.** At Single training time, the loader filters the CSV to peptides that appear in at least one edge of `data.sources.*.graph_pkl` (union). Toggling clip vs noclip paths in YAML therefore controls the Single training pool consistently with Pair.
 - **Regression-only.** No classification mode. Loss = swap-augmented MSE on `Delta_y` (Pair) or plain MSE on `y` (Single).
-- **Head widths are derived, not configured.** Both `PairHead` and `ScalarHead` compute `h = 2 * in_dim` internally. `head.hidden_dim` is not a YAML knob.
+- **Head widths are derived, not configured.** `_three_linear_mlp` (pair) and `ScalarHead` (single) compute `h = 2 * in_dim` internally. `head.hidden_dim` is not a YAML knob; `head.kind` picks the pair parameterization, and that sets `in_dim`.
 - **Sweep configs are auto-generated.** `scripts/patch_yaml.py` materializes a per-run YAML from `train.yaml` via `--set key.path=value` overrides + an optional `--clip` flag. The patched config goes to the run dir and the train script saves a copy as the canonical record.
 
 ## Source-of-Truth Files
@@ -57,7 +57,7 @@ Preprocessing:
 Models:
 - `src/networks/backbones.py`: 5 backbone classes + `build_backbone()` factory (shared by Single and Pair).
 - `src/networks/painn_backbone.py`: raw PaiNN module.
-- `src/pair_model.py`: `PairHead` + `PairModel`.
+- `src/pair_model.py`: `ConcatPairHead` + `DiffMeanCosPairHead` + `build_pair_head()` factory + `PairModel`.
 - `src/single_model.py`: `ScalarHead` + `SingleModel`.
 
 Data:
@@ -102,7 +102,8 @@ bash scripts/train_pair_chemprop_noclip_all_splits.sh
 ## Conda Envs
 
 - `chemprop`: required for `backbone.kind == chemprop2d` (chemprop 2.x + torch 2.11).
-- `mmp-unified`: required for the other 4 backbones (painn3d, attentivefp, gin_vn, graphgps) — torch 2.10 / PyG 2.7 / CUDA 12.8 (cu128, RTX 5090). `pytest` lives here.
+- `mmp-unified`: required for the other 4 backbones (painn3d, attentivefp, gin_vn, graphgps) — torch 2.10 / PyG 2.7 / CUDA 12.8 (cu128, RTX 5090).
+- `ensemformer`: where `pytest` lives (9.0.2, torch 2.10+cu128) — `mmp-unified` has no pytest. Run the test suite here.
 
 ## Docs Index
 

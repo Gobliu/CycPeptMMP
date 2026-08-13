@@ -13,6 +13,10 @@ from typing import Any
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
 _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 
+# Pair-head parameterizations; mirrors _PAIR_HEAD_REGISTRY in src/pair_model.py.
+# Single mode has one head (ScalarHead) and ignores this key.
+_HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadamard")
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -26,7 +30,7 @@ def validate_config(cfg: Any) -> None:
       paths:    split_csv, experiments_dir [, cache_pt if painn3d]
       data:     split_k, sources [, frame_envs, cutoff if painn3d]
       backbone: kind in _BACKBONE_KINDS + matching per-kind block
-      head:     dropout
+      head:     kind in _HEAD_KINDS, dropout
       training: seed, batch_size, warmup_epochs, init_lr, max_lr,
                 final_lr, max_epochs, patience
     """
@@ -214,10 +218,13 @@ def _validate_loss(l: dict) -> None:
 
 
 def _validate_head(h: dict) -> None:
-    # `hidden_dim` removed: both heads compute h = 2 * in_dim internally
-    # (see src/pair_model.py::PairHead and src/single_model.py::ScalarHead).
+    # `hidden_dim` removed: every head computes h = 2 * in_dim internally
+    # (see src/pair_model.py::_three_linear_mlp and src/single_model.py::ScalarHead).
     # `task_type` removed: both Pair/Single are regression-only (MSE on Delta_y / y).
     _require(h, "dropout", "head", (int, float))
+    kind = _require(h, "kind", "head", str)
+    if kind not in _HEAD_KINDS:
+        raise ValueError(f"head.kind must be one of {list(_HEAD_KINDS)}; got {kind!r}")
 
 
 def _validate_training(t: dict) -> None:

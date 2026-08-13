@@ -1,0 +1,196 @@
+"""Tests for the pair heads in src/pair_model.py.
+
+Checks what the module docstring claims about the two parameterizations —
+that they carry the same information, that `diff_mean_cos` splits the pair
+into its odd and even parts, and that a degenerate feature fails loudly
+rather than being silently rescued.
+
+The composed `PairModel` is not exercised here: building it requires a
+backbone, whose heavy deps (chemprop / PyG / ogb) are env-specific. These
+tests cover the heads, which are plain torch.
+"""
+
+import pytest
+import torch
+import torch.nn.functional as F
+
+from src.config_validation import _HEAD_KINDS
+from src.pair_model import (
+    ConcatDiffHadamardPairHead,
+    ConcatHadamardPairHead,
+    ConcatPairHead,
+    DiffMeanCosPairHead,
+    _PAIR_HEAD_REGISTRY,
+    build_pair_head,
+)
+
+_FEATURE_DIM = 16
+_BATCH = 8
+_HEAD_CFG = {"kind": "concat", "dropout": 0.0}
+
+
+@pytest.fixture
+def features():
+    """A reproducible (f_A, f_B) pair of backbone-width features."""
+    gen = torch.Generator().manual_seed(0)
+    f_A = torch.randn(_BATCH, _FEATURE_DIM, generator=gen)
+    f_B = torch.randn(_BATCH, _FEATURE_DIM, generator=gen)
+    return f_A, f_B
+
+
+# ---------------------------------------------------------------------------
+# Widths and shapes
+# ---------------------------------------------------------------------------
+def test_concat_in_dim_is_two_features():
+    head = ConcatPairHead(_HEAD_CFG, feature_dim=_FEATURE_DIM)
+    assert head.in_dim == 2 * _FEATURE_DIM
+
+
+def test_diff_mean_cos_in_dim_adds_the_cosine():
+    head = DiffMeanCosPairHead(_HEAD_CFG, feature_dim=_FEATURE_DIM)
+    assert head.in_dim == 2 * _FEATURE_DIM + 1
+
+
+def test_concat_hadamard_in_dim_adds_the_product_block():
+    head = ConcatHadamardPairHead(_HEAD_CFG, feature_dim=_FEATURE_DIM)
+    assert head.in_dim == 3 * _FEATURE_DIM
+
+
+def test_concat_diff_hadamard_in_dim_is_four_blocks():
+    head = ConcatDiffHadamardPairHead(_HEAD_CFG, feature_dim=_FEATURE_DIM)
+    assert head.in_dim == 4 * _FEATURE_DIM
+
+
+def test_concat_diff_hadamard_adds_only_the_difference_to_concat_hadamard(features):
+    """The extra block over `concat_hadamard` is f_A - f_B, which [f_A, f_B] spans.
+
+    Pinned as a test because it is the reason a win for this head would not be
+    attributable to the difference term: the representation gains nothing the
+    3-block head could not already reach, only a pre-formed odd component and
+    1.8x the parameters.
+    """
+    f_A, f_B = features
+    three = torch.cat([f_A, f_B, f_A * f_B], dim=-1)
+    four = torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1)
+    assert four.shape[-1] == three.shape[-1] + _FEATURE_DIM
+    torch.testing.assert_close(four[..., :2 * _FEATURE_DIM], three[..., :2 * _FEATURE_DIM])
+    # the added block is recoverable from the concat part alone
+    torch.testing.assert_close(
+        four[..., 2 * _FEATURE_DIM:3 * _FEATURE_DIM],
+        four[..., :_FEATURE_DIM] - four[..., _FEATURE_DIM:2 * _FEATURE_DIM],
+    )
+
+
+def test_hadamard_product_is_symmetric(features):
+    """f_A * f_B is even under swap — it carries no direction on its own.
+
+    This is why the head concatenates it with [f_A, f_B] rather than using it
+    alone: a head built only on the product would give z_fwd == z_swp and its
+    antisymmetrized logit would be identically zero.
+    """
+    f_A, f_B = features
+    torch.testing.assert_close(f_A * f_B, f_B * f_A)
+
+
+@pytest.mark.parametrize("kind", _HEAD_KINDS)
+def test_output_is_one_scalar_per_pair(kind, features):
+    f_A, f_B = features
+    head = build_pair_head({"kind": kind, "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+    assert head(f_A, f_B).shape == (_BATCH, 1)
+
+
+# ---------------------------------------------------------------------------
+# The [d, m, cos] parameterization
+# ---------------------------------------------------------------------------
+def test_diff_and_mean_invert_back_to_the_feature_pair(features):
+    """[d, m] is an invertible linear map of [f_A, f_B] — the same-span claim."""
+    f_A, f_B = features
+    d = f_B - f_A
+    m = 0.5 * (f_A + f_B)
+    torch.testing.assert_close(m - d / 2, f_A)
+    torch.testing.assert_close(m + d / 2, f_B)
+
+
+def test_cosine_term_matches_torch(features):
+    f_A, f_B = features
+    cosine = (
+        (f_A * f_B).sum(dim=-1)
+        / (torch.linalg.vector_norm(f_A, dim=-1) * torch.linalg.vector_norm(f_B, dim=-1))
+    )
+    torch.testing.assert_close(cosine, F.cosine_similarity(f_A, f_B, dim=-1))
+
+
+def test_swap_parity_of_the_three_blocks(features):
+    """d is odd under swap; m and cos are even. This is what the head hands the MLP."""
+    f_A, f_B = features
+    d_fwd, d_swp = f_B - f_A, f_A - f_B
+    m_fwd, m_swp = 0.5 * (f_A + f_B), 0.5 * (f_B + f_A)
+    cos_fwd = F.cosine_similarity(f_A, f_B, dim=-1)
+    cos_swp = F.cosine_similarity(f_B, f_A, dim=-1)
+
+    torch.testing.assert_close(d_swp, -d_fwd)
+    torch.testing.assert_close(m_swp, m_fwd)
+    torch.testing.assert_close(cos_swp, cos_fwd)
+
+
+def test_zero_norm_feature_yields_nan_not_a_rescued_value():
+    """No epsilon floor: a zero-norm feature must fail loudly (fast-fail)."""
+    head = DiffMeanCosPairHead(_HEAD_CFG, feature_dim=_FEATURE_DIM)
+    head.eval()
+    f_A = torch.zeros(1, _FEATURE_DIM)
+    f_B = torch.ones(1, _FEATURE_DIM)
+    assert torch.isnan(head(f_A, f_B)).all()
+
+
+# ---------------------------------------------------------------------------
+# Antisymmetry is the caller's job, not the head's
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("kind", _HEAD_KINDS)
+def test_head_is_not_antisymmetric_on_its_own(kind, features):
+    """Neither head is odd by construction — callers run both orderings."""
+    f_A, f_B = features
+    head = build_pair_head({"kind": kind, "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+    head.eval()
+    assert not torch.allclose(head(f_A, f_B), -head(f_B, f_A))
+
+
+@pytest.mark.parametrize("kind", _HEAD_KINDS)
+def test_caller_antisymmetrization_is_exact_in_eval_mode(kind, features):
+    """0.5*(fwd - swp) is odd under swap for any weights — the `mse` eval path."""
+    f_A, f_B = features
+    head = build_pair_head({"kind": kind, "dropout": 0.2}, feature_dim=_FEATURE_DIM)
+    head.eval()                      # dropout off: the two calls share no masks
+    anti_AB = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
+    anti_BA = 0.5 * (head(f_B, f_A) - head(f_A, f_B))
+    torch.testing.assert_close(anti_AB, -anti_BA)
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+def test_registry_matches_the_validator_kinds():
+    """src/config_validation.py::_HEAD_KINDS mirrors the registry — keep them in sync."""
+    assert tuple(_PAIR_HEAD_REGISTRY) == _HEAD_KINDS
+
+
+@pytest.mark.parametrize(
+    "kind,expected",
+    [("concat", ConcatPairHead),
+     ("diff_mean_cos", DiffMeanCosPairHead),
+     ("concat_hadamard", ConcatHadamardPairHead),
+     ("concat_diff_hadamard", ConcatDiffHadamardPairHead)],
+)
+def test_build_pair_head_dispatches_on_kind(kind, expected):
+    head = build_pair_head({"kind": kind, "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+    assert isinstance(head, expected)
+
+
+def test_unknown_kind_is_rejected():
+    with pytest.raises(ValueError, match="head.kind must be one of"):
+        build_pair_head({"kind": "concat_mlp", "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+
+
+def test_missing_kind_is_rejected():
+    """No default — an old config without head.kind must fail, not silently concat."""
+    with pytest.raises(KeyError):
+        build_pair_head({"dropout": 0.0}, feature_dim=_FEATURE_DIM)

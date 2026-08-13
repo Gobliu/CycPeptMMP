@@ -4,7 +4,7 @@ Predicts DeltaPAMPA between two peptides via:
 
     f_A = backbone(batch_A)               # shared per-peptide encoder
     f_B = backbone(batch_B)
-    pred = head(concat([f_A, f_B]))       # 2*hidden -> hidden -> 1
+    pred = head(f_A, f_B)                 # head.kind: concat | diff_mean_cos
 
 Two loss modes, selected by ``loss.kind`` in the YAML:
 
@@ -623,7 +623,7 @@ def main(config_path: pathlib.Path) -> None:
     #    train_one_epoch (post-batch), not in the sampler.
     train_sampler = backend["build_train_sampler"](loader, pools["R1"], cfg["training"])
 
-    # 3. Model — backbone (registry-dispatched) + concat-MLP head.
+    # 3. Model — backbone (registry-dispatched) + pair head (head.kind).
     device = torch.device("cuda")
     model = PairModel(
         backbone_cfg=cfg["backbone"],

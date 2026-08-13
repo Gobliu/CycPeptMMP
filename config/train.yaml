@@ -77,6 +77,12 @@ backbone:
     graph_pool:       mean
 
 head:
+  # Pair-head parameterization (PAIR only; Single has one head and ignores it):
+  #   concat        — z = [f_A, f_B]                    (width 2 * feature_dim)
+  #   diff_mean_cos — z = [f_B - f_A, mean, cos]        (width 2 * feature_dim + 1)
+  # Same span (see src/pair_model.py); they differ in whether the odd/even
+  # split of the pair is handed to the MLP or left for the first Linear.
+  kind: concat
   dropout: 0.2
 
 loss:

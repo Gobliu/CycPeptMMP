@@ -25,7 +25,7 @@ from src.networks.backbones import build_backbone
 class ScalarHead(nn.Module):
     """Maps a per-peptide feature vector to predicted scalar y.
 
-    Mirrors ``PairHead`` in ``src.pair_model``: 3 linear layers (2 hidden +
+    Mirrors ``_three_linear_mlp`` in ``src.pair_model``: 3 linear layers (2 hidden +
     1 output) with ReLU + dropout between them; hidden width is fixed at
     ``2 * in_dim`` so head capacity scales with the backbone output.
 
