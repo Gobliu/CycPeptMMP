@@ -218,10 +218,18 @@ def _validate_loss(l: dict) -> None:
 
 
 def _validate_head(h: dict) -> None:
-    # `hidden_dim` removed: every head computes h = 2 * in_dim internally
-    # (see src/pair_model.py::_three_linear_mlp and src/single_model.py::ScalarHead).
+    # Head width is normally derived (h = 2 * in_dim) rather than configured
+    # — see src/pair_model.py::_three_linear_mlp and src/single_model.py::
+    # ScalarHead. `hidden_dim` is an optional SINGLE-only override, added for
+    # the capacity-matched Single baseline; Pair ignores it. Absent == derived.
     # `task_type` removed: both Pair/Single are regression-only (MSE on Delta_y / y).
     _require(h, "dropout", "head", (int, float))
+    if "hidden_dim" in h:
+        hd = h["hidden_dim"]
+        if not isinstance(hd, int) or isinstance(hd, bool) or hd <= 0:
+            raise ValueError(
+                f"head.hidden_dim must be a positive int when present; got {hd!r}"
+            )
     kind = _require(h, "kind", "head", str)
     if kind not in _HEAD_KINDS:
         raise ValueError(f"head.kind must be one of {list(_HEAD_KINDS)}; got {kind!r}")

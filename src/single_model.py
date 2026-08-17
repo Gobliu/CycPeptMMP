@@ -26,18 +26,29 @@ class ScalarHead(nn.Module):
     """Maps a per-peptide feature vector to predicted scalar y.
 
     Mirrors ``_three_linear_mlp`` in ``src.pair_model``: 3 linear layers (2 hidden +
-    1 output) with ReLU + dropout between them; hidden width is fixed at
+    1 output) with ReLU + dropout between them; hidden width defaults to
     ``2 * in_dim`` so head capacity scales with the backbone output.
 
-        in_dim ─ Linear ─→ 2*in_dim ─ ReLU ─ Dropout ─ Linear ─→ 2*in_dim
+        in_dim ─ Linear ─→ h ─ ReLU ─ Dropout ─ Linear ─→ h
                ─ ReLU ─ Dropout ─ Linear ─→ 1
+
+    ``head_cfg['hidden_dim']``, when present, overrides ``h``. It exists for
+    one purpose: a capacity-matched Single baseline. A Pair head takes TWO
+    peptide features, so its ``in_dim`` is at least twice Single's, and since
+    ``h`` is derived from ``in_dim`` the middle layer grows quadratically —
+    Single is 168,834 parameters against concat_diff_hadamard's 1,645,698, a
+    9.75x gap on the same backbone. Any Pair-beats-Single result is therefore
+    confounded with model size until Single is run at matched capacity.
+    Absent the key the derived width is used, so existing configs are
+    unaffected (see docs/code/code-style.md on no-default-arguments: this is
+    an explicit opt-in, not a hidden default).
 
     forward(features) -> Tensor of shape (B,).
     """
 
     def __init__(self, head_cfg: dict, in_dim: int):
         super().__init__()
-        h = 2 * in_dim
+        h = head_cfg.get("hidden_dim", 2 * in_dim)
         d = head_cfg["dropout"]
         self.net = nn.Sequential(
             nn.Linear(in_dim, h),
