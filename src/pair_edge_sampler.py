@@ -10,6 +10,9 @@ Public surface
 * ``REGIMES`` — tuple of the 5 regime labels.
 * ``load_edge_pools(split_csv, sources, split_k)`` — read pair-graph
   PKLs, bucket edges by regime, return ``(edge_pools, peptide_source)``.
+* ``collate_edges(loader, rows)`` — featurize a slice of edges into one
+  combined batch + A/B index tensors (the eval-side counterpart of the
+  sampler's batch layout).
 * ``PairEdgeSampler(edges, collate_fn, batch_size, seed)`` — iterates
   R1 training-pool edges in node-uniform mode (each batch slot rotates
   through peptides in shuffled order; an incident edge is then sampled
@@ -236,6 +239,23 @@ def load_edge_pools(
         int(n_dropped),
     )
     return edge_pools, peptide_source
+
+
+# ---------------------------------------------------------------------------
+# Eval-side edge collation (the sampler's batch layout, without the sampling)
+# ---------------------------------------------------------------------------
+def collate_edges(loader, rows) -> tuple[object, torch.Tensor, torch.Tensor]:
+    """Featurize a slice of edges into one combined batch + A/B index tensors.
+
+    ``rows`` is a DataFrame slice with ``id_i`` / ``id_j``. A peptides are
+    packed at positions ``[0, n)`` and B peptides at ``[n, 2n)`` so the
+    backbone runs once over all 2n peptides and the head picks A vs B via
+    the returned index tensors — the same layout ``PairEdgeSampler`` yields,
+    minus the sampling. Used by every eval and inference path.
+    """
+    pids = [int(p) for p in rows["id_i"]] + [int(p) for p in rows["id_j"]]
+    n = len(rows)
+    return loader.collate(pids), torch.arange(0, n), torch.arange(n, 2 * n)
 
 
 # ---------------------------------------------------------------------------

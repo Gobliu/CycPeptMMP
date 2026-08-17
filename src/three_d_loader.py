@@ -316,6 +316,19 @@ class Loader3D:
         """Pack a list of pids into one 3D batch dict."""
         return collate_peptides_3d(self.peptide_3d_lookup, pids)
 
+    def to_device(self, batch: dict, device) -> dict:
+        """Move a collated batch dict to ``device``.
+
+        ``n_peptides`` is a plain int and stays on the host.
+        """
+        return {
+            "h":               batch["h"].to(device),
+            "x":               batch["x"].to(device),
+            "edges":           [e.to(device) for e in batch["edges"]],
+            "atom_to_peptide": batch["atom_to_peptide"].to(device),
+            "n_peptides":      batch["n_peptides"],
+        }
+
     def y_tensor(self, pids: list[int]) -> torch.Tensor:
         if self._target_col is None:
             raise RuntimeError("Loader3D: target_col was not set; y_tensor unavailable")

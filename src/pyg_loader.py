@@ -184,6 +184,16 @@ class PyGLoader:
         """Pack a list of pids into one PyG ``Batch`` (positions follow input order)."""
         return Batch.from_data_list([self.pyg_lookup[int(p)] for p in pids])
 
+    def to_device(self, batch: Batch, device) -> Batch:
+        """Move a collated batch to ``device``."""
+        return batch.to(device)
+
+    def set_train_mode(self) -> None:
+        """No-op: PyG featurization is deterministic (no per-epoch resampling)."""
+
+    def set_eval_mode(self) -> None:
+        """No-op: PyG featurization is deterministic (no per-epoch resampling)."""
+
     def y_tensor(self, pids: list[int]) -> torch.Tensor:
         if self._target_col is None:
             raise RuntimeError("PyGLoader: target_col was not set; y_tensor unavailable")

@@ -34,7 +34,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from src.pair_model import PairModel                        # noqa: E402
 from src.performance_metrics import delta_y_to_y            # noqa: E402
-from scripts.main_train_pair import _BACKEND                # noqa: E402
+from src.loader_factory import build_pair_loader            # noqa: E402
 from scripts.main_infer_pair import _predict_edges          # noqa: E402
 
 CSV = pathlib.Path(
@@ -62,9 +62,8 @@ def main() -> None:
         # noclip -> clip graphs so clipped-endpoint edges are present
         for s in cfg["data"]["sources"].values():
             s["graph_pkl"] = s["graph_pkl"].replace("_noclip_pair_graph.pkl", "_pair_graph.pkl")
-        backend = _BACKEND[cfg["backbone"]["kind"]]
-        loader = backend["build_loader"](cfg, _REPO_ROOT)
-        backend["set_eval_mode"](loader)
+        loader = build_pair_loader(cfg, _REPO_ROOT)
+        loader.set_eval_mode()
 
         model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
         state = torch.load(run_dir / "best_epoch_ckpt.pth", weights_only=False, map_location=device)
@@ -81,7 +80,7 @@ def main() -> None:
         sub = edges[m]
         if len(sub) == 0:
             continue
-        delta_pred, _ = _predict_edges(model, sub, loader, backend, device)
+        delta_pred, _ = _predict_edges(model, sub, loader, device)
         preds = pd.DataFrame({
             "id_i": sub["id_i"].astype(int).to_numpy(),
             "id_j": sub["id_j"].astype(int).to_numpy(),

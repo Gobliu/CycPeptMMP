@@ -34,14 +34,21 @@ config/train.yaml -> main_train_{pair,single}.py -> best_epoch_ckpt.pth
 - **One config, mode = script choice.** Both Pair and Single train scripts accept the same `train.yaml`. Switching modes = different script invocation, not a YAML edit.
 - **Single peptide pool follows the pair graphs.** At Single training time, the loader filters the CSV to peptides that appear in at least one edge of `data.sources.*.graph_pkl` (union). Toggling clip vs noclip paths in YAML therefore controls the Single training pool consistently with Pair.
 - **Regression-only.** No classification mode. Loss = swap-augmented MSE on `Delta_y` (Pair) or plain MSE on `y` (Single).
-- **Head widths are derived, not configured.** `_three_linear_mlp` (pair) and `ScalarHead` (single) compute `h = 2 * in_dim` internally. `head.hidden_dim` is not a YAML knob; `head.kind` picks the pair parameterization, and that sets `in_dim`.
+- **Head widths are derived, not configured.** `_three_linear_mlp` (pair) and `ScalarHead` (single) compute `h = 2 * in_dim` internally; `head.kind` picks the pair parameterization, and that sets `in_dim`. The one exception is `head.hidden_dim`, an optional **Single-only** override (absent == derived) added for the capacity-matched Single baseline — a Pair head takes two features, so its derived `h` is quadratically larger, and matching that is the only way to rule out "the pair model is just bigger".
 - **Sweep configs are auto-generated.** `scripts/patch_yaml.py` materializes a per-run YAML from `train.yaml` via `--set key.path=value` overrides + an optional `--clip` flag. The patched config goes to the run dir and the train script saves a copy as the canonical record.
 
 ## Source-of-Truth Files
 
 Training entrypoints:
-- `scripts/main_train_pair.py`: Pair train loop + per-backbone backend dispatch.
-- `scripts/main_train_single.py`: Single train loop + per-backbone backend dispatch.
+- `scripts/main_train_pair.py`: Pair train loop.
+- `scripts/main_train_single.py`: Single train loop.
+
+Loader dispatch:
+- `src/loader_factory.py`: `build_pair_loader()` / `build_single_loader()` map
+  `backbone.kind` to one of three data modalities (chemprop / pyg / painn3d) and
+  construct the matching loader. Everything else that used to be per-backbone —
+  `to_device`, `set_train_mode`, `set_eval_mode` — is a method on the loader
+  classes, so no script branches on `backbone.kind`.
 
 Inference entrypoints:
 - `scripts/main_infer_pair.py`: load checkpoint, write `per_pair_predictions.pkl`
@@ -61,8 +68,8 @@ Models:
 - `src/single_model.py`: `ScalarHead` + `SingleModel`.
 
 Data:
-- `src/chemprop_loader.py` / `src/pyg_loader.py` / `src/three_d_loader.py`: per-modality loaders (chemprop BMG / PyG Batch / 3D dict). All accept an optional `allowed_pids` set to filter peptides.
-- `src/pair_edge_sampler.py`: pair-graph loader (`load_edge_pools`, `load_pair_graph_pids`) and node-uniform edge sampler.
+- `src/chemprop_loader.py` / `src/pyg_loader.py` / `src/three_d_loader.py`: per-modality loaders (chemprop BMG / PyG Batch / 3D dict). All accept an optional `allowed_pids` set to filter peptides, and all expose the same `collate` / `to_device` / `set_train_mode` / `set_eval_mode` surface.
+- `src/pair_edge_sampler.py`: pair-graph loader (`load_edge_pools`, `load_pair_graph_pids`), `collate_edges()` for eval-side batching, and the node-uniform edge sampler.
 
 Validation + analysis:
 - `src/config_validation.py`: single `validate_config()` for both modes.

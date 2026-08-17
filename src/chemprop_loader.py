@@ -177,6 +177,21 @@ class ChempropLoader:
         """Pack a list of pids into one BatchMolGraph (positions follow input order)."""
         return BatchMolGraph([self.molgraph_lookup[int(p)] for p in pids])
 
+    def to_device(self, batch: BatchMolGraph, device) -> BatchMolGraph:
+        """Move a collated batch to ``device``.
+
+        ``BatchMolGraph.to()`` mutates in place and returns None, so the batch
+        is returned explicitly to match the other loaders' signature.
+        """
+        batch.to(device)
+        return batch
+
+    def set_train_mode(self) -> None:
+        """No-op: chemprop featurization is deterministic (no per-epoch resampling)."""
+
+    def set_eval_mode(self) -> None:
+        """No-op: chemprop featurization is deterministic (no per-epoch resampling)."""
+
     def y_tensor(self, pids: list[int]) -> torch.Tensor:
         """Per-pid target tensor (shape ``(len(pids),)``).
 

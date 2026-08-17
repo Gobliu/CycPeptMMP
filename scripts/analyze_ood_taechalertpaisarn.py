@@ -33,8 +33,10 @@ sys.path.insert(0, str(_REPO_ROOT))
 from src.single_model import SingleModel                    # noqa: E402
 from src.pair_model import PairModel                        # noqa: E402
 from src.performance_metrics import compute_mae, compute_spearman  # noqa: E402
-from scripts.main_train_single import _SINGLE_BACKEND       # noqa: E402
-from scripts.main_train_pair import _BACKEND                # noqa: E402
+from src.loader_factory import (                            # noqa: E402
+    build_pair_loader,
+    build_single_loader,
+)
 from scripts.main_infer_pair import _predict_edges          # noqa: E402
 
 _D = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
@@ -60,8 +62,8 @@ def main() -> None:
         rows = {"sgl_y_mae": [], "sgl_y_sp": [], "sgl_d_mae": [], "sgl_d_sp": [],
                 "pr_d_mae": [], "pr_d_sp": []}
         for k in range(10):
-            y_pred = _single_y(kind, single_run, k, tae_pids, device)      # {pid: y}
-            edges, dpred = _pair_delta(kind, pair_run, k, device)          # df, np
+            y_pred = _single_y(single_run, k, tae_pids, device)      # {pid: y}
+            edges, dpred = _pair_delta(pair_run, k, device)          # df, np
             true_d = edges["pampa_diff"].to_numpy(float)
             ii = edges["id_i"].astype(int).to_numpy()
             jj = edges["id_j"].astype(int).to_numpy()
@@ -96,39 +98,37 @@ def _report(r: dict, n_pep: int, n_pair: int) -> None:
         print(f"  paired Δ({met}) pair-single = {d.mean():+.4f}  (t={t:.2f}, p={p:.3g})")
 
 
-def _single_y(kind, run, k, allowed_pids, device) -> dict[int, float]:
+def _single_y(run, k, allowed_pids, device) -> dict[int, float]:
     run_dir = _REPO_ROOT / "experiments" / run / f"split{k}" / "run_0"
     cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
     cfg["paths"]["split_csv"] = str(TAE_ALLTEST)
     cfg["data"]["split_k"] = k
-    hooks = _SINGLE_BACKEND[kind]
-    loader = hooks["build_loader"](cfg, allowed_pids)
+    loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     state = torch.load(run_dir / "best_ckpt.pth", weights_only=False, map_location=device)
     model.load_state_dict(state["model"])
-    model.eval(); hooks["set_eval_mode"](loader)
+    model.eval(); loader.set_eval_mode()
     preds = []
     with torch.no_grad():
         for batch_in, _ in loader.iter_peptide_batches(loader.all_pids, batch_size=256, shuffle=False, seed=0):
-            preds.append(model(hooks["to_device"](batch_in, device)).cpu().numpy())
+            preds.append(model(loader.to_device(batch_in, device)).cpu().numpy())
     meta = pd.DataFrame(loader.meta)
     return dict(zip(meta["CycPeptMPDB_ID"].astype(int), np.concatenate(preds)))
 
 
-def _pair_delta(kind, run, k, device):
+def _pair_delta(run, k, device):
     run_dir = _REPO_ROOT / "experiments" / run / f"split{k}" / "run_0"
     cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
     cfg["data"]["sources"] = {"taechalertpaisarn": {"graph_pkl": str(TAE_GRAPH), "pair_dist_cutoff": 3}}
     cfg["paths"]["split_csv"] = str(TAE_ALLTEST)
     cfg["data"]["split_k"] = k
-    backend = _BACKEND[kind]
-    loader = backend["build_loader"](cfg, _REPO_ROOT)
-    backend["set_eval_mode"](loader)
+    loader = build_pair_loader(cfg, _REPO_ROOT)
+    loader.set_eval_mode()
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(run_dir / "best_epoch_ckpt.pth", weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
     edges = loader.edge_pools["R3_test"]   # all Tae endpoints are test -> all pairs here
-    dpred, _ = _predict_edges(model, edges, loader, backend, device)
+    dpred, _ = _predict_edges(model, edges, loader, device)
     return edges.reset_index(drop=True), dpred
 
 

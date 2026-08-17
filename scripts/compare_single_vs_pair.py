@@ -1,4 +1,4 @@
-"""scripts/main_single_pair_paired_ttest.py — paired t-test Single vs Pair for one backbone.
+"""scripts/compare_single_vs_pair.py — paired t-test Single vs Pair for one backbone.
 
 For one backbone, pair per-split test-set metrics from
   experiments/single_<backbone>_clip_ep3000/perf_metrics.csv
@@ -19,7 +19,7 @@ docs/experiment/single-vs-pair-4-backbones.md; reproduces the per-backbone
 rows in the R2_test / R3_test / y-level test tables there.
 
 Run:
-    python scripts/main_single_pair_paired_ttest.py
+    python scripts/compare_single_vs_pair.py
 Switch backbones by editing BACKBONE under `if __name__ == "__main__":`.
 """
 

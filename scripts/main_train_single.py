@@ -1,15 +1,15 @@
 """Train a single-peptide regression model (any registered backbone).
 
 Unified entry point for all Single backbones — chemprop2d, attentivefp,
-gin_vn, graphgps, painn3d. Dispatches loader / featurization /
-to-device from ``_SINGLE_BACKEND`` based on ``backbone.kind``; the model
-itself is ``src.single_model.SingleModel``, which dispatches its backbone via
-``src.networks.backbones.build_backbone``.
+gin_vn, graphgps, painn3d. ``src.loader_factory.build_single_loader`` picks
+the loader matching ``backbone.kind``, and that loader also handles its own
+collation, device movement and frame-mode switching, so nothing in this file
+branches per backbone. The model is ``src.single_model.SingleModel``, which
+dispatches its backbone via ``src.networks.backbones.build_backbone``.
 
-Mirrors the structure of ``scripts/main_train_pair.py``: one Python
-file, one ``_SINGLE_BACKEND`` dict, one training loop. Adding a new Single
-backbone is one registry entry here (loader + to_device + mode hooks)
-plus the backbone class in ``src.networks.backbones``.
+Mirrors the structure of ``scripts/main_train_pair.py``: one Python file,
+one training loop. Adding a new Single backbone is the backbone class in
+``src.networks.backbones`` plus a modality entry in ``src.loader_factory``.
 
 Output (under ``paths.experiments_dir/run_<v>``):
 
@@ -43,138 +43,11 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config                        # noqa: E402
-from src.single_model import SingleModel                                          # noqa: E402
+from src.loader_factory import build_single_loader                        # noqa: E402
+from src.pair_edge_sampler import load_pair_graph_pids                    # noqa: E402
+from src.single_model import SingleModel                                  # noqa: E402
 from src.censored_loss import censored_mae, censored_mse                  # noqa: E402
 from src.utils import seed_everything, get_next_version                   # noqa: E402
-
-
-# ===========================================================================
-# Per-backbone dispatch
-# ===========================================================================
-def _resolve_split_csv(cfg: dict) -> pathlib.Path:
-    p = pathlib.Path(cfg["paths"]["split_csv"])
-    if not p.is_absolute():
-        p = _REPO_ROOT / p
-    return p
-
-
-def _build_loader_chemprop(cfg: dict, allowed_pids: set[int]):
-    from src.chemprop_loader import ChempropLoader
-    return ChempropLoader(
-        split_csv=_resolve_split_csv(cfg),
-        split_k=cfg["data"]["split_k"],
-        target_col="PAMPA_norm",
-        allowed_pids=allowed_pids,
-    )
-
-
-def _build_loader_pyg(cfg: dict, allowed_pids: set[int]):
-    from src.pyg_loader import PyGLoader
-    return PyGLoader(
-        split_csv=_resolve_split_csv(cfg),
-        split_k=cfg["data"]["split_k"],
-        target_col="PAMPA_norm",
-        allowed_pids=allowed_pids,
-    )
-
-
-def _build_loader_graphgps(cfg: dict, allowed_pids: set[int]):
-    from src.pyg_loader import PyGLoader
-    walk_length = int(cfg["backbone"]["graphgps"]["rwse_walk_length"])
-    return PyGLoader(
-        split_csv=_resolve_split_csv(cfg),
-        split_k=cfg["data"]["split_k"],
-        target_col="PAMPA_norm",
-        rwse_walk_length=walk_length,
-        allowed_pids=allowed_pids,
-    )
-
-
-def _build_loader_painn3d(cfg: dict, allowed_pids: set[int]):
-    from src.three_d_loader import Loader3D
-    cache_pt = pathlib.Path(cfg["paths"]["cache_pt"])
-    if not cache_pt.is_absolute():
-        cache_pt = _REPO_ROOT / cache_pt
-    return Loader3D(
-        split_csv=_resolve_split_csv(cfg),
-        split_k=cfg["data"]["split_k"],
-        cache_pt=cache_pt,
-        frame_envs=cfg["data"]["frame_envs"],
-        cutoff=cfg["data"]["cutoff"],
-        frame_seed=cfg["training"]["seed"],
-        target_col="PAMPA_norm",
-        allowed_pids=allowed_pids,
-    )
-
-
-def _to_device_chemprop(batch_input, device):
-    """chemprop BatchMolGraph.to() is in-place and returns None."""
-    batch_input.to(device)
-    return batch_input
-
-
-def _to_device_pyg(batch_input, device):
-    """PyG Batch.to() returns the moved batch."""
-    return batch_input.to(device)
-
-
-def _to_device_painn3d(batch: dict, device) -> dict:
-    """painn3d batch is a dict; move each tensor explicitly."""
-    return {
-        "h":               batch["h"].to(device),
-        "x":               batch["x"].to(device),
-        "edges":           [e.to(device) for e in batch["edges"]],
-        "atom_to_peptide": batch["atom_to_peptide"].to(device),
-        "n_peptides":      batch["n_peptides"],
-    }
-
-
-def _set_mode_noop(loader) -> None:
-    """No-op for backbones whose featurization is deterministic."""
-
-
-def _set_train_mode_painn3d(loader) -> None:
-    """Random-frame sampling during training (data augmentation)."""
-    loader.set_train_mode()
-
-
-def _set_eval_mode_painn3d(loader) -> None:
-    """Deterministic rep-frame for val / write_predictions."""
-    loader.set_eval_mode()
-
-
-_SINGLE_BACKEND = {
-    "chemprop2d":  {
-        "build_loader":   _build_loader_chemprop,
-        "to_device":      _to_device_chemprop,
-        "set_train_mode": _set_mode_noop,
-        "set_eval_mode":  _set_mode_noop,
-    },
-    "attentivefp": {
-        "build_loader":   _build_loader_pyg,
-        "to_device":      _to_device_pyg,
-        "set_train_mode": _set_mode_noop,
-        "set_eval_mode":  _set_mode_noop,
-    },
-    "gin_vn": {
-        "build_loader":   _build_loader_pyg,
-        "to_device":      _to_device_pyg,
-        "set_train_mode": _set_mode_noop,
-        "set_eval_mode":  _set_mode_noop,
-    },
-    "graphgps": {
-        "build_loader":   _build_loader_graphgps,
-        "to_device":      _to_device_pyg,
-        "set_train_mode": _set_mode_noop,
-        "set_eval_mode":  _set_mode_noop,
-    },
-    "painn3d": {
-        "build_loader":   _build_loader_painn3d,
-        "to_device":      _to_device_painn3d,
-        "set_train_mode": _set_train_mode_painn3d,
-        "set_eval_mode":  _set_eval_mode_painn3d,
-    },
-}
 
 
 # ===========================================================================
@@ -189,7 +62,6 @@ def main() -> None:
     cfg = yaml.safe_load(args.config.read_text())
     validate_config(cfg)
     kind = cfg["backbone"]["kind"]
-    hooks = _SINGLE_BACKEND[kind]
 
     run_dir = _make_run_dir(cfg["paths"]["experiments_dir"])
     _setup_logging(run_dir)
@@ -200,16 +72,15 @@ def main() -> None:
     seed_everything(cfg["training"]["seed"])
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    from src.pair_edge_sampler import load_pair_graph_pids
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
-    loader = hooks["build_loader"](cfg, allowed_pids)
+    loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
     _log_censor_stats(loader, cfg)
     if cfg["training"].get("balance_censored_sides", False):
         _balance_censored_sides(loader, cfg)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     logging.info("model: %s | params=%d", kind, sum(p.numel() for p in model.parameters()))
 
-    best_val_mae = _run_training(cfg, model, loader, hooks, run_dir, device)
+    best_val_mae = _run_training(cfg, model, loader, run_dir, device)
     logging.info("training done | best_val_mae=%.4f", best_val_mae)
     logging.info(
         "Run scripts/main_infer_single.py against this run dir to write "
@@ -220,7 +91,7 @@ def main() -> None:
 # ===========================================================================
 # Training loop  (warmup-cosine LR + val-MAE early stopping)
 # ===========================================================================
-def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
+def _run_training(cfg, model, loader, run_dir, device) -> float:
     epochs    = cfg["training"]["max_epochs"]
     patience  = cfg["training"]["patience"]
     batch_size = cfg["training"]["batch_size"]
@@ -246,10 +117,10 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
 
     for epoch in range(epochs):
         train_loss = _train_one_epoch(
-            model, loader, hooks, optimizer, device, batch_size, seed_base + epoch,
+            model, loader, optimizer, device, batch_size, seed_base + epoch,
             train_loss_fn,
         )
-        val_mae = _eval_metric(model, loader, hooks, device, batch_size, val_metric_fn)
+        val_mae = _eval_metric(model, loader, device, batch_size, val_metric_fn)
         cur_lr = optimizer.param_groups[0]["lr"]
         scheduler.step()
         with log_path.open("a") as fh:
@@ -281,15 +152,15 @@ def _run_training(cfg, model, loader, hooks, run_dir, device) -> float:
     return best_val_mae
 
 
-def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed,
+def _train_one_epoch(model, loader, optimizer, device, batch_size, seed,
                      train_loss_fn) -> float:
     model.train()
-    hooks["set_train_mode"](loader)
+    loader.set_train_mode()
     total_loss, total_n = 0.0, 0
     for batch_in, y in loader.iter_peptide_batches(
         loader.train_pids, batch_size, shuffle=True, seed=seed,
     ):
-        batch_in = hooks["to_device"](batch_in, device)
+        batch_in = loader.to_device(batch_in, device)
         y = y.to(device)
         optimizer.zero_grad()
         pred = model(batch_in)
@@ -303,19 +174,19 @@ def _train_one_epoch(model, loader, hooks, optimizer, device, batch_size, seed,
 
 
 @torch.no_grad()
-def _eval_metric(model, loader, hooks, device, batch_size, val_metric_fn) -> float:
+def _eval_metric(model, loader, device, batch_size, val_metric_fn) -> float:
     """Mean val metric (plain MAE for mse; censored MAE for censored_mse).
 
     Early stopping tracks this, so it matches the training objective —
     the censored metric does not penalize predicting past a clip bound.
     """
     model.eval()
-    hooks["set_eval_mode"](loader)
+    loader.set_eval_mode()
     metric_sum, n = 0.0, 0
     for batch_in, y in loader.iter_peptide_batches(
         loader.val_pids, batch_size, shuffle=False, seed=0,
     ):
-        batch_in = hooks["to_device"](batch_in, device)
+        batch_in = loader.to_device(batch_in, device)
         y = y.to(device)
         pred = model(batch_in)
         bs = y.size(0)

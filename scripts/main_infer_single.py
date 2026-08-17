@@ -33,9 +33,10 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config            # noqa: E402
-from src.single_model import SingleModel                             # noqa: E402
+from src.loader_factory import build_single_loader           # noqa: E402
+from src.pair_edge_sampler import load_pair_graph_pids       # noqa: E402
+from src.single_model import SingleModel                     # noqa: E402
 from src.utils import seed_everything                        # noqa: E402
-from scripts.main_train_single import _SINGLE_BACKEND                # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -96,12 +97,10 @@ def _infer_one_run(
     cfg = yaml.safe_load(config_path.read_text())
     validate_config(cfg)
     kind = cfg["backbone"]["kind"]
-    hooks = _SINGLE_BACKEND[kind]
 
     seed_everything(cfg["training"]["seed"])
-    from src.pair_edge_sampler import load_pair_graph_pids
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
-    loader = hooks["build_loader"](cfg, allowed_pids)
+    loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
 
     state = torch.load(ckpt_path, map_location=device, weights_only=False)
@@ -121,7 +120,7 @@ def _infer_one_run(
     )
 
     out_csv = run_dir / "per_peptide_predictions.csv"
-    _write_predictions(model, loader, hooks, batch_size, device, out_csv)
+    _write_predictions(model, loader, batch_size, device, out_csv)
     logging.info("  wrote %s (%d peptides)", out_csv, len(loader.all_pids))
 
 
@@ -129,7 +128,6 @@ def _infer_one_run(
 def _write_predictions(
     model: torch.nn.Module,
     loader,
-    hooks: dict,
     batch_size: int,
     device: torch.device,
     out_csv: pathlib.Path,
@@ -139,12 +137,12 @@ def _write_predictions(
     Output schema: CycPeptMPDB_ID, SMILES, role, true, pred.
     """
     model.eval()
-    hooks["set_eval_mode"](loader)
+    loader.set_eval_mode()
     preds: list[np.ndarray] = []
     for batch_in, _ in loader.iter_peptide_batches(
         loader.all_pids, batch_size=batch_size, shuffle=False, seed=0,
     ):
-        batch_in = hooks["to_device"](batch_in, device)
+        batch_in = loader.to_device(batch_in, device)
         preds.append(model(batch_in).cpu().numpy())
     preds_arr = np.concatenate(preds, axis=0)
 

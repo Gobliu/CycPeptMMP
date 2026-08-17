@@ -20,11 +20,11 @@ Two loss modes, selected by ``loss.kind`` in the YAML:
     CLIP pair graphs + data.clamp_min_absdiff. Early-stops on R2_val/BCE
     (two-sided soft-label BCE over all kept val edges — see evaluate_pool_significance).
 
-Backbone is selected by ``backbone.kind`` in the YAML and dispatched
-through ``_BACKEND`` (see registry block below). Adding a new backbone =
-write the model class + register an entry here. The shared train loop,
-swap-aug logic, eval-by-regime, EarlyStopping, checkpointing are
-backbone-agnostic.
+Backbone is selected by ``backbone.kind`` in the YAML; the matching loader
+comes from ``src.loader_factory.build_pair_loader``. Adding a new backbone =
+write the model class, register it in ``src.networks.backbones``, and map it
+to a data modality in ``src.loader_factory``. The train loop, swap-aug logic,
+eval-by-regime, EarlyStopping and checkpointing are backbone-agnostic.
 
 Eval regimes (kelly_data_split.csv per-component splits + the
 kelly_pair_graph.pkl edge list; see
@@ -59,8 +59,8 @@ from torch import nn
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.three_d_loader import Loader3D
-from src.pair_edge_sampler import PairEdgeSampler
+from src.loader_factory import build_pair_loader
+from src.pair_edge_sampler import PairEdgeSampler, collate_edges
 from src.pair_model import PairModel
 from src.config_validation import validate_config
 from src.pair_significance_loss import (
@@ -70,198 +70,7 @@ from src.pair_significance_loss import (
 )
 from src.utils import seed_everything, get_next_version, print_parameters_count
 
-import csv as _csv
-
-
-# ===========================================================================
-# Backend registry
-# ---------------------------------------------------------------------------
-# Each entry adapts one backbone family to the otherwise-shared train/eval
-# loop via four callables:
-#   build_loader(cfg, repo_root)        -> loader (exposes .edge_pools and
-#                                          a per-peptide feature lookup attr)
-#   build_train_sampler(loader,
-#                       edges_R1,
-#                       training_cfg)   -> sampler that yields
-#                                          (batch_combined, idx_A, idx_B, delta_y,
-#                                           pampa_i, pampa_j)
-#   collate_eval(loader, rows)          -> (batch_combined, idx_A, idx_B)
-#                                          for a slice of edges (eval-side)
-#   to_device(batch, device)            -> batch moved to device (chemprop's
-#                                          BMG mutates in place; the 3D dict
-#                                          returns a new dict)
-#
-# Adding a new backbone (e.g. another 2D or 3D variant): add the four helpers
-# and a registry entry. No other changes to this file.
-# ===========================================================================
-
-
-def _resolve_sources(cfg: dict, repo_root: pathlib.Path) -> dict[str, dict]:
-    """Resolve `data.sources` graph_pkl paths against repo_root (so YAML can use relative paths)."""
-    out = {}
-    for name, src_cfg in cfg["data"]["sources"].items():
-        graph_pkl = pathlib.Path(src_cfg["graph_pkl"])
-        if not graph_pkl.is_absolute():
-            graph_pkl = repo_root / graph_pkl
-        out[name] = {"graph_pkl": graph_pkl, "pair_dist_cutoff": src_cfg["pair_dist_cutoff"]}
-    return out
-
-
-def _build_loader_chemprop2d(cfg: dict, repo_root: pathlib.Path):
-    from src.chemprop_loader import ChempropLoader
-    return ChempropLoader(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        split_k=cfg["data"]["split_k"],
-        sources=_resolve_sources(cfg, repo_root),
-        clamp_min_absdiff=cfg["data"].get("clamp_min_absdiff"),
-    )
-
-
-def _build_loader_pyg(cfg: dict, repo_root: pathlib.Path):
-    """PyG loader for attentivefp / gin_vn (no RWSE)."""
-    from src.pyg_loader import PyGLoader
-    return PyGLoader(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        split_k=cfg["data"]["split_k"],
-        sources=_resolve_sources(cfg, repo_root),
-        clamp_min_absdiff=cfg["data"].get("clamp_min_absdiff"),
-    )
-
-
-def _build_loader_graphgps(cfg: dict, repo_root: pathlib.Path):
-    """PyG loader with RWSE precomputed per peptide (graphgps backbone)."""
-    from src.pyg_loader import PyGLoader
-    return PyGLoader(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        split_k=cfg["data"]["split_k"],
-        sources=_resolve_sources(cfg, repo_root),
-        rwse_walk_length=int(cfg["backbone"]["graphgps"]["rwse_walk_length"]),
-        clamp_min_absdiff=cfg["data"].get("clamp_min_absdiff"),
-    )
-
-
-def _build_loader_painn3d(cfg: dict, repo_root: pathlib.Path):
-    return Loader3D(
-        split_csv=repo_root / cfg["paths"]["split_csv"],
-        split_k=cfg["data"]["split_k"],
-        cache_pt=repo_root / cfg["paths"]["cache_pt"],
-        frame_envs=cfg["data"]["frame_envs"],
-        cutoff=cfg["data"]["cutoff"],
-        frame_seed=cfg["training"]["seed"],
-        sources=_resolve_sources(cfg, repo_root),
-        clamp_min_absdiff=cfg["data"].get("clamp_min_absdiff"),
-    )
-
-
-def _build_train_sampler(loader, edges_R1, training_cfg: dict):
-    """Single Pair edge sampler used by all backbones — featurization-agnostic.
-
-    Hooks into ``loader.collate`` (chemprop BMG / PyG Batch / 3D dict, depending
-    on the loader). The sampler builds 2*B-pid lists from R1 edges via
-    node-uniform scheduling and calls collate to featurize.
-    """
-    return PairEdgeSampler(
-        edges=edges_R1,
-        collate_fn=loader.collate,
-        batch_size=training_cfg["batch_size"],
-        seed=training_cfg["seed"],
-    )
-
-
-def _collate_eval(loader, rows):
-    """rows: DataFrame slice with id_i, id_j. Returns (batch, idx_A, idx_B).
-
-    Pack A peptides at [0, n) then B peptides at [n, 2n) so the backbone runs
-    once over 2n peptides; the head picks A vs B via idx_A / idx_B.
-    """
-    pids = (
-        [int(p) for p in rows["id_i"]]
-        + [int(p) for p in rows["id_j"]]
-    )
-    batch = loader.collate(pids)
-    n = len(rows)
-    return batch, torch.arange(0, n), torch.arange(n, 2 * n)
-
-
-def _to_device_chemprop(batch, device):
-    """chemprop BatchMolGraph.to() is in-place and returns None."""
-    batch.to(device)
-    return batch
-
-
-def _to_device_pyg(batch, device):
-    """PyG Batch.to() returns the moved batch."""
-    return batch.to(device)
-
-
-def _to_device_painn3d(batch: dict, device) -> dict:
-    return {
-        "h":               batch["h"].to(device),
-        "x":               batch["x"].to(device),
-        "edges":           [e.to(device) for e in batch["edges"]],
-        "atom_to_peptide": batch["atom_to_peptide"].to(device),
-        "n_peptides":      batch["n_peptides"],
-    }
-
-
-def _set_mode_noop(loader):
-    pass
-
-
-def _set_train_mode_painn3d(loader):
-    loader.set_train_mode()
-
-
-def _set_eval_mode_painn3d(loader):
-    loader.set_eval_mode()
-
-
-_BACKEND = {
-    "chemprop2d": {
-        "build_loader":        _build_loader_chemprop2d,
-        "build_train_sampler": _build_train_sampler,
-        "collate_eval":        _collate_eval,
-        "to_device":           _to_device_chemprop,
-        "set_train_mode":      _set_mode_noop,
-        "set_eval_mode":       _set_mode_noop,
-    },
-    "attentivefp": {
-        "build_loader":        _build_loader_pyg,
-        "build_train_sampler": _build_train_sampler,
-        "collate_eval":        _collate_eval,
-        "to_device":           _to_device_pyg,
-        "set_train_mode":      _set_mode_noop,
-        "set_eval_mode":       _set_mode_noop,
-    },
-    # gin_vn shares the OGB-featurized PyG data path with attentivefp;
-    # only the backbone class (built by `PairModel`) differs.
-    "gin_vn": {
-        "build_loader":        _build_loader_pyg,
-        "build_train_sampler": _build_train_sampler,
-        "collate_eval":        _collate_eval,
-        "to_device":           _to_device_pyg,
-        "set_train_mode":      _set_mode_noop,
-        "set_eval_mode":       _set_mode_noop,
-    },
-    "painn3d": {
-        "build_loader":        _build_loader_painn3d,
-        "build_train_sampler": _build_train_sampler,
-        "collate_eval":        _collate_eval,
-        "to_device":           _to_device_painn3d,
-        "set_train_mode":      _set_train_mode_painn3d,
-        "set_eval_mode":       _set_eval_mode_painn3d,
-    },
-    # graphgps shares the OGB-featurized PyG data path with attentivefp;
-    # only the loader differs (RWSE precompute) and the backbone class.
-    "graphgps": {
-        "build_loader":        _build_loader_graphgps,
-        "build_train_sampler": _build_train_sampler,
-        "collate_eval":        _collate_eval,
-        "to_device":           _to_device_pyg,
-        "set_train_mode":      _set_mode_noop,
-        "set_eval_mode":       _set_mode_noop,
-    },
-}
+import csv
 
 
 # ---------------------------------------------------------------------------
@@ -371,14 +180,14 @@ def setup_logging(run_dir: pathlib.Path, cfg: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Training step (backbone-agnostic; only `to_device` is backend-specific)
+# Training step (backbone-agnostic; the loader knows how to move its own batch)
 # ---------------------------------------------------------------------------
 def train_one_epoch(
     model: PairModel,
     sampler,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
-    to_device,
+    loader,
     *,
     loss_mode: str,
     criterion: nn.Module | None,
@@ -404,7 +213,7 @@ def train_one_epoch(
     model.train()
     sum_loss, sum_abs_err, n_total = 0.0, 0.0, 0
     for batch_combined, idx_A, idx_B, delta_y, pampa_i, pampa_j in sampler:
-        batch_combined = to_device(batch_combined, device)
+        batch_combined = loader.to_device(batch_combined, device)
         idx_A   = idx_A.to(device)
         idx_B   = idx_B.to(device)
         delta_y = delta_y.to(device)
@@ -440,15 +249,14 @@ def train_one_epoch(
 
 
 # ---------------------------------------------------------------------------
-# Eval step (one pool at a time; backbone-agnostic via collate_eval/to_device)
+# Eval step (one pool at a time; backbone-agnostic — the loader does collation
+# and device movement for whichever featurization it was built with)
 # ---------------------------------------------------------------------------
 def evaluate_pool(
     model: PairModel,
     edges,                              # pd.DataFrame with id_i, id_j, pampa_diff
     *,
     loader,
-    collate_eval,
-    to_device,
     device: torch.device,
     symmetrize: bool,
     regime_name: str,
@@ -478,8 +286,8 @@ def evaluate_pool(
     with torch.no_grad():
         for start in range(0, len(edges), batch_size):
             rows = edges.iloc[start:start + batch_size]
-            batch_combined, idx_A, idx_B = collate_eval(loader, rows)
-            batch_combined = to_device(batch_combined, device)
+            batch_combined, idx_A, idx_B = collate_edges(loader, rows)
+            batch_combined = loader.to_device(batch_combined, device)
             idx_A = idx_A.to(device)
             idx_B = idx_B.to(device)
             delta_y = torch.tensor(
@@ -513,8 +321,6 @@ def evaluate_pool_significance(
     edges,                              # DataFrame with id_i, id_j, pampa_diff, pampa_i, pampa_j
     *,
     loader,
-    collate_eval,
-    to_device,
     device: torch.device,
     se_diff: float,
     label_eps: float,
@@ -551,8 +357,8 @@ def evaluate_pool_significance(
     with torch.no_grad():
         for start in range(0, len(edges), batch_size):
             rows = edges.iloc[start:start + batch_size]
-            batch_combined, idx_A, idx_B = collate_eval(loader, rows)
-            batch_combined = to_device(batch_combined, device)
+            batch_combined, idx_A, idx_B = collate_edges(loader, rows)
+            batch_combined = loader.to_device(batch_combined, device)
             idx_A = idx_A.to(device)
             idx_B = idx_B.to(device)
             delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32, device=device)
@@ -605,13 +411,11 @@ def main(config_path: pathlib.Path) -> None:
     setup_logging(run_dir, cfg)
     seed_everything(cfg["training"]["seed"])
 
-    # 0. Backend dispatch — single source of truth for backbone-specific code.
-    kind = cfg["backbone"]["kind"]
-    backend = _BACKEND[kind]
-    logging.info("Backend kind: %s", kind)
-
     # 1. Data — peptide table + edge graph; bucket edges per regime for split_k.
-    loader = backend["build_loader"](cfg, _REPO_ROOT)
+    #    The loader matching backbone.kind also carries the featurization,
+    #    device movement and frame-mode switching for that modality.
+    logging.info("Backbone kind: %s", cfg["backbone"]["kind"])
+    loader = build_pair_loader(cfg, _REPO_ROOT)
     pools = loader.edge_pools
     logging.info(
         "Edge pools (split %d): %s",
@@ -619,9 +423,14 @@ def main(config_path: pathlib.Path) -> None:
         {k: len(v) for k, v in pools.items()},
     )
 
-    # 2. Sampler — R1 only, optionally zone-balanced. Swap-aug is applied in
+    # 2. Sampler — R1 only, node-uniform. Swap-aug is applied in
     #    train_one_epoch (post-batch), not in the sampler.
-    train_sampler = backend["build_train_sampler"](loader, pools["R1"], cfg["training"])
+    train_sampler = PairEdgeSampler(
+        edges=pools["R1"],
+        collate_fn=loader.collate,
+        batch_size=cfg["training"]["batch_size"],
+        seed=cfg["training"]["seed"],
+    )
 
     # 3. Model — backbone (registry-dispatched) + pair head (head.kind).
     device = torch.device("cuda")
@@ -742,9 +551,9 @@ def main(config_path: pathlib.Path) -> None:
         if csv_fieldnames is None:
             csv_fieldnames = ["epoch"] + sorted(k for k in row if k != "epoch")
             with csv_path.open("w", newline="") as f:
-                _csv.DictWriter(f, fieldnames=csv_fieldnames).writeheader()
+                csv.DictWriter(f, fieldnames=csv_fieldnames).writeheader()
         with csv_path.open("a", newline="") as f:
-            _csv.DictWriter(
+            csv.DictWriter(
                 f, fieldnames=csv_fieldnames, extrasaction="ignore",
             ).writerow(row)
 
@@ -759,35 +568,30 @@ def main(config_path: pathlib.Path) -> None:
     if loss_mode == "significance_bce":
         eval_fn = evaluate_pool_significance
         eval_kwargs = {
-            "loader":       loader,
-            "collate_eval": backend["collate_eval"],
-            "to_device":    backend["to_device"],
-            "device":       device,
-            "se_diff":      se_diff,
-            "label_eps":    label_eps,
+            "loader":    loader,
+            "device":    device,
+            "se_diff":   se_diff,
+            "label_eps": label_eps,
         }
     else:
         eval_fn = evaluate_pool
         eval_kwargs = {
-            "loader":       loader,
-            "collate_eval": backend["collate_eval"],
-            "to_device":    backend["to_device"],
-            "device":       device,
-            "symmetrize":   True,
+            "loader":     loader,
+            "device":     device,
+            "symmetrize": True,
         }
 
     # 6. Train + per-epoch val. Headline metric for early-stopping and
     #    checkpoint selection is R2_val/MAE (lower-is-better).
     last_epoch = 0
     for epoch in range(cfg["training"]["max_epochs"]):
-        backend["set_train_mode"](loader)
+        loader.set_train_mode()
         train_m = train_one_epoch(
-            model, train_sampler, optimizer, device,
-            to_device=backend["to_device"],
+            model, train_sampler, optimizer, device, loader,
             loss_mode=loss_mode, criterion=criterion,
             se_diff=se_diff, label_eps=label_eps,
         )
-        backend["set_eval_mode"](loader)
+        loader.set_eval_mode()
         R2_val_m = eval_fn(
             model, pools["R2_val"], regime_name="R2_val", **eval_kwargs,
         )

@@ -36,8 +36,10 @@ sys.path.insert(0, str(_REPO))
 from src.single_model import SingleModel                    # noqa: E402
 from src.pair_model import PairModel                        # noqa: E402
 from src.pair_edge_sampler import load_pair_graph_pids      # noqa: E402
-from scripts.main_train_single import _SINGLE_BACKEND       # noqa: E402
-from scripts.main_train_pair import _BACKEND                # noqa: E402
+from src.loader_factory import (                            # noqa: E402
+    build_pair_loader,
+    build_single_loader,
+)
 from scripts.main_infer_pair import _predict_edges          # noqa: E402
 
 REGIME = "R2_test"
@@ -67,15 +69,14 @@ def _roles(cfg: dict, k: int) -> dict[int, str]:
 def _single_ypred(single_run: str, k: int, device):
     cfg = _clip_cfg(single_run, k)
     allowed = load_pair_graph_pids(cfg["data"]["sources"], _REPO)
-    hooks = _SINGLE_BACKEND[cfg["backbone"]["kind"]]
-    loader = hooks["build_loader"](cfg, allowed)
+    loader = build_single_loader(cfg, allowed, _REPO)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     st = torch.load(_REPO / "experiments" / single_run / f"split{k}" / "run_0" / "best_ckpt.pth",
                     weights_only=False, map_location=device)
-    model.load_state_dict(st["model"]); model.eval(); hooks["set_eval_mode"](loader)
+    model.load_state_dict(st["model"]); model.eval(); loader.set_eval_mode()
     preds = []
     for b, _ in loader.iter_peptide_batches(loader.all_pids, batch_size=256, shuffle=False, seed=0):
-        preds.append(model(hooks["to_device"](b, device)).cpu().numpy())
+        preds.append(model(loader.to_device(b, device)).cpu().numpy())
     meta = pd.DataFrame(loader.meta)
     return dict(zip(meta["CycPeptMPDB_ID"].astype(int), np.concatenate(preds)))
 
@@ -83,14 +84,13 @@ def _single_ypred(single_run: str, k: int, device):
 @torch.no_grad()
 def _pair_delta(pair_run: str, k: int, device):
     cfg = _clip_cfg(pair_run, k)
-    backend = _BACKEND[cfg["backbone"]["kind"]]
-    loader = backend["build_loader"](cfg, _REPO); backend["set_eval_mode"](loader)
+    loader = build_pair_loader(cfg, _REPO); loader.set_eval_mode()
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     st = torch.load(_REPO / "experiments" / pair_run / f"split{k}" / "run_0" / "best_epoch_ckpt.pth",
                     weights_only=False, map_location=device)
     model.load_state_dict(st["model_state_dict"])
     edges = loader.edge_pools[REGIME].reset_index(drop=True)
-    dpred, _ = _predict_edges(model, edges, loader, backend, device)
+    dpred, _ = _predict_edges(model, edges, loader, device)
     return edges, dpred
 
 

@@ -20,7 +20,7 @@ means plus two paired two-sided t-tests (scipy.stats.ttest_rel, df=9):
 
 Delta sign: (Censored - baseline). MAE: negative favors Censored. Spearman /
 PR-AUC: positive favors Censored. Same CV-dependence / n=10 caveats as
-scripts/main_single_pair_paired_ttest.py.
+scripts/compare_single_vs_pair.py.
 
 Run:
     python scripts/compare_single_censored_loss.py

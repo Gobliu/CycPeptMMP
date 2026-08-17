@@ -49,10 +49,10 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.pair_edge_sampler import REGIMES                # noqa: E402
-from src.pair_model import PairModel                       # noqa: E402
-from src.pair_significance_loss import combined_confidence  # noqa: E402
-from scripts.main_train_pair import _BACKEND              # noqa: E402
+from src.loader_factory import build_pair_loader            # noqa: E402
+from src.pair_edge_sampler import REGIMES, collate_edges    # noqa: E402
+from src.pair_model import PairModel                        # noqa: E402
+from src.pair_significance_loss import combined_confidence   # noqa: E402
 
 
 def main() -> None:
@@ -154,7 +154,6 @@ def _infer_one_run(
             f"(n_frames={n_frames}); rerun with n_frames=1."
         )
 
-    backend = _BACKEND[kind]
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = torch.load(ckpt_path, weights_only=False, map_location=device)
     model.load_state_dict(state["model_state_dict"])
@@ -165,9 +164,9 @@ def _infer_one_run(
         state["epoch"], val_metric_key, state["metrics"][val_metric_key],
     )
 
-    loader = backend["build_loader"](cfg, _REPO_ROOT)
+    loader = build_pair_loader(cfg, _REPO_ROOT)
     if n_frames == 1:
-        backend["set_eval_mode"](loader)   # painn3d: rep frame; others: noop
+        loader.set_eval_mode()   # painn3d: rep frame; others: noop
 
     records: list[dict] = []
     has_std = n_frames > 1
@@ -183,7 +182,7 @@ def _infer_one_run(
 
         if is_sig:
             confidence = _predict_edges_significance(
-                model, edges, loader, backend, device, batch_size=batch_size,
+                model, edges, loader, device, batch_size=batch_size,
             )
             pampa_i = edges["pampa_i"].to_numpy(dtype=np.float64)
             pampa_j = edges["pampa_j"].to_numpy(dtype=np.float64)
@@ -205,11 +204,11 @@ def _infer_one_run(
 
         if n_frames == 1:
             delta_pred, delta_pred_std = _predict_edges(
-                model, edges, loader, backend, device, batch_size=batch_size,
+                model, edges, loader, device, batch_size=batch_size,
             )
         else:
             delta_pred, delta_pred_std = _predict_edges_multiframe(
-                model, edges, loader, backend,
+                model, edges, loader,
                 n_frames=n_frames, avg_mode=avg_mode, device=device,
                 batch_size=multiframe_batch_size,
             )
@@ -238,7 +237,7 @@ def _infer_one_run(
 # Edge prediction helpers
 # ---------------------------------------------------------------------------
 @torch.no_grad()
-def _predict_edges(model, edges, loader, backend, device, batch_size=256):
+def _predict_edges(model, edges, loader, device, batch_size=256):
     """Single-frame symmetrized prediction: Delta_y = 0.5 * (head(A,B) - head(B,A)).
 
     painn3d uses rep-frame mode (set by caller); chemprop2d / PyG have no
@@ -249,8 +248,8 @@ def _predict_edges(model, edges, loader, backend, device, batch_size=256):
     means, stds = [], []
     for start in range(0, len(edges), batch_size):
         rows = edges.iloc[start:start + batch_size]
-        batch_combined, idx_A, idx_B = backend["collate_eval"](loader, rows)
-        batch_combined = backend["to_device"](batch_combined, device)
+        batch_combined, idx_A, idx_B = collate_edges(loader, rows)
+        batch_combined = loader.to_device(batch_combined, device)
         idx_A = idx_A.to(device)
         idx_B = idx_B.to(device)
         features = model.backbone(batch_combined)                     # (2n, hidden)
@@ -268,7 +267,7 @@ def _predict_edges(model, edges, loader, backend, device, batch_size=256):
 
 
 @torch.no_grad()
-def _predict_edges_significance(model, edges, loader, backend, device, batch_size=256):
+def _predict_edges_significance(model, edges, loader, device, batch_size=256):
     """Order-symmetrized directional confidence P(i more permeable than j).
 
     The significance head emits a logit; s = sigmoid(z). To cancel the
@@ -284,8 +283,8 @@ def _predict_edges_significance(model, edges, loader, backend, device, batch_siz
     confs = []
     for start in range(0, len(edges), batch_size):
         rows = edges.iloc[start:start + batch_size]
-        batch_combined, idx_A, idx_B = backend["collate_eval"](loader, rows)
-        batch_combined = backend["to_device"](batch_combined, device)
+        batch_combined, idx_A, idx_B = collate_edges(loader, rows)
+        batch_combined = loader.to_device(batch_combined, device)
         idx_A = idx_A.to(device)
         idx_B = idx_B.to(device)
         features = model.backbone(batch_combined)                     # (2n, hidden)
@@ -300,7 +299,7 @@ def _predict_edges_significance(model, edges, loader, backend, device, batch_siz
 
 @torch.no_grad()
 def _predict_edges_multiframe(
-    model, edges, loader, backend,
+    model, edges, loader,
     *, n_frames, avg_mode, device, batch_size=8,
 ):
     """Multi-frame Cartesian / embeddings-averaged eval for painn3d.
@@ -335,7 +334,7 @@ def _predict_edges_multiframe(
             all_pids.extend(ids_j)
 
         batch = collate_peptides_3d(sampler, all_pids)
-        batch = backend["to_device"](batch, device)
+        batch = loader.to_device(batch, device)
         features = model.backbone(batch)
         h = features.size(-1)
         feat = features.view(n_frames, 2, n_pairs, h)

@@ -35,7 +35,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 from src.config_validation import validate_config            # noqa: E402
 from src.single_model import SingleModel                     # noqa: E402
 from src.utils import seed_everything                        # noqa: E402
-from scripts.main_train_single import _SINGLE_BACKEND        # noqa: E402
+from src.loader_factory import build_single_loader           # noqa: E402
 
 CSV = pathlib.Path(
     "/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv"
@@ -79,19 +79,18 @@ def _predict(run_dir: pathlib.Path, allowed_pids: set[int], device) -> pd.DataFr
     """Run the run's best_ckpt on exactly ``allowed_pids``; return meta+pred."""
     cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
     validate_config(cfg)
-    hooks = _SINGLE_BACKEND[cfg["backbone"]["kind"]]
     seed_everything(cfg["training"]["seed"])
-    loader = hooks["build_loader"](cfg, allowed_pids)
+    loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
     state = torch.load(run_dir / "best_ckpt.pth", map_location=device, weights_only=False)
     model.load_state_dict(state["model"])
     model.eval()
-    hooks["set_eval_mode"](loader)
+    loader.set_eval_mode()
     preds = []
     for batch_in, _ in loader.iter_peptide_batches(
         loader.all_pids, batch_size=BATCH, shuffle=False, seed=0,
     ):
-        batch_in = hooks["to_device"](batch_in, device)
+        batch_in = loader.to_device(batch_in, device)
         preds.append(model(batch_in).cpu().numpy())
     df = pd.DataFrame(loader.meta).rename(columns={"y": "true"})
     df["pred"] = np.concatenate(preds, axis=0)
