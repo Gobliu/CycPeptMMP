@@ -21,22 +21,29 @@ the MLP the odd and even components separately instead of leaving the first
 Linear to discover them. Whether that helps is untested — it is an
 inductive-bias argument, not a capacity one.
 
-How much the split can buy depends on the loss mode, because the two modes
-combine the head's two orderings differently:
+No head is antisymmetric on its own. The antisymmetry is imposed by the
+MODEL, not by the head and not by the loss: ``PairModel`` scores every pair as
 
-  ``mse``              eval scores ``0.5 * (head(f_A, f_B) - head(f_B, f_A))``
-                       (``evaluate_pool(symmetrize=True)``) — an exact odd
-                       projection, so every even thing the head computes is
-                       discarded at the output.
-  ``significance_bce`` there is no exact odd projection. Training scores the
-                       forward logit against ``t`` and the swapped one against
-                       ``1 - t``; eval reads direction from
-                       ``combined_confidence = 0.5 * (s_fwd + (1 - s_swp))``,
-                       an average on the PROBABILITY scale. Sigmoid is
-                       nonlinear, so the even part of the logit does not
-                       cancel — it is only pushed down by the swap-augmented
-                       loss. The reparameterization argument is correspondingly
-                       weaker here.
+    pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
+
+which is an odd projection, so every even thing a head computes is discarded
+at the output. This holds in BOTH loss modes and is the model's only output —
+``loss.kind`` selects the loss function applied to ``pred``, nothing more
+(see ``PairModel.pair_score``). The projection is exact at eval; with
+``head.dropout > 0`` it is odd only in expectation during training, because
+the two head calls draw independent masks.
+
+Two consequences worth knowing, because they used to be handled by the loss
+and no longer need to be:
+
+  * Swapping the inputs negates the output exactly, so under
+    ``significance_bce`` the confidence ``sigmoid(pred)`` is already
+    order-consistent: ``P(B > A) = 1 - P(A > B)`` identically. No
+    probability-scale averaging is needed.
+  * The even component is invisible to the output, so nothing pushes it
+    anywhere. It is unconstrained rather than penalized — the earlier
+    swap-augmented losses carried an implicit ``mean(even^2)`` term that this
+    parameterization drops.
 
 ``cos`` is the one term outside the linear span of ``[f_A, f_B]``, and it is
 bounded, unlike ``d`` and ``m``.
@@ -64,14 +71,11 @@ class ConcatPairHead(nn.Module):
     therefore computes ``W_A f_A + W_B f_B``, which already spans the
     difference and the mean — see the module docstring.
 
-    forward(f_A, f_B) -> Tensor of shape (B, 1). The scalar is read as Delta_y
-    under ``loss.kind == mse`` and as a logit (``s = sigmoid(z) = P(A more
-    permeable than B)``) under ``significance_bce``.
+    forward(f_A, f_B) -> Tensor of shape (B, 1).
 
-    Not antisymmetric by construction. Every caller runs both orderings —
-    ``main_train_pair.train_one_epoch`` (swap-augmented loss),
-    ``evaluate_pool(symmetrize=True)``, ``evaluate_pool_significance`` and
-    ``main_infer_pair`` — and combines them per the module docstring.
+    Not antisymmetric by construction, and no caller uses it raw:
+    ``PairModel.pair_score`` runs both orderings and takes the odd part, so
+    what reaches any loss or metric is ``0.5 * (head(A,B) - head(B,A))``.
     """
 
     def __init__(self, head_cfg: dict, feature_dim: int):
@@ -188,23 +192,26 @@ class ConcatDiffHadamardPairHead(nn.Module):
 # Composed model
 # ---------------------------------------------------------------------------
 class PairModel(nn.Module):
-    """Backbone + pair head, composed.
+    """Backbone + pair head, composed; emits one antisymmetric scalar per pair.
 
-    For training and per-pool eval the caller should:
+    The model output is always
 
-        features = model.backbone(batch_combined)   # one backbone pass over 2*B peptides
-        f_A = features[idx_A]                       # pick A-side rows
-        f_B = features[idx_B]                       # pick B-side rows
-        out_fwd = model.head(f_A, f_B)
-        out_swp = model.head(f_B, f_A)              # second ordering
+        pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
 
-    and combine the two orderings per the module docstring (exact
-    antisymmetrization under ``mse``; ``combined_confidence`` under
-    ``significance_bce``).
+    read as ``Delta_y`` under ``loss.kind == mse`` and as a direction logit
+    (``sigmoid(pred) = P(A more permeable than B)``) under
+    ``significance_bce``. The loss mode changes the loss function only; it
+    does not change what the model outputs.
 
-    For single-pair inference the convenience ``forward(batch_A, batch_B)``
-    is fine — it costs two backbone passes per call but that's acceptable
-    for the per-edge inference scenario.
+    ``forward`` takes the combined 2*B-peptide batch and the A/B index tensors
+    so the backbone runs ONCE over all 2*B peptides. Only the head runs twice
+    (once per ordering), which is cheap — it is a 3-linear MLP.
+
+        pred = model(batch_combined, idx_A, idx_B)     # (B,)
+
+    Callers that have already computed features — multi-frame inference, which
+    builds its own Cartesian product of frame embeddings — should call
+    ``pair_score(f_A, f_B)`` directly and skip the backbone step.
     """
 
     def __init__(self, backbone_cfg: dict, head_cfg: dict):
@@ -212,10 +219,26 @@ class PairModel(nn.Module):
         self.backbone = build_backbone(backbone_cfg)
         self.head     = build_pair_head(head_cfg, feature_dim=self.backbone.out_dim)
 
-    def forward(self, batch_A, batch_B) -> torch.Tensor:
-        f_A = self.backbone(batch_A)
-        f_B = self.backbone(batch_B)
-        return self.head(f_A, f_B)
+    def forward(self, batch_combined, idx_A: torch.Tensor, idx_B: torch.Tensor) -> torch.Tensor:
+        """One backbone pass over the combined batch -> antisymmetric score (B,)."""
+        features = self.backbone(batch_combined)        # (2*B, hidden)
+        return self.pair_score(features[idx_A], features[idx_B])
+
+    def pair_score(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
+        """Antisymmetric score for a feature pair: ``0.5 * (head(A,B) - head(B,A))``.
+
+        Exactly odd in ``eval()`` mode for any head and any weights:
+        ``pair_score(f_B, f_A) == -pair_score(f_A, f_B)``. No caller needs to
+        symmetrize and no loss needs to teach the antisymmetry.
+
+        In ``train()`` mode with ``head.dropout > 0`` the two head calls draw
+        independent dropout masks, so the even parts do not cancel exactly and
+        the score is odd only in expectation — an extra zero-mean noise term
+        during training, gone at eval. Set ``head.dropout: 0`` if you want the
+        identity to hold step by step. This is unchanged from the earlier
+        swap-augmented loss, which also ran two independently-masked calls.
+        """
+        return 0.5 * (self.head(f_A, f_B) - self.head(f_B, f_A)).squeeze(-1)
 
 
 # ---------------------------------------------------------------------------

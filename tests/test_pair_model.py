@@ -5,10 +5,14 @@ that they carry the same information, that `diff_mean_cos` splits the pair
 into its odd and even parts, and that a degenerate feature fails loudly
 rather than being silently rescued.
 
-The composed `PairModel` is not exercised here: building it requires a
-backbone, whose heavy deps (chemprop / PyG / ogb) are env-specific. These
-tests cover the heads, which are plain torch.
+`PairModel` is exercised only through `pair_score`, which is where the
+antisymmetry of the model output is imposed. Constructing a full `PairModel`
+needs a backbone, whose heavy deps (chemprop / PyG / ogb) are env-specific;
+`pair_score` touches nothing but `self.head`, so it is tested against a
+stand-in carrying just a head.
 """
+
+import types
 
 import pytest
 import torch
@@ -20,6 +24,7 @@ from src.pair_model import (
     ConcatHadamardPairHead,
     ConcatPairHead,
     DiffMeanCosPairHead,
+    PairModel,
     _PAIR_HEAD_REGISTRY,
     build_pair_head,
 )
@@ -27,6 +32,11 @@ from src.pair_model import (
 _FEATURE_DIM = 16
 _BATCH = 8
 _HEAD_CFG = {"kind": "concat", "dropout": 0.0}
+
+
+def _pair_score(head, f_A, f_B):
+    """Run the real ``PairModel.pair_score`` against a head-only stand-in."""
+    return PairModel.pair_score(types.SimpleNamespace(head=head), f_A, f_B)
 
 
 @pytest.fixture
@@ -143,11 +153,11 @@ def test_zero_norm_feature_yields_nan_not_a_rescued_value():
 
 
 # ---------------------------------------------------------------------------
-# Antisymmetry is the caller's job, not the head's
+# Antisymmetry is the model's job, not the head's and not the loss's
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("kind", _HEAD_KINDS)
 def test_head_is_not_antisymmetric_on_its_own(kind, features):
-    """Neither head is odd by construction — callers run both orderings."""
+    """No head is odd by construction — PairModel.pair_score makes it so."""
     f_A, f_B = features
     head = build_pair_head({"kind": kind, "dropout": 0.0}, feature_dim=_FEATURE_DIM)
     head.eval()
@@ -155,14 +165,59 @@ def test_head_is_not_antisymmetric_on_its_own(kind, features):
 
 
 @pytest.mark.parametrize("kind", _HEAD_KINDS)
-def test_caller_antisymmetrization_is_exact_in_eval_mode(kind, features):
-    """0.5*(fwd - swp) is odd under swap for any weights — the `mse` eval path."""
+def test_pair_score_is_exactly_antisymmetric(kind, features):
+    """The model output is odd under swap for any head and any weights.
+
+    This is the invariant both loss modes now rely on: `mse` reads the score
+    as Delta_y, `significance_bce` reads it as a logit whose sigmoid is
+    order-consistent. Neither loss has to teach it.
+    """
     f_A, f_B = features
     head = build_pair_head({"kind": kind, "dropout": 0.2}, feature_dim=_FEATURE_DIM)
     head.eval()                      # dropout off: the two calls share no masks
-    anti_AB = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
-    anti_BA = 0.5 * (head(f_B, f_A) - head(f_A, f_B))
-    torch.testing.assert_close(anti_AB, -anti_BA)
+    torch.testing.assert_close(_pair_score(head, f_A, f_B),
+                               -_pair_score(head, f_B, f_A))
+
+
+def test_pair_score_antisymmetry_is_broken_by_dropout_in_train_mode(features):
+    """Documents the one case where the model output is NOT exactly odd.
+
+    The two head calls inside `pair_score` draw independent dropout masks in
+    train mode, so the even parts do not cancel. The score stays odd in
+    expectation (the noise is zero-mean), and the identity is exact again at
+    eval. Losses see this noise; metrics never do, since eval() is set first.
+    """
+    f_A, f_B = features
+    head = build_pair_head({"kind": "concat", "dropout": 0.2}, feature_dim=_FEATURE_DIM)
+
+    head.train()
+    torch.manual_seed(1)
+    ab = _pair_score(head, f_A, f_B)
+    torch.manual_seed(1)                 # identical RNG state for the swapped call
+    ba = _pair_score(head, f_B, f_A)
+    assert not torch.allclose(ab, -ba, atol=1e-6)
+
+    head.eval()
+    torch.testing.assert_close(_pair_score(head, f_A, f_B),
+                               -_pair_score(head, f_B, f_A))
+
+
+@pytest.mark.parametrize("kind", _HEAD_KINDS)
+def test_pair_score_returns_one_scalar_per_pair(kind, features):
+    """Shape is (B,), not (B, 1) — losses compare it against a 1-d target."""
+    f_A, f_B = features
+    head = build_pair_head({"kind": kind, "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+    assert _pair_score(head, f_A, f_B).shape == (_BATCH,)
+
+
+def test_significance_confidence_is_order_consistent(features):
+    """sigmoid(score) satisfies P(A>B) + P(B>A) == 1 exactly, with no averaging."""
+    f_A, f_B = features
+    head = build_pair_head({"kind": "concat", "dropout": 0.0}, feature_dim=_FEATURE_DIM)
+    head.eval()
+    s_AB = torch.sigmoid(_pair_score(head, f_A, f_B))
+    s_BA = torch.sigmoid(_pair_score(head, f_B, f_A))
+    torch.testing.assert_close(s_AB + s_BA, torch.ones(_BATCH))
 
 
 # ---------------------------------------------------------------------------

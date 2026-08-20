@@ -17,7 +17,15 @@ than A, by how much, with enough confidence to decide go/no-go.
 **Architecture**: Siamese F.
 - Shared encoder over peptide features.
 - `concat(f_A, f_B) -> MLP -> Delta_y` (regression).
-- Swap augmentation in training; symmetrize at inference.
+- Antisymmetrized in the model: `pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))`,
+  the same at train and at inference.
+
+> **Superseded (2026-08-19).** This originally read "swap augmentation in
+> training; symmetrize at inference" — two different combinations of the head's
+> two orderings. The antisymmetrization now lives in `PairModel.pair_score`, so
+> the model has one output and `loss.kind` selects only the loss applied to it.
+> The measured comparisons further down this doc (including the toy-model
+> "no swap aug" ablations) predate that change and are kept as recorded.
 
 **Training data**: Graph-sampled pairs (instead of random pairs).
 - Build a graph offline: edge if two peptides differ by <3 modifications.

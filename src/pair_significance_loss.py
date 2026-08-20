@@ -1,11 +1,17 @@
 """Directional-significance loss for pair training (replaces Delta_y regression).
 
-The pair head no longer predicts Delta_y. It emits an unbounded scalar **logit**
-z; the significance is s = sigmoid(z) = P(A is more permeable than B). One pair
-yields TWO logits (swap augmentation):
+The pair model does not predict Delta_y in this mode. It emits an unbounded
+scalar **logit** z; the significance is s = sigmoid(z) = P(A is more permeable
+than B). One pair yields ONE logit, because ``PairModel.pair_score``
+antisymmetrizes the head:
 
-    z_fwd = head(f_A, f_B)  -> s_fwd = P(A > B)
-    z_swp = head(f_B, f_A)  -> s_swp = P(B > A)      (ideally s_swp = 1 - s_fwd)
+    z = 0.5 * (head(f_A, f_B) - head(f_B, f_A))      -> s = sigmoid(z) = P(A > B)
+
+Swapping the endpoints negates z exactly, so P(B > A) = sigmoid(-z) = 1 - s
+identically. Order consistency is therefore a property of the model, not
+something the loss has to teach: the swap-augmented two-logit loss this module
+used to implement collapses to a single residual under an antisymmetric z (both
+terms are elementwise equal), so only the forward residual remains.
 
 Training uses a **soft** label built from the noise floor, not a hard 1[Delta>0]:
 
@@ -16,7 +22,7 @@ a decisive Delta pushes t toward 0 / 1. The label already carries the noise
 model, so BCE on it is the proper (calibrated) fit -- see
 docs/design/matched-molecular-pair-validation.md and noise-floor-derivation.md.
 Loss is BCE-with-logits (no vanishing gradient at the confident tails, unlike
-MSE+sigmoid), swap-augmented against t (fwd) and 1 - t (swp).
+MSE+sigmoid), scored against t.
 
 Out-range (clamp-vs-interior) censoring
 ---------------------------------------
@@ -50,7 +56,8 @@ import math
 import torch
 import torch.nn.functional as F
 
-_CLAMP = 1.0
+from src.pair_censored_loss import delta_bound_direction
+
 _SQRT2 = math.sqrt(2.0)
 
 
@@ -93,22 +100,12 @@ def significance_bce_residual(
     t = soft_significance_label(delta_obs, se_diff, label_eps)
     bce = F.binary_cross_entropy_with_logits(logit, t, reduction="none")
 
-    ci = pampa_i.abs() == _CLAMP
-    cj = pampa_j.abs() == _CLAMP
-    if assert_no_both_clamped:
-        both_clamped = ci & cj
-        if bool(both_clamped.any()):
-            raise ValueError(
-                f"significance_bce_residual: {int(both_clamped.sum())} both-clamped "
-                "edge(s) reached the loss (both endpoints |PAMPA_norm| == 1). These "
-                "carry no reliable direction and must be dropped upstream by the "
-                "load-time clamp_min_absdiff filter (load_edge_pools). Their presence "
-                "means the filter was not applied — check data.clamp_min_absdiff."
-            )
-    one_clamped = ci ^ cj
-    # upper bound on s (true s <= t): i at the lower floor, or j at the upper ceiling.
-    upper = one_clamped & ((ci & (pampa_i < 0)) | (cj & (pampa_j > 0)))
-    lower = one_clamped & ~upper
+    # Same censoring rule as the Delta-scale loss, shared so the two cannot
+    # drift apart: clamping is monotone through the sigmoid, so a bound on
+    # Delta is the same-side bound on s.
+    upper, lower = delta_bound_direction(
+        pampa_i, pampa_j, assert_no_both_clamped=assert_no_both_clamped,
+    )
 
     s = torch.sigmoid(logit)
     resid = s - t
@@ -119,8 +116,7 @@ def significance_bce_residual(
 
 
 def pair_significance_loss(
-    logit_fwd: torch.Tensor,
-    logit_swp: torch.Tensor,
+    logit: torch.Tensor,
     delta_obs: torch.Tensor,
     pampa_i: torch.Tensor,
     pampa_j: torch.Tensor,
@@ -128,41 +124,28 @@ def pair_significance_loss(
     label_eps: float,
     assert_no_both_clamped: bool,
 ) -> torch.Tensor:
-    """Swap-augmented mean directional-significance BCE.
+    """Mean directional-significance BCE over the batch.
 
-    fwd is scored against t = Phi(delta_obs / se_diff); swp against 1 - t, which
-    is exactly Phi(-delta_obs / se_diff) with the endpoints swapped -- so the swap
-    residual passes (-delta_obs, pampa_j, pampa_i). Clamp roles swap with the
-    endpoints, keeping the censoring swap-consistent.
+    ``logit`` is the model's antisymmetric score for the (i, j) ordering (see
+    ``PairModel.pair_score``). Scoring the swapped ordering would evaluate
+    ``significance_bce_residual(-logit, -delta_obs, pampa_j, pampa_i, ...)``,
+    which is elementwise identical to the forward residual — the clamp roles
+    and the residual sign flip together — so the swapped term is redundant and
+    is not computed.
 
-    ``assert_no_both_clamped`` is forwarded to both residual calls; see
+    ``assert_no_both_clamped`` is forwarded to the residual; see
     ``significance_bce_residual``. The training loop passes True (the loader's
     clamp_min_absdiff filter guarantees no both-clamped edge reaches here).
     """
-    r_fwd = significance_bce_residual(
-        logit_fwd, delta_obs, pampa_i, pampa_j, se_diff, label_eps,
+    return significance_bce_residual(
+        logit, delta_obs, pampa_i, pampa_j, se_diff, label_eps,
         assert_no_both_clamped=assert_no_both_clamped,
-    )
-    r_swp = significance_bce_residual(
-        logit_swp, -delta_obs, pampa_j, pampa_i, se_diff, label_eps,
-        assert_no_both_clamped=assert_no_both_clamped,
-    )
-    return 0.5 * (r_fwd.mean() + r_swp.mean())
-
-
-def combined_confidence(
-    logit_fwd: torch.Tensor,
-    logit_swp: torch.Tensor,
-) -> torch.Tensor:
-    """Eval-time P(A more permeable than B), symmetrized over the two orderings.
-
-    Averages the forward score with the complement of the swap score to cancel
-    the concat-head's input-order bias: s = 0.5 * (sigmoid(z_fwd) + (1 - sigmoid(z_swp))).
-    """
-    return 0.5 * (torch.sigmoid(logit_fwd) + (1.0 - torch.sigmoid(logit_swp)))
+    ).mean()
 
 
 if __name__ == "__main__":
+    # Run as a module: `python -m src.pair_significance_loss` (this file imports
+    # from src.pair_censored_loss, so the repo root must be importable).
     SE = 0.13
     EPS = 0.02
 
@@ -192,19 +175,21 @@ if __name__ == "__main__":
     print(f"lower-clamp: t={t.item():.3f}  below-bound free ({r_lo.item():.2e}), "
           f"above-bound penalized ({r_hi.item():.3f})  OK")
 
-    # 3. Swap symmetry: relabel (A,B)->(B,A). fwd/swp exchange and Delta flips;
-    #    the total loss must be identical.
-    zf, zs = torch.tensor([-6.0]), torch.tensor([5.0])
-    l_ab = pair_significance_loss(zf, zs,  d,        pi, pj, SE, EPS, assert_no_both_clamped=True)
-    l_ba = pair_significance_loss(zs, zf, -d,        pj, pi, SE, EPS, assert_no_both_clamped=True)
+    # 3. Swap symmetry: relabel (A,B)->(B,A). The model's score negates, Delta
+    #    flips and the clamp roles exchange; the loss must be identical.
+    #    z is taken on the PENALIZED side so the equality is non-trivial.
+    z = torch.tensor([2.0])
+    l_ab = pair_significance_loss( z,  d, pi, pj, SE, EPS, assert_no_both_clamped=True)
+    l_ba = pair_significance_loss(-z, -d, pj, pi, SE, EPS, assert_no_both_clamped=True)
+    assert l_ab.item() > 1.0, l_ab          # guard: a free-side z would make this vacuous
     assert torch.allclose(l_ab, l_ba), (l_ab, l_ba)
     print(f"swap symmetry: loss(A,B)={l_ab.item():.4f} == loss(B,A)={l_ba.item():.4f}  OK")
 
-    # 4. Combined confidence: consistent logits -> ~ sigmoid(z_fwd).
-    zf, zs = torch.tensor([1.5]), torch.tensor([-1.5])   # s_fwd~0.818, s_swp~0.182
-    c = combined_confidence(zf, zs)
-    assert abs(c.item() - torch.sigmoid(zf).item()) < 1e-6, c
-    print(f"combined confidence: {c.item():.4f} (symmetric pair)  OK")
+    # 4. Confidence is order-consistent by construction: P(B>A) == 1 - P(A>B).
+    z = torch.tensor([1.5])
+    assert torch.allclose(torch.sigmoid(-z), 1.0 - torch.sigmoid(z), atol=1e-6)
+    print(f"confidence: P(A>B)={torch.sigmoid(z).item():.4f}, "
+          f"P(B>A)={torch.sigmoid(-z).item():.4f} sum to 1  OK")
 
     # 5. Both-clamped guard: an edge with both endpoints at +/-1 must never reach
     #    the loss (the load-time clamp_min_absdiff filter drops it). With the guard

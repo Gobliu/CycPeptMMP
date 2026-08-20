@@ -17,6 +17,11 @@ _BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
 # Single mode has one head (ScalarHead) and ignores this key.
 _HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadamard")
 
+# Loss kinds. `censored_mse` is valid in both modes; `significance_bce` is
+# Pair-only and mirrors _PAIR_OBJECTIVE_REGISTRY in src/pair_objective.py.
+# The former `mse` was removed — censored_mse subsumes it (see _validate_loss).
+_LOSS_KINDS = ("censored_mse", "significance_bce")
+
 
 # ---------------------------------------------------------------------------
 # Public API
@@ -196,18 +201,29 @@ def _validate_graphgps(c: dict) -> None:
 
 def _validate_loss(l: dict) -> None:
     kind = _require(l, "kind", "loss", str)
-    if kind not in ("mse", "censored_mse", "significance_bce"):
+    if kind == "mse":
         raise ValueError(
-            "loss.kind must be 'mse', 'censored_mse' (Single) or "
-            f"'significance_bce' (Pair); got {kind!r}"
+            "loss.kind 'mse' was removed. Use 'censored_mse', which treats the "
+            "PAMPA_norm clip bounds as one-sided constraints and is identical "
+            "to plain MSE whenever nothing is censored (any noclip pool). "
+            "Saved run configs from before the change were migrated; if you "
+            "are reading an old one from elsewhere, change kind to censored_mse."
+        )
+    if kind not in _LOSS_KINDS:
+        raise ValueError(
+            f"loss.kind must be one of {list(_LOSS_KINDS)}; got {kind!r} "
+            "(censored_mse is Single+Pair, significance_bce is Pair-only)"
         )
     if kind == "censored_mse":
-        lo = _require(l, "censor_lo", "loss", (int, float))
-        hi = _require(l, "censor_hi", "loss", (int, float))
+        lo = float(l.get("censor_lo", -1.0))
+        hi = float(l.get("censor_hi", 1.0))
         if lo >= hi:
             raise ValueError(
                 f"loss.censor_lo ({lo}) must be < loss.censor_hi ({hi})"
             )
+        alpha = float(l.get("alpha", 0.0))
+        if alpha < 0.0:
+            raise ValueError(f"loss.alpha must be >= 0; got {alpha}")
     if kind == "significance_bce":
         se = _require(l, "se_diff", "loss", (int, float))
         if se <= 0:

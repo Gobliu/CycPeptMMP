@@ -1,47 +1,25 @@
-"""3D featurizer for both Single and Pair training (painn3d backbone).
-
-Loads the preprocessed trajectory cache (built by
-``scripts/preprocess_trajectories.py``) and exposes:
-  * per-peptide ``(h, x, edges)`` featurization via ``_PerEpochFrameSampler``
-    — random-frame sampling at training, deterministic rep-frame at eval.
-  * ``collate(pids)`` -> batched dict consumed by PaiNN backbones.
-  * Single-style ``iter_peptide_batches(...)`` yielding ``(batch, y)``.
-  * mode switching via ``set_train_mode()`` / ``set_eval_mode()``.
-
-Module file name uses ``three_d_`` because Python rejects modules whose
-name starts with a digit. The class is named ``Loader3D`` for symmetry
-with ``ChempropLoader`` / ``PyGLoader``.
-"""
+"""3D featurizer for Single and Pair training (painn3d backbone)."""
 
 from __future__ import annotations
 
 import logging
 import random
 from pathlib import Path
-from typing import Iterator
+from typing import Dict, List, Set
 
 import numpy as np
 import pandas as pd
 import torch
 
+from src.base_loader import PeptideLoader
+from src.peptide_table import PeptideTable
 
 # Chemprop MultiHotAtomFeaturizer.v2 dim, baked into the cache by preprocess.
 ATOM_FEATURE_DIM = 72
 
 
 class _PerEpochFrameSampler:
-    """Per-peptide multi-frame sampler with train/eval modes.
-
-    Pools frames from ``frame_envs`` (e.g. ``["hexane", "water"]``) into a
-    single per-peptide list; each ``__getitem__(pid)`` returns a freshly
-    sampled ``(h, x, edges)`` dict for one uniformly-random frame from the
-    pool. Atom features ``h`` are env-invariant; only ``x`` (coords) and
-    ``edges`` (radius graph at ``cutoff``) vary per frame.
-
-    Modes:
-      ``random`` — fresh frame per call (use during training).
-      ``rep``    — rep frame of ``frame_envs[0]`` deterministically (eval).
-    """
+    """Per-peptide multi-frame sampler with train/eval modes."""
 
     def __init__(
         self,
@@ -130,15 +108,7 @@ def collate_peptides_3d(
     peptide_3d_lookup,
     pids: list[int],
 ) -> dict[str, torch.Tensor]:
-    """Concatenate per-peptide ``(h, x, edges)`` for a batch of pids.
-
-    Returns:
-        h               (sum_atoms, 72)        float32
-        x               (sum_atoms, 3)         float32
-        edges           list[Tensor, Tensor]   each (sum_edges,) long
-        atom_to_peptide (sum_atoms,)           long, in [0, len(pids))
-        n_peptides      int                    len(pids)
-    """
+    """Concatenate per-peptide (h, x, edges) for a batch of pids."""
     hs, xs, edge_pairs, atom_to_pep = [], [], [], []
     atom_offset = 0
     for pep_idx, pid in enumerate(pids):
@@ -163,32 +133,8 @@ def collate_peptides_3d(
     }
 
 
-class Loader3D:
-    """3D featurization + role partitioning + (optional) y lookup.
-
-    Loads the trajectory cache + featurizes each peptide via
-    ``_PerEpochFrameSampler``. Peptides missing from the cache (e.g. the
-    9 known PDB↔HELM Kelly mismatches) are dropped from the pid lists.
-
-    Parameters
-    ----------
-    split_csv : Path
-    split_k : int  in 0..9
-    cache_pt : Path
-        Trajectory cache from ``scripts/preprocess_trajectories.py``.
-    frame_envs : list[str]
-        Envs whose frames are pooled for random-mode sampling. The rep
-        frame of ``frame_envs[0]`` is used for eval (rep mode).
-    cutoff : float
-        Radius-graph cutoff in Å.
-    frame_seed : int
-        Seed for the frame-sampling RNG.
-    target_col : str, optional
-        Per-peptide regression target column. Required for Single training.
-    sources : dict, optional
-        Pair-graph source spec. When provided, ``self.edge_pools`` and
-        ``self.peptide_source`` are populated for Pair training.
-    """
+class Loader3D(PeptideLoader):
+    """3D featurization + role partitioning + (optional) y lookup."""
 
     def __init__(
         self,
@@ -200,45 +146,23 @@ class Loader3D:
         frame_seed: int,
         target_col: str | None = None,
         sources: dict[str, dict] | None = None,
-        allowed_pids: set[int] | None = None,
+        allowed_pids: Set[int] | None = None,
         clamp_min_absdiff: float | None = None,
     ) -> None:
-        if not 0 <= split_k <= 9:
-            raise ValueError(f"split_k must be in 0..9, got {split_k}")
         if not frame_envs:
             raise ValueError("frame_envs must be non-empty")
         for env in frame_envs:
             if env not in ("hexane", "water"):
                 raise ValueError(f"frame_envs entry must be 'hexane' or 'water', got {env!r}")
 
-        peptides = pd.read_csv(split_csv)
-        if "SMILES" not in peptides.columns or "CycPeptMPDB_ID" not in peptides.columns:
-            raise KeyError("split csv missing 'SMILES' or 'CycPeptMPDB_ID'")
-        if target_col is not None:
-            peptides = peptides.dropna(subset=["SMILES", target_col]).reset_index(drop=True)
-            if target_col not in peptides.columns:
-                raise KeyError(f"split csv missing target column {target_col!r}")
-        else:
-            peptides = peptides.reset_index(drop=True)
+        table = PeptideTable(
+            split_csv=split_csv,
+            split_k=split_k,
+            target_col=target_col,
+            allowed_pids=allowed_pids,
+        )
 
-        if allowed_pids is not None:
-            n_before = len(peptides)
-            peptides = peptides[
-                peptides["CycPeptMPDB_ID"].astype(int).isin(allowed_pids)
-            ].reset_index(drop=True)
-            logging.info(
-                "Loader3D: allowed_pids filter %d -> %d peptides",
-                n_before, len(peptides),
-            )
-
-        split_col = f"strat_split_{split_k}"
-        if split_col not in peptides.columns:
-            raise KeyError(f"split csv missing column {split_col!r}")
-        bad_roles = set(peptides[split_col]) - {"train", "val", "test"}
-        if bad_roles:
-            raise ValueError(f"unexpected role values in {split_col}: {bad_roles}")
-
-        peptide_ids = peptides["CycPeptMPDB_ID"].astype(int).tolist()
+        peptide_ids = table.all_pids
         logging.info(
             "Loader3D: loading 72-d cache for frame_envs=%s, cutoff=%.1f Å...",
             frame_envs, cutoff,
@@ -251,41 +175,24 @@ class Loader3D:
             seed=frame_seed,
         )
 
-        # Filter out peptides missing from the cache.
         failed_ids = set(peptide_ids) - set(self.peptide_3d_lookup)
         if failed_ids:
             logging.warning(
                 "Loader3D: %d peptides missing from cache: %s",
                 len(failed_ids), sorted(failed_ids),
             )
-        keep_mask = ~peptides["CycPeptMPDB_ID"].astype(int).isin(failed_ids)
-        peptides = peptides[keep_mask].reset_index(drop=True)
+            table.filter_pids(set(peptide_ids) - failed_ids)
 
-        self.meta: list[dict] = [
-            {
-                "CycPeptMPDB_ID": int(row["CycPeptMPDB_ID"]),
-                "SMILES":         row["SMILES"],
-                "role":           row[split_col],
-                **({"y": float(row[target_col])} if target_col is not None else {}),
-            }
-            for _, row in peptides.iterrows()
-        ]
-        self.all_pids: list[int]   = [m["CycPeptMPDB_ID"] for m in self.meta]
-        self.train_pids: list[int] = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "train"]
-        self.val_pids: list[int]   = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "val"]
-        self.test_pids: list[int]  = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "test"]
-        self.failed_ids: set[int]  = failed_ids   # exposed so Pair can drop incident edges
-
-        self._target_col = target_col
-        if target_col is not None:
-            self._pid_to_y: dict[int, float] = {
-                m["CycPeptMPDB_ID"]: m["y"] for m in self.meta
-            }
-
+        self.failed_ids: Set[int] = failed_ids
         self.atom_feature_dim = ATOM_FEATURE_DIM
-        self._split_k = split_k
         self._frame_envs = list(frame_envs)
         self._cutoff = cutoff
+
+        super().__init__(
+            table=table,
+            sources=sources,
+            clamp_min_absdiff=clamp_min_absdiff,
+        )
 
         logging.info(
             "Loader3D split=%d frame_envs=%s: train=%d val=%d test=%d (dropped %d missing)",
@@ -293,16 +200,6 @@ class Loader3D:
             len(self.train_pids), len(self.val_pids), len(self.test_pids),
             len(failed_ids),
         )
-
-        # Pair-side: load pair-graph + bucket edges by regime, dropping
-        # edges incident to peptides missing from the cache.
-        if sources is not None:
-            from src.pair_edge_sampler import load_edge_pools
-            self.edge_pools, self.peptide_source = load_edge_pools(
-                split_csv, sources, split_k,
-                featurized_pids=set(self.all_pids),
-                clamp_min_absdiff=clamp_min_absdiff,
-            )
 
     def set_train_mode(self) -> None:
         """Random-frame sampling (training)."""
@@ -316,11 +213,8 @@ class Loader3D:
         """Pack a list of pids into one 3D batch dict."""
         return collate_peptides_3d(self.peptide_3d_lookup, pids)
 
-    def to_device(self, batch: dict, device) -> dict:
-        """Move a collated batch dict to ``device``.
-
-        ``n_peptides`` is a plain int and stays on the host.
-        """
+    def to_device(self, batch: dict, device: torch.device) -> dict:
+        """Move a collated batch dict to device."""
         return {
             "h":               batch["h"].to(device),
             "x":               batch["x"].to(device),
@@ -328,29 +222,3 @@ class Loader3D:
             "atom_to_peptide": batch["atom_to_peptide"].to(device),
             "n_peptides":      batch["n_peptides"],
         }
-
-    def y_tensor(self, pids: list[int]) -> torch.Tensor:
-        if self._target_col is None:
-            raise RuntimeError("Loader3D: target_col was not set; y_tensor unavailable")
-        return torch.tensor(
-            [self._pid_to_y[int(p)] for p in pids], dtype=torch.float32,
-        )
-
-    def iter_peptide_batches(
-        self,
-        pids: list[int],
-        batch_size: int,
-        shuffle: bool,
-        seed: int,
-    ) -> Iterator[tuple[dict, torch.Tensor]]:
-        """Single-style iterator over a list of pids."""
-        if self._target_col is None:
-            raise RuntimeError(
-                "Loader3D.iter_peptide_batches requires target_col at init"
-            )
-        order = list(pids)
-        if shuffle:
-            random.Random(seed).shuffle(order)
-        for start in range(0, len(order), batch_size):
-            chunk = order[start:start + batch_size]
-            yield self.collate(chunk), self.y_tensor(chunk)

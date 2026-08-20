@@ -1,0 +1,53 @@
+# Sweep: Pair 2D GIN+VirtualNode Baseline
+mode: pair
+run_name: pair_gin_vn_censored_noclip
+experiments_dir: experiments/pair_gin_vn_censored_noclip
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+paths:
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+
+data:
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+  clamp_min_absdiff: null
+
+backbone:
+  kind: gin_vn
+  gin_vn:
+    num_layers: 5
+    emb_dim: 128
+    dropout: 0.5
+    graph_pool: mean
+
+head:
+  kind: concat
+  dropout: 0.2
+
+loss:
+  kind: censored_mse
+  alpha: 0.0
+
+training:
+  seed: 42
+  batch_size: 50
+  warmup_epochs: 2
+  init_lr: 1.0e-4
+  max_lr: 1.0e-3
+  final_lr: 1.0e-4
+  max_epochs: 2000
+  patience: 200

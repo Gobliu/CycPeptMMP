@@ -36,6 +36,7 @@ from src.config_validation import validate_config            # noqa: E402
 from src.loader_factory import build_single_loader           # noqa: E402
 from src.pair_edge_sampler import load_pair_graph_pids       # noqa: E402
 from src.single_model import SingleModel                     # noqa: E402
+from src.training.checkpoint import load_checkpoint          # noqa: E402
 from src.utils import seed_everything                        # noqa: E402
 
 
@@ -103,16 +104,8 @@ def _infer_one_run(
     loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
     model = SingleModel(cfg["backbone"], cfg["head"]).to(device)
 
-    state = torch.load(ckpt_path, map_location=device, weights_only=False)
-    if "model" in state:                     # main_train_single.py format
-        model.load_state_dict(state["model"])
-    elif "model_state_dict" in state:        # alternative key
-        model.load_state_dict(state["model_state_dict"])
-    else:
-        raise KeyError(
-            f"{ckpt_path}: expected 'model' or 'model_state_dict' key; "
-            f"got {list(state.keys())}"
-        )
+    state = load_checkpoint(ckpt_path, device=device)
+    model.load_state_dict(state["model_state_dict"])
     logging.info(
         "split run %s: loaded %s (kind=%s, epoch=%s, val_mae=%.4f)",
         run_dir.name, ckpt_path.name, kind,

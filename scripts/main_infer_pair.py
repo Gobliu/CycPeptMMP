@@ -7,14 +7,12 @@ and write ``per_pair_predictions.pkl`` into the same run dir.
 
 The output schema depends on the run's ``loss.kind`` (read from config.yaml):
 
-  mse (default) — regression head. Prediction = symmetrized Delta_y
-    ``0.5 * (head(A,B) - head(B,A))``. Per-row schema:
+  mse (default) — the model's antisymmetric score read as Delta_y. Per-row schema:
         regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
         [delta_y_pred_std if n_frames > 1, painn3d only]
 
-  significance_bce — logit head. Prediction = order-symmetrized directional
-    confidence ``s = 0.5 * (sigmoid(z_fwd) + (1 - sigmoid(z_swp)))`` =
-    P(i more permeable than j). Per-row schema:
+  significance_bce — the same score read as a logit. Prediction = directional
+    confidence ``s = sigmoid(z)`` = P(i more permeable than j). Per-row schema:
         regime, source, dis, id_i, id_j, confidence, delta_y_true,
         pampa_i, pampa_j, zone, type
     (``pampa_i`` / ``pampa_j`` let the downstream eval bucket edges into
@@ -50,9 +48,14 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.loader_factory import build_pair_loader            # noqa: E402
-from src.pair_edge_sampler import REGIMES, collate_edges    # noqa: E402
+from src.pair_edge_sampler import REGIMES                   # noqa: E402
+from src.pair_inference import (                            # noqa: E402
+    predict_edges,
+    predict_edges_significance,
+    predict_edges_multiframe,
+)
 from src.pair_model import PairModel                        # noqa: E402
-from src.pair_significance_loss import combined_confidence   # noqa: E402
+from src.training.checkpoint import load_checkpoint          # noqa: E402
 
 
 def main() -> None:
@@ -147,7 +150,7 @@ def _infer_one_run(
             f"n_frames={n_frames} only meaningful for painn3d; got kind={kind!r}"
         )
 
-    is_sig = cfg.get("loss", {}).get("kind", "mse") == "significance_bce"
+    is_sig = cfg["loss"]["kind"] == "significance_bce"
     if is_sig and n_frames > 1:
         raise ValueError(
             "significance_bce inference does not support multi-frame eval "
@@ -155,13 +158,14 @@ def _infer_one_run(
         )
 
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
-    state = torch.load(ckpt_path, weights_only=False, map_location=device)
+    state = load_checkpoint(ckpt_path, device=device)
     model.load_state_dict(state["model_state_dict"])
     val_metric_key = "R2_val/BCE" if is_sig else "R2_val/MAE"
+    metric_val = state.get("metrics", {}).get(val_metric_key, float("nan"))
     logging.info(
-        "split run %s (%s, loss=%s, n_frames=%d): loaded ckpt from epoch %d (%s=%.4f)",
-        run_dir.name, kind, "significance_bce" if is_sig else "mse", n_frames,
-        state["epoch"], val_metric_key, state["metrics"][val_metric_key],
+        "split run %s (%s, loss=%s, n_frames=%d): loaded ckpt from epoch %s (%s=%.4f)",
+        run_dir.name, kind, cfg["loss"]["kind"], n_frames,
+        state.get("epoch", "?"), val_metric_key, metric_val,
     )
 
     loader = build_pair_loader(cfg, _REPO_ROOT)
@@ -181,7 +185,7 @@ def _infer_one_run(
         dists   = edges["dis"].astype(int).tolist()
 
         if is_sig:
-            confidence = _predict_edges_significance(
+            confidence = predict_edges_significance(
                 model, edges, loader, device, batch_size=batch_size,
             )
             pampa_i = edges["pampa_i"].to_numpy(dtype=np.float64)
@@ -203,11 +207,11 @@ def _infer_one_run(
             continue
 
         if n_frames == 1:
-            delta_pred, delta_pred_std = _predict_edges(
+            delta_pred, delta_pred_std = predict_edges(
                 model, edges, loader, device, batch_size=batch_size,
             )
         else:
-            delta_pred, delta_pred_std = _predict_edges_multiframe(
+            delta_pred, delta_pred_std = predict_edges_multiframe(
                 model, edges, loader,
                 n_frames=n_frames, avg_mode=avg_mode, device=device,
                 batch_size=multiframe_batch_size,
@@ -236,140 +240,6 @@ def _infer_one_run(
 # ---------------------------------------------------------------------------
 # Edge prediction helpers
 # ---------------------------------------------------------------------------
-@torch.no_grad()
-def _predict_edges(model, edges, loader, device, batch_size=256):
-    """Single-frame symmetrized prediction: Delta_y = 0.5 * (head(A,B) - head(B,A)).
-
-    painn3d uses rep-frame mode (set by caller); chemprop2d / PyG have no
-    frames so the flag is a no-op. Returns (delta_pred (n,), zeros (n,)).
-    """
-    model.eval()
-    edges = edges.reset_index(drop=True)
-    means, stds = [], []
-    for start in range(0, len(edges), batch_size):
-        rows = edges.iloc[start:start + batch_size]
-        batch_combined, idx_A, idx_B = collate_edges(loader, rows)
-        batch_combined = loader.to_device(batch_combined, device)
-        idx_A = idx_A.to(device)
-        idx_B = idx_B.to(device)
-        features = model.backbone(batch_combined)                     # (2n, hidden)
-        f_A = features[idx_A]
-        f_B = features[idx_B]
-        pred      = model.head(f_A, f_B).squeeze(-1)
-        pred_swap = model.head(f_B, f_A).squeeze(-1)
-        delta_y   = 0.5 * (pred - pred_swap)                          # symmetrize
-        means.append(delta_y.cpu().numpy())
-        stds.append(np.zeros(len(rows), dtype=np.float64))
-    return (
-        np.concatenate(means) if means else np.zeros(0, dtype=np.float64),
-        np.concatenate(stds)  if stds  else np.zeros(0, dtype=np.float64),
-    )
-
-
-@torch.no_grad()
-def _predict_edges_significance(model, edges, loader, device, batch_size=256):
-    """Order-symmetrized directional confidence P(i more permeable than j).
-
-    The significance head emits a logit; s = sigmoid(z). To cancel the
-    concat-head's input-order bias we symmetrize over the two orderings
-    (same formula the training loss uses at eval, ``combined_confidence``):
-
-        s = 0.5 * (sigmoid(head(f_i, f_j)) + (1 - sigmoid(head(f_j, f_i)))).
-
-    Returns confidence (n,) as a float64 numpy array in [0, 1].
-    """
-    model.eval()
-    edges = edges.reset_index(drop=True)
-    confs = []
-    for start in range(0, len(edges), batch_size):
-        rows = edges.iloc[start:start + batch_size]
-        batch_combined, idx_A, idx_B = collate_edges(loader, rows)
-        batch_combined = loader.to_device(batch_combined, device)
-        idx_A = idx_A.to(device)
-        idx_B = idx_B.to(device)
-        features = model.backbone(batch_combined)                     # (2n, hidden)
-        f_A = features[idx_A]
-        f_B = features[idx_B]
-        z_fwd = model.head(f_A, f_B).squeeze(-1)
-        z_swp = model.head(f_B, f_A).squeeze(-1)
-        s = combined_confidence(z_fwd, z_swp)
-        confs.append(s.cpu().numpy().astype(np.float64))
-    return np.concatenate(confs) if confs else np.zeros(0, dtype=np.float64)
-
-
-@torch.no_grad()
-def _predict_edges_multiframe(
-    model, edges, loader,
-    *, n_frames, avg_mode, device, batch_size=8,
-):
-    """Multi-frame Cartesian / embeddings-averaged eval for painn3d.
-
-    For each pair (A, B), sample N frames per peptide, run the head on
-    all NxN (A_i, B_j) pairings, return the mean prediction + per-pair
-    stddev across those N^2 samples (cartesian mode).
-
-    With embeddings mode: average per-peptide embeddings across N frames
-    first, run head once. Different statistical object — stddev is the
-    cross-frame embedding-noise proxy, not prediction stddev.
-    """
-    from src.three_d_loader import collate_peptides_3d
-
-    if avg_mode not in ("cartesian", "embeddings"):
-        raise ValueError(f"avg_mode must be 'cartesian' or 'embeddings'; got {avg_mode!r}")
-
-    model.eval()
-    sampler = loader.peptide_3d_lookup
-    sampler.set_mode("random")    # critical: each __getitem__ samples a fresh frame
-
-    edges = edges.reset_index(drop=True)
-    means, stds = [], []
-    for start in range(0, len(edges), batch_size):
-        rows = edges.iloc[start:start + batch_size]
-        n_pairs = len(rows)
-        ids_i = [int(p) for p in rows["id_i"]]
-        ids_j = [int(p) for p in rows["id_j"]]
-        all_pids: list[int] = []
-        for _ in range(n_frames):
-            all_pids.extend(ids_i)
-            all_pids.extend(ids_j)
-
-        batch = collate_peptides_3d(sampler, all_pids)
-        batch = loader.to_device(batch, device)
-        features = model.backbone(batch)
-        h = features.size(-1)
-        feat = features.view(n_frames, 2, n_pairs, h)
-        emb_A = feat[:, 0]
-        emb_B = feat[:, 1]
-
-        if avg_mode == "cartesian":
-            emb_A_cart = emb_A.unsqueeze(1).expand(n_frames, n_frames, n_pairs, h)
-            emb_B_cart = emb_B.unsqueeze(0).expand(n_frames, n_frames, n_pairs, h)
-            flat = n_frames * n_frames * n_pairs
-            a_flat = emb_A_cart.reshape(flat, h)
-            b_flat = emb_B_cart.reshape(flat, h)
-            pred_AB = model.head(a_flat, b_flat).squeeze(-1)
-            pred_BA = model.head(b_flat, a_flat).squeeze(-1)
-            delta = 0.5 * (pred_AB - pred_BA)
-            delta = delta.view(n_frames, n_frames, n_pairs)
-            means.append(delta.mean(dim=(0, 1)).cpu().numpy())
-            stds.append(delta.std(dim=(0, 1), unbiased=False).cpu().numpy())
-        else:
-            emb_A_avg = emb_A.mean(dim=0)
-            emb_B_avg = emb_B.mean(dim=0)
-            pred_AB = model.head(emb_A_avg, emb_B_avg).squeeze(-1)
-            pred_BA = model.head(emb_B_avg, emb_A_avg).squeeze(-1)
-            delta = 0.5 * (pred_AB - pred_BA)
-            emb_std = (
-                emb_A.std(dim=0).mean(dim=-1) + emb_B.std(dim=0).mean(dim=-1)
-            ) / 2
-            means.append(delta.cpu().numpy())
-            stds.append(emb_std.cpu().numpy())
-    return (
-        np.concatenate(means) if means else np.zeros(0, dtype=np.float64),
-        np.concatenate(stds)  if stds  else np.zeros(0, dtype=np.float64),
-    )
-
-
 def _extract_type(events) -> str:
     """For dist=1 single-axis edges return the axis name; otherwise 'multi'."""
     if len(events) == 1 and len(events[0]["axes"]) == 1:

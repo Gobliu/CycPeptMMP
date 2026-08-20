@@ -57,6 +57,52 @@ def compute_spearman(pred: np.ndarray, true: np.ndarray) -> float:
     return float(rho) if not np.isnan(rho) else float("nan")
 
 
+def compute_directional_accuracy(
+    pred: np.ndarray,
+    true: np.ndarray,
+    cutoff: float = _TAU,
+) -> tuple[float, int]:
+    """Directional accuracy on decisive edges where |true| > cutoff.
+
+    Returns (accuracy, n_decisive).
+    """
+    pred = np.asarray(pred, dtype=np.float64)
+    true = np.asarray(true, dtype=np.float64)
+    decisive = np.abs(true) > cutoff
+    n_decisive = int(decisive.sum())
+    if n_decisive == 0:
+        return float("nan"), 0
+    correct = (pred[decisive] > 0) == (true[decisive] > 0)
+    return float(correct.mean()), n_decisive
+
+
+def compute_brier_score(
+    prob_pred: np.ndarray,
+    prob_true: np.ndarray,
+) -> float:
+    """Mean squared probability error (Brier score)."""
+    prob_pred = np.asarray(prob_pred, dtype=np.float64)
+    prob_true = np.asarray(prob_true, dtype=np.float64)
+    return float(np.mean((prob_pred - prob_true) ** 2))
+
+
+def compute_hit_at_k(
+    pred: np.ndarray,
+    true: np.ndarray,
+    k: int,
+) -> float:
+    """Fraction of true top-K elements present in predicted top-K."""
+    pred = np.asarray(pred, dtype=np.float64)
+    true = np.asarray(true, dtype=np.float64)
+    n = len(pred)
+    if n == 0 or k <= 0:
+        return float("nan")
+    k = min(k, n)
+    top_pred = set(np.argsort(-pred)[:k])
+    top_true = set(np.argsort(-true)[:k])
+    return float(len(top_pred & top_true) / k)
+
+
 def compute_pr_auc(
     pred: np.ndarray,
     true: np.ndarray,

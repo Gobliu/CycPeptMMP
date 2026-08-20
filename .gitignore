@@ -4,6 +4,7 @@
 # Ignore Python bytecode
 __pycache__/
 *.pyc
+*.bak
 
 # Ignore NSCC related files
 out-run.txt
@@ -15,15 +16,8 @@ jobsub.sh
 *.p
 *.pt
 
-# Experiment outputs — track logs, ignore heavy files
-experiments/**/*.pth
-experiments/**/*.db
-experiments/**/*.ckpt
-# Per-pair prediction dumps grow into the tens-of-MB range; regeneratable
-# from the pair-eval scripts. Both .csv (legacy) and .pkl (current) are
-# matched so either format is excluded.
-experiments/**/per_pair_predictions.csv
-experiments/**/per_pair_predictions.pkl
+# Experiment outputs — generated artifacts
+experiments/
 archive/
 
 # Lock files

@@ -1,48 +1,41 @@
-"""Train pair graph siamese-F model (any registered backbone).
+"""Train the pair graph siamese-F model (any registered backbone).
 
-Predicts DeltaPAMPA between two peptides via:
+Predicts DeltaPAMPA between two peptides. The model scores a pair as
 
-    f_A = backbone(batch_A)               # shared per-peptide encoder
-    f_B = backbone(batch_B)
-    pred = head(f_A, f_B)                 # head.kind: concat | diff_mean_cos
+    pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
 
-Two loss modes, selected by ``loss.kind`` in the YAML:
+which is antisymmetric by construction (see src/pair_model.py), so the model
+has exactly ONE output and ``loss.kind`` selects only what is done with it:
 
-  - ``mse`` (default): the (B, 1) head output is Delta_y; loss is
-    swap-augmented MSE:
-        0.5 * (MSE(head(f_A, f_B), +Delta) + MSE(head(f_B, f_A), -Delta))
-    Requires noclip pair graphs. Early-stops on R2_val/MAE.
+  - ``censored_mse``     pred is Delta_y; MSE on the censored residual, which
+                         is one-sided for edges with a clamped endpoint. On
+                         noclip graphs nothing is censored and this is plain
+                         MSE. Early-stops on R2_val/MAE.
+  - ``significance_bce`` pred is a direction logit; sigmoid(pred) = P(A more
+                         permeable than B). Soft-label BCE, one-sided for
+                         clamp-vs-interior edges. Requires CLIP pair graphs +
+                         data.clamp_min_absdiff. Early-stops on R2_val/BCE.
 
-  - ``significance_bce``: the head output is a logit z; s = sigmoid(z) =
-    P(A more permeable than B). Trained with the directional-significance
-    loss (soft label t = Phi(Delta/se_diff), one-sided/censored for
-    clamp-vs-interior edges) — see src/pair_significance_loss.py. Requires
-    CLIP pair graphs + data.clamp_min_absdiff. Early-stops on R2_val/BCE
-    (two-sided soft-label BCE over all kept val edges — see evaluate_pool_significance).
+Everything mode-specific lives in ``src.pair_objective``; everything reusable
+lives in ``src.training``. This file only composes them.
 
-Backbone is selected by ``backbone.kind`` in the YAML; the matching loader
-comes from ``src.loader_factory.build_pair_loader``. Adding a new backbone =
-write the model class, register it in ``src.networks.backbones``, and map it
-to a data modality in ``src.loader_factory``. The train loop, swap-aug logic,
-eval-by-regime, EarlyStopping and checkpointing are backbone-agnostic.
-
-Eval regimes (kelly_data_split.csv per-component splits + the
-kelly_pair_graph.pkl edge list; see
-docs/design/pair-architecture-and-sampling-design.md §6 for the regime
-definitions and split rules):
+Eval regimes (per-component splits + the pair-graph edge list; see
+docs/design/pair-architecture-and-sampling-design.md §6):
 
     R1   both train             -> training pool, sampled for SGD (not reported)
     R2   one train + one held-out  -> headline lead-opt metric
     R3   both held-out          -> hardest-stress metric
     dropped (val/test cross)    -> unused
 
-Run env: depends on ``backbone.kind``:
-    chemprop2d -> conda activate chemprop  (chemprop 2.x + torch)
-    painn3d    -> conda activate ensemformer  (no chemprop dependency)
+Test held-out evaluation is NOT done here — run scripts/main_infer_pair.py
+against the saved best checkpoint.
+
+Run env depends on ``backbone.kind``:
+    chemprop2d -> conda activate chemprop
+    others     -> conda activate mmp-unified
 
 Usage:
-    python scripts/main_train_pair.py \\
-        --config config/pair.yaml
+    python scripts/main_train_pair.py --config config/train.yaml
 """
 
 import argparse
@@ -51,599 +44,92 @@ import pathlib
 import sys
 
 import torch
-import torch.nn.functional as F
 import yaml
-from torch import nn
 
 # Anchor the repo root via __file__ — imports work from any cwd.
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.loader_factory import build_pair_loader
-from src.pair_edge_sampler import PairEdgeSampler, collate_edges
-from src.pair_model import PairModel
 from src.config_validation import validate_config
-from src.pair_significance_loss import (
-    pair_significance_loss,
-    soft_significance_label,
-    combined_confidence,
-)
-from src.utils import seed_everything, get_next_version, print_parameters_count
-
-import csv
-
-
-# ---------------------------------------------------------------------------
-# Config + run dir
-# ---------------------------------------------------------------------------
-def load_config(config_path: pathlib.Path) -> dict:
-    """Load YAML, validate the schema, and enforce the graph/loss coupling.
-
-    The clip/noclip requirement depends on ``loss.kind``:
-
-      - ``mse`` (default): refuse clip pair graphs. Clipped-label edges pollute
-        the Delta_y target (the difference of two censored measurements is
-        meaningless), so every source's ``graph_pkl`` must be a
-        ``*_noclip_pair_graph.pkl``.
-      - ``significance_bce``: require CLIP pair graphs (the clamped/censored
-        edges the loss exploits live only in the clip graphs; noclip drops
-        them) and a non-null ``data.clamp_min_absdiff`` out-range filter.
-    """
-    with open(config_path) as f:
-        cfg = yaml.safe_load(f)
-    validate_config(cfg)
-
-    loss_kind = cfg.get("loss", {}).get("kind", "mse")
-    if loss_kind not in ("mse", "significance_bce"):
-        raise ValueError(
-            "Pair training supports loss.kind in ('mse', 'significance_bce'); "
-            f"got {loss_kind!r} (censored_mse is Single-only)."
-        )
-    if loss_kind == "significance_bce":
-        _assert_clip_sources_for_significance(cfg["data"]["sources"])
-        if cfg["data"].get("clamp_min_absdiff") is None:
-            raise ValueError(
-                "loss.kind == significance_bce requires a non-null "
-                "data.clamp_min_absdiff (e.g. 0.21) to keep censored edges."
-            )
-    else:
-        _assert_noclip_sources_for_pair(cfg["data"]["sources"])
-    return cfg
+from src.loader_factory import build_pair_loader
+from src.pair_edge_sampler import PairEdgeSampler
+from src.pair_model import PairModel
+from src.objectives import build_objective
+from src.training.early_stopping import EarlyStopping
+from src.training.epoch_loop import run_training
+from src.training.logging_setup import setup_run_logging
+from src.training.lr_schedule import build_lr_schedule
+from src.training.metrics_csv import MetricsCsvLogger
+from src.training.run_dir import create_run_dir
+from src.utils import print_parameters_count, seed_everything
 
 
-def _assert_noclip_sources_for_pair(sources: dict) -> None:
-    """Fast-fail if any source's graph_pkl is not a *_noclip_pair_graph.pkl."""
-    bad = [
-        f"  {name}: {cfg['graph_pkl']}"
-        for name, cfg in sources.items()
-        if "_noclip_pair_graph.pkl" not in cfg["graph_pkl"]
-    ]
-    if bad:
-        raise ValueError(
-            "Pair MSE training requires noclip pair graphs (clipped edges pollute "
-            "the Delta_y target). The following data.sources entries do not "
-            "match the *_noclip_pair_graph.pkl convention:\n"
-            + "\n".join(bad)
-        )
-
-
-def _assert_clip_sources_for_significance(sources: dict) -> None:
-    """Fast-fail if any source's graph_pkl is a noclip graph (significance_bce
-    needs the clamped edges, which only the clip *_pair_graph.pkl carry)."""
-    bad = [
-        f"  {name}: {cfg['graph_pkl']}"
-        for name, cfg in sources.items()
-        if "_noclip_pair_graph.pkl" in cfg["graph_pkl"]
-        or "_pair_graph.pkl" not in cfg["graph_pkl"]
-    ]
-    if bad:
-        raise ValueError(
-            "loss.kind == significance_bce requires CLIP pair graphs "
-            "(*_pair_graph.pkl, NOT *_noclip_pair_graph.pkl); the censored edges "
-            "the loss uses are absent from noclip graphs. Offending data.sources:\n"
-            + "\n".join(bad)
-        )
-
-
-def make_run_dir(cfg: dict) -> pathlib.Path:
-    """Create run_<version>/, refuse to clobber, save resolved config copy."""
-    log_base = _REPO_ROOT / cfg["paths"]["experiments_dir"]
-    version = cfg["training"].get("version") or get_next_version(log_base)
-    run_dir = log_base / f"run_{version}"
-    resuming = cfg["paths"].get("load_checkpoint") is not None
-    if not resuming and run_dir.exists() and any(run_dir.glob("*.pth")):
-        raise FileExistsError(
-            f"Run directory already contains checkpoints: {run_dir}\n"
-            "Set training.version to a fresh value or remove the old run."
-        )
-    run_dir.mkdir(parents=True, exist_ok=True)
-    with open(run_dir / "config.yaml", "w") as f:
-        yaml.dump(cfg, f, default_flow_style=False, sort_keys=False)
-    return run_dir
-
-
-def setup_logging(run_dir: pathlib.Path, cfg: dict) -> None:
-    """Stream + file logger; echo CLI command and resolved config to the log."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-        handlers=[
-            logging.StreamHandler(),
-            logging.FileHandler(run_dir / "train.log"),
-        ],
-    )
-    logging.info("CLI command: %s", " ".join(sys.argv))
-    logging.info(
-        "Resolved config:\n%s",
-        yaml.dump(cfg, default_flow_style=False, sort_keys=False),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Training step (backbone-agnostic; the loader knows how to move its own batch)
-# ---------------------------------------------------------------------------
-def train_one_epoch(
-    model: PairModel,
-    sampler,
-    optimizer: torch.optim.Optimizer,
-    device: torch.device,
-    loader,
-    *,
-    loss_mode: str,
-    criterion: nn.Module | None,
-    se_diff: float | None,
-    label_eps: float | None,
-) -> dict[str, float]:
-    """One pass over R1 training-pool edges via ``sampler``.
-
-    ``sampler`` yields ``(batch_combined, idx_A, idx_B, delta_y, pampa_i,
-    pampa_j)`` per batch where ``delta_y`` is the raw measured pampa_diff. The
-    backbone runs ONCE on the 2*B-peptide combined batch; the head runs on
-    (f_A, f_B) and again on (f_B, f_A) for swap augmentation — no extra
-    backbone pass.
-
-    ``loss_mode``:
-      - ``mse``:  head output = Delta_y; loss = 0.5 * (MSE(fwd, +Delta) +
-                  MSE(swp, -Delta)). ``pampa_i/j`` unused. Reports train/MAE.
-      - ``significance_bce``: head output = logit; loss = swap-augmented
-                  directional-significance BCE (one-sided for clamp-vs-interior
-                  edges), consuming ``pampa_i/j`` to locate clamped endpoints.
-    """
-    is_sig = loss_mode == "significance_bce"
-    model.train()
-    sum_loss, sum_abs_err, n_total = 0.0, 0.0, 0
-    for batch_combined, idx_A, idx_B, delta_y, pampa_i, pampa_j in sampler:
-        batch_combined = loader.to_device(batch_combined, device)
-        idx_A   = idx_A.to(device)
-        idx_B   = idx_B.to(device)
-        delta_y = delta_y.to(device)
-
-        optimizer.zero_grad()
-        features = model.backbone(batch_combined)      # (2*B, hidden)
-        f_A      = features[idx_A]                     # (B, hidden)
-        f_B      = features[idx_B]                     # (B, hidden)
-        out_fwd = model.head(f_A, f_B).squeeze(-1)
-        out_swp = model.head(f_B, f_A).squeeze(-1)
-        if is_sig:
-            pampa_i = pampa_i.to(device)
-            pampa_j = pampa_j.to(device)
-            loss = pair_significance_loss(
-                out_fwd, out_swp, delta_y, pampa_i, pampa_j, se_diff, label_eps,
-                assert_no_both_clamped=True,   # loader's clamp_min_absdiff filter guarantees this
-            )
-        else:
-            loss = 0.5 * (criterion(out_fwd, delta_y) + criterion(out_swp, -delta_y))
-        loss.backward()
-        optimizer.step()
-
-        bs = delta_y.size(0)
-        sum_loss += loss.item() * bs
-        if not is_sig:
-            sum_abs_err += (out_fwd.detach() - delta_y).abs().sum().item()
-        n_total += bs
-
-    metrics = {"train/loss": sum_loss / n_total, "train/n": n_total}
-    if not is_sig:
-        metrics["train/MAE"] = sum_abs_err / n_total
-    return metrics
-
-
-# ---------------------------------------------------------------------------
-# Eval step (one pool at a time; backbone-agnostic — the loader does collation
-# and device movement for whichever featurization it was built with)
-# ---------------------------------------------------------------------------
-def evaluate_pool(
-    model: PairModel,
-    edges,                              # pd.DataFrame with id_i, id_j, pampa_diff
-    *,
-    loader,
-    device: torch.device,
-    symmetrize: bool,
-    regime_name: str,
-    batch_size: int = 256,
-) -> dict[str, float]:
-    """Run the model over ``edges`` and return regime-prefixed metrics.
-
-    Returns ``{regime/n, regime/MAE, regime/RMSE}`` on raw Delta_y. With
-    ``symmetrize=True`` the prediction is antisymmetrized:
-    ``0.5 * (head(f_A, f_B) - head(f_B, f_A))``. Per-zone / per-type /
-    classification breakdowns are computed offline by
-    ``scripts/main_perf_pair.py`` from the predictions ``main_infer_pair.py``
-    saves, so this in-training eval is intentionally minimal.
-    """
-    model.eval()
-    edges = edges.reset_index(drop=True)
-    if len(edges) == 0:
-        # Empty regime pool (can happen when the held-out source is small
-        # enough that e.g. R3_val has zero within-val pairs). Skip eval but
-        # populate placeholder keys so downstream code that pulls e.g.
-        # R3_val/MAE for logging doesn't KeyError.
-        return {f"{regime_name}/n": 0,
-                f"{regime_name}/MAE":  float("nan"),
-                f"{regime_name}/RMSE": float("nan")}
-
-    preds_chunks, truths_chunks = [], []
-    with torch.no_grad():
-        for start in range(0, len(edges), batch_size):
-            rows = edges.iloc[start:start + batch_size]
-            batch_combined, idx_A, idx_B = collate_edges(loader, rows)
-            batch_combined = loader.to_device(batch_combined, device)
-            idx_A = idx_A.to(device)
-            idx_B = idx_B.to(device)
-            delta_y = torch.tensor(
-                rows["pampa_diff"].values, dtype=torch.float32, device=device
-            )
-
-            features = model.backbone(batch_combined)        # (2n, hidden)
-            f_A = features[idx_A]
-            f_B = features[idx_B]
-            pred = model.head(f_A, f_B).squeeze(-1)
-            if symmetrize:
-                pred_swap = model.head(f_B, f_A).squeeze(-1)
-                pred = 0.5 * (pred - pred_swap)
-
-            preds_chunks.append(pred.cpu())
-            truths_chunks.append(delta_y.cpu())
-
-    preds  = torch.cat(preds_chunks)
-    truths = torch.cat(truths_chunks)
-    abs_err = (preds - truths).abs()
-    sq_err  = (preds - truths) ** 2
-    return {
-        f"{regime_name}/n":    int(len(preds)),
-        f"{regime_name}/MAE":  abs_err.mean().item(),
-        f"{regime_name}/RMSE": sq_err.mean().sqrt().item(),
-    }
-
-
-def evaluate_pool_significance(
-    model: PairModel,
-    edges,                              # DataFrame with id_i, id_j, pampa_diff, pampa_i, pampa_j
-    *,
-    loader,
-    device: torch.device,
-    se_diff: float,
-    label_eps: float,
-    regime_name: str,
-    batch_size: int = 256,
-) -> dict[str, float]:
-    """Significance-mode eval over ``edges``. Early-stop metric = ``{regime}/BCE``.
-
-    ``BCE`` is the **two-sided** swap-augmented soft-label BCE over ALL kept
-    edges (in-range + clamp-vs-interior). It is intentionally two-sided even on
-    clamp edges (unlike the one-sided *training* loss): after the
-    clamp_min_absdiff filter every clamp edge has a near-saturated label
-    (t ~ 0.95..0.98), so two-sided BCE toward it is a discriminative, un-gameable
-    checkpoint signal, whereas the one-sided training residual is ~0 for any
-    reasonable model and rewards extremeness (see the design discussion).
-
-    Also reports directional accuracy (diagnostics, not used for selection):
-      ``dir_acc``  over decisive edges (|Delta| > se_diff), and
-      ``clamp_acc`` over the clamp-vs-interior subset — the out-range capability.
-    Direction uses the order-symmetrized ``combined_confidence`` (P(i > j) > 0.5).
-    """
-    model.eval()
-    edges = edges.reset_index(drop=True)
-    if len(edges) == 0:
-        return {f"{regime_name}/n": 0,
-                f"{regime_name}/BCE":       float("nan"),
-                f"{regime_name}/dir_acc":   float("nan"),
-                f"{regime_name}/clamp_n":   0,
-                f"{regime_name}/clamp_acc": float("nan")}
-
-    bce_sum, n = 0.0, 0
-    n_correct, n_decisive = 0, 0
-    clamp_correct, clamp_n = 0, 0
-    with torch.no_grad():
-        for start in range(0, len(edges), batch_size):
-            rows = edges.iloc[start:start + batch_size]
-            batch_combined, idx_A, idx_B = collate_edges(loader, rows)
-            batch_combined = loader.to_device(batch_combined, device)
-            idx_A = idx_A.to(device)
-            idx_B = idx_B.to(device)
-            delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32, device=device)
-            pampa_i = torch.tensor(rows["pampa_i"].values,    dtype=torch.float32, device=device)
-            pampa_j = torch.tensor(rows["pampa_j"].values,    dtype=torch.float32, device=device)
-
-            features = model.backbone(batch_combined)        # (2n, hidden)
-            f_A = features[idx_A]
-            f_B = features[idx_B]
-            z_fwd = model.head(f_A, f_B).squeeze(-1)
-            z_swp = model.head(f_B, f_A).squeeze(-1)
-
-            # Two-sided swap-aug soft-label BCE (no censoring free-side).
-            t = soft_significance_label(delta_y, se_diff, label_eps)
-            bce = 0.5 * (
-                F.binary_cross_entropy_with_logits(z_fwd, t,       reduction="none")
-                + F.binary_cross_entropy_with_logits(z_swp, 1.0 - t, reduction="none")
-            )
-            bce_sum += bce.sum().item()
-            n += bce.numel()
-
-            # Directional accuracy via order-symmetrized confidence P(i > j).
-            pred_pos = combined_confidence(z_fwd, z_swp) > 0.5
-            true_pos = delta_y > 0
-            decisive = delta_y.abs() > se_diff
-            n_correct  += int((pred_pos[decisive] == true_pos[decisive]).sum().item())
-            n_decisive += int(decisive.sum().item())
-
-            clamp = (pampa_i.abs() == 1.0) ^ (pampa_j.abs() == 1.0)
-            clamp_correct += int((pred_pos[clamp] == true_pos[clamp]).sum().item())
-            clamp_n       += int(clamp.sum().item())
-
-    return {
-        f"{regime_name}/n":         n,
-        f"{regime_name}/BCE":       bce_sum / n,
-        f"{regime_name}/dir_acc":   (n_correct / n_decisive) if n_decisive else float("nan"),
-        f"{regime_name}/clamp_n":   clamp_n,
-        f"{regime_name}/clamp_acc": (clamp_correct / clamp_n) if clamp_n else float("nan"),
-    }
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main(config_path: pathlib.Path) -> None:
-    torch.set_float32_matmul_precision("high")          # TF32 on RTX 5090 (Ada)
+    torch.set_float32_matmul_precision("high")        # TF32 on RTX 5090
 
     cfg = load_config(config_path)
-    run_dir = make_run_dir(cfg)
-    setup_logging(run_dir, cfg)
-    seed_everything(cfg["training"]["seed"])
+    objective = build_objective(cfg, mode="pair")
+    objective.assert_sources_valid(cfg["data"])
 
-    # 1. Data — peptide table + edge graph; bucket edges per regime for split_k.
-    #    The loader matching backbone.kind also carries the featurization,
-    #    device movement and frame-mode switching for that modality.
-    logging.info("Backbone kind: %s", cfg["backbone"]["kind"])
+    run_dir = create_run_dir(cfg, _REPO_ROOT)
+    setup_run_logging(run_dir, cfg)
+    seed_everything(cfg["training"]["seed"])
+    logging.info("backbone=%s  loss=%s  val_metric=%s",
+                 cfg["backbone"]["kind"], cfg["loss"]["kind"], objective.val_metric_key)
+
+    device = torch.device("cuda")
     loader = build_pair_loader(cfg, _REPO_ROOT)
-    pools = loader.edge_pools
     logging.info(
         "Edge pools (split %d): %s",
         cfg["data"]["split_k"],
-        {k: len(v) for k, v in pools.items()},
+        {k: len(v) for k, v in loader.edge_pools.items()},
     )
-
-    # 2. Sampler — R1 only, node-uniform. Swap-aug is applied in
-    #    train_one_epoch (post-batch), not in the sampler.
-    train_sampler = PairEdgeSampler(
-        edges=pools["R1"],
+    sampler = PairEdgeSampler(
+        edges=loader.edge_pools["R1"],
         collate_fn=loader.collate,
         batch_size=cfg["training"]["batch_size"],
         seed=cfg["training"]["seed"],
     )
 
-    # 3. Model — backbone (registry-dispatched) + pair head (head.kind).
-    device = torch.device("cuda")
-    model = PairModel(
-        backbone_cfg=cfg["backbone"],
-        head_cfg=cfg["head"],
-    ).to(device)
+    model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     print_parameters_count(model)
 
-    # 4. Optim + loss + scheduler. AdamW with weight_decay=0 (identical to
-    #    Adam, but kept on AdamW for future flexibility if non-zero wd ever
-    #    becomes useful).
+    # AdamW with weight_decay=0 is identical to Adam; kept on AdamW so a
+    # non-zero decay stays a one-line change.
     optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=cfg["training"]["max_lr"],
-        weight_decay=0.0,
+        model.parameters(), lr=cfg["training"]["max_lr"], weight_decay=0.0,
     )
-    loss_mode = cfg.get("loss", {}).get("kind", "mse")
-    if loss_mode == "significance_bce":
-        se_diff   = float(cfg["loss"]["se_diff"])
-        label_eps = float(cfg["loss"]["label_eps"])
-        criterion = None
-        val_metric_key = "R2_val/BCE"
-        logging.info(
-            "loss=significance_bce (se_diff=%.3f, label_eps=%.3f, "
-            "clamp_min_absdiff=%.3f), val_metric=%s",
-            se_diff, label_eps, float(cfg["data"]["clamp_min_absdiff"]), val_metric_key,
-        )
-    else:
-        se_diff = label_eps = None
-        criterion = nn.MSELoss()
-        val_metric_key = "R2_val/MAE"
-        logging.info("loss=MSE on Delta_y, val_metric=%s", val_metric_key)
-    # LR scheduler. Default = plain CosineAnnealingLR(eta_min=0). If
-    # training.warmup_epochs > 0, switch to chemprop-style Noam:
-    # LinearLR warmup from init_lr to max_lr (the peak), then CosineAnnealingLR
-    # from max_lr to final_lr.
-    #
-    # `training.lr_cosine_epochs` (default = max_epochs) sets the cosine decay
-    # HORIZON, decoupled from `max_epochs` (which is only the early-stop cap).
-    # When lr_cosine_epochs < max_epochs, the cosine decays over lr_cosine_epochs
-    # and the LR then HOLDS at final_lr for the remaining cap epochs (a
-    # ConstantLR phase) — so raising the early-stop cap does NOT stretch or
-    # revive the LR schedule. With the default (== max_epochs) the behavior is
-    # identical to the plain warmup+cosine.
-    warmup_epochs = int(cfg["training"].get("warmup_epochs", 0))
-    init_lr       = float(cfg["training"].get("init_lr",  cfg["training"]["max_lr"]))
-    final_lr      = float(cfg["training"].get("final_lr", 0.0))
-    max_lr        = float(cfg["training"]["max_lr"])
-    max_epochs    = int(cfg["training"]["max_epochs"])
-    lr_cosine_epochs = int(cfg["training"].get("lr_cosine_epochs", max_epochs))
-    hold = None
-    if lr_cosine_epochs < max_epochs:
-        # Constant final_lr for epochs [lr_cosine_epochs, max_epochs).
-        hold = torch.optim.lr_scheduler.ConstantLR(
-            optimizer, factor=max(final_lr / max_lr, 1e-12), total_iters=max_epochs,
-        )
-    if warmup_epochs > 0:
-        warmup = torch.optim.lr_scheduler.LinearLR(
-            optimizer,
-            start_factor=max(init_lr / max_lr, 1e-12),
-            end_factor=1.0,
-            total_iters=warmup_epochs,
-        )
-        decay = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer,
-            T_max=max(1, lr_cosine_epochs - warmup_epochs),
-            eta_min=final_lr,
-        )
-        if hold is not None:
-            scheduler = torch.optim.lr_scheduler.SequentialLR(
-                optimizer, schedulers=[warmup, decay, hold],
-                milestones=[warmup_epochs, lr_cosine_epochs],
-            )
-            logging.info(
-                "LR schedule: warmup (%d ep, %.1e -> %.1e), cosine to %.1e over %d ep, "
-                "then HOLD %.1e to the %d-ep early-stop cap",
-                warmup_epochs, init_lr, max_lr, final_lr,
-                lr_cosine_epochs - warmup_epochs, final_lr, max_epochs,
-            )
-        else:
-            scheduler = torch.optim.lr_scheduler.SequentialLR(
-                optimizer, schedulers=[warmup, decay], milestones=[warmup_epochs],
-            )
-            logging.info(
-                "LR schedule: noam-like — warmup (%d ep, %.1e -> %.1e) then cosine to %.1e over %d ep",
-                warmup_epochs, init_lr, max_lr, final_lr, lr_cosine_epochs - warmup_epochs,
-            )
-    else:
-        decay = torch.optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=lr_cosine_epochs, eta_min=final_lr,
-        )
-        if hold is not None:
-            scheduler = torch.optim.lr_scheduler.SequentialLR(
-                optimizer, schedulers=[decay, hold], milestones=[lr_cosine_epochs],
-            )
-            logging.info(
-                "LR schedule: cosine %.1e -> %.1e over %d ep then HOLD %.1e to the %d-ep cap (no warmup)",
-                max_lr, final_lr, lr_cosine_epochs, final_lr, max_epochs,
-            )
-        else:
-            scheduler = decay
-            logging.info(
-                "LR schedule: cosine — %.1e -> %.1e over %d ep (no warmup)",
-                max_lr, final_lr, lr_cosine_epochs,
-            )
+    scheduler = build_lr_schedule(optimizer, cfg["training"])
+    csv_log = MetricsCsvLogger(run_dir / "training_log.csv")
+    stopper = EarlyStopping(
+        patience=cfg["training"]["patience"],
+        ckpt_path=run_dir / "best_epoch_ckpt.pth",
+        metric_key=objective.val_metric_key,
+    )
 
-    # 5. CSV metrics + inline early stopping. (TensorBoard removed; analysis
-    # downstream reads training_log.csv via pandas, same as the Single pipeline.)
-    csv_path = run_dir / "training_log.csv"
-    csv_fieldnames: list[str] | None = None  # determined from the first row.
+    best = run_training(
+        model, sampler, loader, objective, optimizer, scheduler,
+        csv_log, stopper, device, cfg["training"]["max_epochs"],
+    )
+    logging.info("Done. Best %s: %.4f (epoch %d)",
+                 objective.val_metric_key, best, stopper.best_epoch)
 
-    def _log_metrics_csv(metrics: dict, epoch: int) -> None:
-        nonlocal csv_fieldnames
-        row = {**{k: float(v) if hasattr(v, "__float__") else v
-                  for k, v in metrics.items()},
-               "epoch": int(epoch)}
-        if csv_fieldnames is None:
-            csv_fieldnames = ["epoch"] + sorted(k for k in row if k != "epoch")
-            with csv_path.open("w", newline="") as f:
-                csv.DictWriter(f, fieldnames=csv_fieldnames).writeheader()
-        with csv_path.open("a", newline="") as f:
-            csv.DictWriter(
-                f, fieldnames=csv_fieldnames, extrasaction="ignore",
-            ).writerow(row)
 
-    patience      = cfg["training"]["patience"]
-    best_val      = float("inf")
-    epochs_since_best = 0
-    best_ckpt_path = run_dir / "best_epoch_ckpt.pth"
+def load_config(config_path: pathlib.Path) -> dict:
+    """Load and schema-validate the YAML.
 
-    # Eval helpers bound once for brevity. Dispatched by loss mode: MSE mode
-    # reports Delta_y MAE/RMSE (symmetrized); significance mode reports the
-    # two-sided soft-label BCE + directional accuracy.
-    if loss_mode == "significance_bce":
-        eval_fn = evaluate_pool_significance
-        eval_kwargs = {
-            "loader":    loader,
-            "device":    device,
-            "se_diff":   se_diff,
-            "label_eps": label_eps,
-        }
-    else:
-        eval_fn = evaluate_pool
-        eval_kwargs = {
-            "loader":     loader,
-            "device":     device,
-            "symmetrize": True,
-        }
-
-    # 6. Train + per-epoch val. Headline metric for early-stopping and
-    #    checkpoint selection is R2_val/MAE (lower-is-better).
-    last_epoch = 0
-    for epoch in range(cfg["training"]["max_epochs"]):
-        loader.set_train_mode()
-        train_m = train_one_epoch(
-            model, train_sampler, optimizer, device, loader,
-            loss_mode=loss_mode, criterion=criterion,
-            se_diff=se_diff, label_eps=label_eps,
-        )
-        loader.set_eval_mode()
-        R2_val_m = eval_fn(
-            model, pools["R2_val"], regime_name="R2_val", **eval_kwargs,
-        )
-        R3_val_m = eval_fn(
-            model, pools["R3_val"], regime_name="R3_val", **eval_kwargs,
-        )
-        metrics = {**train_m, **R2_val_m, **R3_val_m, "epoch": epoch}
-        _log_metrics_csv(metrics, epoch)
-        r3_metric_key = val_metric_key.replace("R2_val", "R3_val")
-        msg = (
-            f"epoch {epoch}  train/loss={train_m['train/loss']:.4g}  "
-            f"{val_metric_key}={R2_val_m[val_metric_key]:.4f}  "
-            f"{r3_metric_key}={R3_val_m[r3_metric_key]:.4f}"
-        )
-        if loss_mode == "significance_bce":
-            msg += f"  R2_val/clamp_acc={R2_val_m['R2_val/clamp_acc']:.3f}"
-        logging.info(msg)
-
-        val_metric = R2_val_m[val_metric_key]
-        if val_metric < best_val:
-            best_val = val_metric
-            epochs_since_best = 0
-            torch.save(
-                {
-                    "model_state_dict": model.state_dict(),
-                    "optimizer_state_dict": optimizer.state_dict(),
-                    "epoch": epoch,
-                    "metrics": metrics,
-                },
-                best_ckpt_path,
-            )
-            logging.info("New best %s %.4f — checkpoint saved.", val_metric_key, val_metric)
-        else:
-            epochs_since_best += 1
-
-        scheduler.step()
-        last_epoch = epoch
-        if epochs_since_best >= patience:
-            logging.info("Early stopping at epoch %d (%d epochs without improvement).",
-                         epoch, patience)
-            break
-
-    # Test eval is NOT done here. Run scripts/main_eval_pair.py
-    # against this run's saved best checkpoint to produce per-regime / per-zone /
-    # confusion-matrix reports — same convention as the chemprop baseline pipeline.
-    logging.info("Done. Best %s: %.4f", val_metric_key, best_val)
+    The loss/graph coupling is NOT checked here — that rule belongs to the
+    objective, which owns everything ``loss.kind`` implies. ``main`` calls
+    ``objective.assert_sources_valid`` immediately after building it.
+    """
+    with open(config_path) as f:
+        cfg = yaml.safe_load(f)
+    validate_config(cfg)
+    return cfg
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Pair graph siamese-F training",
-    )
+    parser = argparse.ArgumentParser(description="Pair graph siamese-F training")
     parser.add_argument("--config", type=pathlib.Path, required=True)
     args = parser.parse_args()
     main(args.config)

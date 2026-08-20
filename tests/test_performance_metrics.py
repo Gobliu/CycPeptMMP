@@ -5,6 +5,9 @@ import pandas as pd
 import pytest
 
 from src.performance_metrics import (
+    compute_brier_score,
+    compute_directional_accuracy,
+    compute_hit_at_k,
     compute_mae,
     compute_metrics_delta,
     compute_metrics_y,
@@ -350,3 +353,31 @@ def test_round_trip_y_to_delta_to_y_is_exact():
         if row.n_neighbors == 0:
             continue
         assert row.y_pred == pytest.approx(y_input[pid], abs=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# Ranking metrics (Dir-Acc, Brier, Hit@k)
+# ---------------------------------------------------------------------------
+def test_directional_accuracy():
+    pred = np.array([0.5, -0.3, 0.2, -0.8])
+    true = np.array([0.6, -0.4, -0.5, -0.9])  # 3rd is mismatch, all |true| > 0.21
+    acc, n = compute_directional_accuracy(pred, true, cutoff=0.21)
+    assert n == 4
+    assert acc == pytest.approx(0.75)
+
+
+def test_brier_score():
+    prob_pred = np.array([0.9, 0.1, 0.8])
+    prob_true = np.array([1.0, 0.0, 1.0])
+    # errors: 0.1^2, 0.1^2, 0.2^2 -> (0.01 + 0.01 + 0.04) / 3 = 0.02
+    score = compute_brier_score(prob_pred, prob_true)
+    assert score == pytest.approx(0.02)
+
+
+def test_hit_at_k():
+    pred = np.array([10.0, 9.0, 8.0, 7.0, 6.0])
+    true = np.array([100.0, 90.0, 50.0, 40.0, 80.0])  # true top-3: indices [0, 1, 4]
+    # pred top-3: indices [0, 1, 2] -> intersection {0, 1} -> 2/3
+    hit3 = compute_hit_at_k(pred, true, k=3)
+    assert hit3 == pytest.approx(2.0 / 3.0)
+

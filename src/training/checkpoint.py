@@ -1,0 +1,34 @@
+"""Unified checkpointing utilities for Single and Pair models."""
+
+from __future__ import annotations
+
+import pathlib
+import torch
+
+
+def save_checkpoint(
+    path: pathlib.Path,
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer | None,
+    epoch: int,
+    metrics: dict,
+) -> None:
+    """Save a standard training checkpoint."""
+    payload = {
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict() if optimizer is not None else None,
+        "epoch": epoch,
+        "metrics": metrics,
+    }
+    torch.save(payload, path)
+
+
+def load_checkpoint(
+    path: pathlib.Path,
+    device: torch.device | str = "cpu",
+) -> dict:
+    """Load a checkpoint dict, supporting both new and legacy key formats."""
+    ckpt = torch.load(path, map_location=device, weights_only=False)
+    if "model_state_dict" not in ckpt and "model" in ckpt:
+        ckpt["model_state_dict"] = ckpt["model"]
+    return ckpt

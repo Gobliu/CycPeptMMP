@@ -1,20 +1,16 @@
 # Training config — shared by both Pair and Single modes. Mode is chosen by
-# which script you invoke, not by the YAML:
+# which script you invoke, or via scripts/run_sweep.py:
 #
 #   python scripts/main_train_pair.py --config config/train.yaml
-#   python scripts/main_train_single.py  --config config/train.yaml
+#   python scripts/main_train_single.py --config config/train.yaml
 #
 # To switch backbone, change `backbone.kind` to one of
 # {chemprop2d, painn3d, attentivefp, gin_vn, graphgps}. Only the matching
 # per-kind block under `backbone:` is consumed; the others are ignored.
-#
-# To toggle clipped peptides, swap the `_noclip_pair_graph.pkl` source
-# paths for their non-noclip variants (and `paths.split_csv` if you have
-# a clipped-CSV variant). Pair runs default to noclip; Single can use either.
 
 paths:
   split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
-  cache_pt:  data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # painn3d only
+  cache_pt: data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # painn3d only
   experiments_dir: experiments/<run_name>/split0
 
 data:
@@ -36,85 +32,67 @@ data:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
   frame_envs: [hexane, water]    # painn3d only
-  cutoff:     5.0                # painn3d only — radius-graph cutoff in Å
-  # Pair significance_bce only: out-range edge filter on CLIP graphs. Keep
-  # in-range edges + clamp-vs-interior edges with |pampa_diff| > this value;
-  # drop both-clamped (direction undetermined) and near-floor one-clamped
-  # (direction within noise). null => no filter (the default; required non-null
-  # for loss.kind == significance_bce). 0.21 = 90%-decisive noise-floor threshold
-  # in scaled pampa_diff units (see docs/design/noise-floor-derivation.md).
-  clamp_min_absdiff: null
+  cutoff: 5.0                    # painn3d only — radius-graph cutoff in Å
+  clamp_min_absdiff: null        # non-null (e.g. 0.21) required for significance_bce on CLIP graphs
 
 backbone:
   kind: chemprop2d
   chemprop2d:
-    hidden_dim:  128
-    depth:       3
-    dropout:     0.0
+    hidden_dim: 128
+    depth: 3
+    dropout: 0.0
     aggregation: norm
-    batch_norm:  false
+    batch_norm: false
   painn3d:
-    hidden_nf:   300
-    n_layers:    3
-    n_rbf:       20
-    cutoff:      5.0
+    hidden_nf: 300
+    n_layers: 3
+    n_rbf: 20
+    cutoff: 5.0
   attentivefp:
-    hidden_dim:    128
-    num_layers:    2
+    hidden_dim: 128
+    num_layers: 2
     num_timesteps: 2
-    dropout:       0.0
+    dropout: 0.0
   gin_vn:
     num_layers: 5
-    emb_dim:    128
-    dropout:    0.5
+    emb_dim: 128
+    dropout: 0.5
     graph_pool: mean
   graphgps:
-    hidden_dim:       128
-    num_layers:       3
-    attn_heads:       4
-    dropout:          0.2
+    hidden_dim: 128
+    num_layers: 3
+    attn_heads: 4
+    dropout: 0.2
     rwse_walk_length: 20
-    graph_pool:       mean
+    graph_pool: mean
 
 head:
-  # Pair-head parameterization (PAIR only; Single has one head and ignores it):
-  #   concat        — z = [f_A, f_B]                    (width 2 * feature_dim)
-  #   diff_mean_cos — z = [f_B - f_A, mean, cos]        (width 2 * feature_dim + 1)
-  # Same span (see src/pair_model.py); they differ in whether the odd/even
-  # split of the pair is handed to the MLP or left for the first Linear.
+  # Pair-head parameterization (Pair only; Single uses ScalarHead):
+  #   concat               — z = [f_A, f_B]
+  #   diff_mean_cos        — z = [f_B - f_A, mean, cos]
+  #   concat_hadamard      — z = [f_A, f_B, f_A * f_B]
+  #   concat_diff_hadamard — z = [f_A, f_B, f_A - f_B, f_A * f_B]
   kind: concat
   dropout: 0.2
 
 loss:
-  # Loss selector. Which kinds are valid depends on the train script invoked:
-  #   Single (main_train_single.py): mse | censored_mse
-  #   Pair   (main_train_pair.py):   mse | significance_bce
-  #
-  #   mse             — plain MSE. Single: on PAMPA_norm. Pair: swap-augmented on
-  #                     Delta_y (requires noclip pair graphs).
-  #   censored_mse    — SINGLE only. Treat the PAMPA_norm clip bounds as one-sided
-  #                     constraints: a peptide at y == censor_lo (censor_hi) is a
-  #                     lower (upper) bound, not an exact target. Clip pool only.
-  #   significance_bce— PAIR only. Head output is a logit z; s = sigmoid(z) =
-  #                     P(A more permeable than B). Soft label t = Phi(Delta/se_diff);
-  #                     BCE-with-logits, one-sided (censored) for clamp-vs-interior
-  #                     edges. Requires CLIP pair graphs + data.clamp_min_absdiff.
-  kind: mse
-  censor_lo: -1.0     # censored_mse only
-  censor_hi:  1.0     # censored_mse only
-  se_diff:    0.13    # significance_bce only — SE of the scaled pampa_diff noise floor
-  label_eps:  0.02    # significance_bce only — soft-label smoothing: clamp t to [eps, 1-eps]
+  # Loss objective:
+  #   censored_mse     — Valid for both Single (y) and Pair (Delta_y). One-sided margin at clip bounds.
+  #   significance_bce — Pair only. Predicts directional confidence s = sigmoid(z).
+  kind: censored_mse
+  censor_lo: -1.0      # single censored_mse only
+  censor_hi: 1.0       # single censored_mse only
+  alpha: 0.0           # 0.0 = hard censoring, >0.0 = leaky censoring
+  se_diff: 0.13        # significance_bce only
+  label_eps: 0.02      # significance_bce only
 
 training:
-  seed:          42
-  batch_size:    50
+  seed: 42
+  batch_size: 50
   warmup_epochs: 2
-  init_lr:       1.0e-4
-  max_lr:        1.0e-3
-  final_lr:      1.0e-4
-  max_epochs:    2000
-  patience:      200
-  # Single mode only: if true, duplicate upper-censored (y >= loss.censor_hi)
-  # TRAIN peptides up to the lower-censored (y <= loss.censor_lo) count, to
-  # balance the two one-sided censored tails. val/test untouched. Off by default.
+  init_lr: 1.0e-4
+  max_lr: 1.0e-3
+  final_lr: 1.0e-4
+  max_epochs: 2000
+  patience: 200
   balance_censored_sides: false
