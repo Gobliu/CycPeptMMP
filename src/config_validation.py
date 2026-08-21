@@ -246,8 +246,8 @@ def _validate_head(h: dict) -> None:
             raise ValueError(
                 f"head.hidden_dim must be a positive int when present; got {hd!r}"
             )
-    kind = _require(h, "kind", "head", str)
-    if kind not in _HEAD_KINDS:
+    kind = h.get("kind")
+    if kind is not None and kind not in _HEAD_KINDS:
         raise ValueError(f"head.kind must be one of {list(_HEAD_KINDS)}; got {kind!r}")
 
 

@@ -11,16 +11,29 @@ DATA_DIR = Path(os.environ.get("ENSEMFORMER_DATA_DIR", "/home/liuw/GitHub/Data/C
 if not DATA_DIR.exists():
     DATA_DIR = _REPO_ROOT / "data"
 
-SPLIT_CSV = DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
+# 7-source dataset CSV
+SPLIT_CSV = DATA_DIR / "CycPeptMPDB-4D_7sources.csv"
 if not SPLIT_CSV.exists():
-    # Fallback to in-repo CSV if external path is absent
+    SPLIT_CSV = DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
+if not SPLIT_CSV.exists():
     SPLIT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
 
-SOURCE_NAMES = ("kelly", "townsend", "furukawa", "naylor", "wang")
+SOURCE_NAMES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
+
+
+def _get_graph_path(source_name: str, noclip: bool = True) -> str:
+    """Resolve graph PKL path supporting standard naming variants."""
+    if noclip:
+        p = DATA_DIR / f"{source_name}_noclip_pair_graph.pkl"
+        if p.exists():
+            return str(p)
+    p = DATA_DIR / f"{source_name}_pair_graph.pkl"
+    return str(p)
+
 
 NOCLIP_SOURCES = {
     name: {
-        "graph_pkl": str(DATA_DIR / f"{name}_noclip_pair_graph.pkl"),
+        "graph_pkl": _get_graph_path(name, noclip=True),
         "pair_dist_cutoff": 3,
     }
     for name in SOURCE_NAMES
@@ -28,7 +41,7 @@ NOCLIP_SOURCES = {
 
 CLIP_SOURCES = {
     name: {
-        "graph_pkl": str(DATA_DIR / f"{name}_pair_graph.pkl"),
+        "graph_pkl": _get_graph_path(name, noclip=False),
         "pair_dist_cutoff": 3,
     }
     for name in SOURCE_NAMES

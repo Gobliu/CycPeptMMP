@@ -1,11 +1,11 @@
-# Sweep: Pair 2D Chemprop Baseline
+# Sweep: Pair 2D Chemprop Baseline (7 sources)
 mode: pair
-run_name: pair_chemprop2d_censored_noclip
-experiments_dir: experiments/pair_chemprop2d_censored_noclip
+run_name: pair_chemprop2d_7sources
+experiments_dir: experiments/pair_chemprop2d_7sources
 splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 paths:
-  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv
 
 data:
   sources:
@@ -24,7 +24,12 @@ data:
     wang:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
-  clamp_min_absdiff: null
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      pair_dist_cutoff: 3
 
 backbone:
   kind: chemprop2d
@@ -41,7 +46,9 @@ head:
 
 loss:
   kind: censored_mse
-  alpha: 0.0
+  censor_lo: -1.0
+  censor_hi: 1.0
+  alpha: 0.1
 
 training:
   seed: 42
@@ -50,5 +57,5 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
-  max_epochs: 2000
-  patience: 200
+  max_epochs: 1000
+  patience: 100

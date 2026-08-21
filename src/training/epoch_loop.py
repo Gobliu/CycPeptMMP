@@ -42,10 +42,11 @@ def run_training(
                     If None, auto-detected from loader.
     """
     if eval_pools is None:
-        if hasattr(loader, "edge_pools"):
+        edge_pools = getattr(loader, "edge_pools", None)
+        if edge_pools is not None and "R2_val" in edge_pools:
             eval_pools = {
-                "R2_val": loader.edge_pools["R2_val"],
-                "R3_val": loader.edge_pools["R3_val"],
+                "R2_val": edge_pools["R2_val"],
+                "R3_val": edge_pools["R3_val"],
             }
         elif hasattr(loader, "val_pids"):
             eval_pools = {"val": loader.val_pids}
