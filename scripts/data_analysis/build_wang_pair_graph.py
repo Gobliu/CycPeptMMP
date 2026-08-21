@@ -16,7 +16,7 @@ from typing import Optional
 import pandas as pd
 
 DATA_DIR  = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
-CSV_PATH  = DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
+CSV_PATH  = DATA_DIR / "CycPeptMPDB-4D_7sources.csv"
 OUT_PATH  = DATA_DIR / "wang_pair_graph.pkl"
 LOG_PATH  = DATA_DIR / "wang_pair_graph.log"
 

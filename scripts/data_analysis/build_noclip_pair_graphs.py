@@ -25,12 +25,10 @@ _DATA_DIR = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 
 # Master peptide table — source of truth for ``PAMPA_norm``. Same CSV used
 # by all Pair training configs.
-_PEPTIDE_CSV = _DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
+_PEPTIDE_CSV = _DATA_DIR / "CycPeptMPDB-4D_7sources.csv"
 
 # Sources whose pair graphs participate in the noclip multi-source sweeps.
-# Add a source here when its ``<src>_pair_graph.pkl`` exists and you want
-# a parallel noclip variant.
-_SOURCES = ("kelly", "townsend", "furukawa", "naylor", "wang")
+_SOURCES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
 
 
 def main() -> None:

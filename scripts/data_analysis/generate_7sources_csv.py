@@ -44,18 +44,21 @@ def to_norm(p: float) -> float:
     return float(np.clip(0.5 * p + 3.0, -1.0, 1.0))
 
 
-def load_pristine_pampa_lookup() -> dict[int, float]:
-    """Load pristine unedited raw PAMPA values from master database."""
+def load_master_lookups() -> tuple[dict[int, float], dict[int, str]]:
+    """Load pristine unedited raw PAMPA and HELM strings from master database."""
     master = pd.read_csv(MASTER_CSV, low_memory=False)
     pampa_sub = master.dropna(subset=["PAMPA"])
-    return dict(zip(pampa_sub["ID"].astype(int), pampa_sub["PAMPA"].astype(float)))
+    pampa_map = dict(zip(pampa_sub["ID"].astype(int), pampa_sub["PAMPA"].astype(float)))
+    helm_map = dict(zip(master["ID"].astype(int), master["HELM"].fillna("").astype(str)))
+    return pampa_map, helm_map
 
 
-def build_5sources_base(pampa_lookup: dict[int, float]) -> pd.DataFrame:
+def build_5sources_base(pampa_lookup: dict[int, float], helm_lookup: dict[int, str]) -> pd.DataFrame:
     """Build clean 5-source dataframe from CycPeptMPDB-4D.csv with within-source duplicate merges."""
     df = pd.read_csv(BASE_4D_CSV)
     df["PAMPA"] = df["CycPeptMPDB_ID"].map(pampa_lookup)
     df["PAMPA_norm"] = df["PAMPA"].map(to_norm)
+    df["HELM"] = df["CycPeptMPDB_ID"].map(helm_lookup)
     df["dedup_note"] = ""
 
     # Drop legacy split columns if present
@@ -134,7 +137,7 @@ def build_faris_and_tae_rows(pampa_lookup: dict[int, float]) -> pd.DataFrame:
 
     cols = [
         "CycPeptMPDB_ID", "Source", "SMILES", "Original_Name_in_Source_Literature",
-        "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
+        "HELM", "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
         "Monomer_Length", "dedup_note",
     ]
     return pd.concat([faris[cols], tae[cols]], ignore_index=True)
@@ -214,11 +217,11 @@ def make_splits(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    print("Loading pristine PAMPA values...")
-    pampa_lookup = load_pristine_pampa_lookup()
+    print("Loading pristine master lookups (PAMPA and HELM)...")
+    pampa_lookup, helm_lookup = load_master_lookups()
 
     print("\nBuilding 5-source base table...")
-    base_5src = build_5sources_base(pampa_lookup)
+    base_5src = build_5sources_base(pampa_lookup, helm_lookup)
 
     print("\nBuilding Faris & Taechalertpaisarn rows...")
     faris_tae = build_faris_and_tae_rows(pampa_lookup)
@@ -226,7 +229,7 @@ def main() -> None:
     # Align columns
     common_cols = [
         "CycPeptMPDB_ID", "Source", "SMILES", "Original_Name_in_Source_Literature",
-        "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
+        "HELM", "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
         "Monomer_Length", "dedup_note",
     ]
     df = pd.concat([base_5src[common_cols], faris_tae[common_cols]], ignore_index=True)
