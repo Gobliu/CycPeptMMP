@@ -24,6 +24,9 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 
 def main() -> None:
+    # -------------------------------------------------------------------------
+    # 1. CLI Arguments & Sweep Configuration
+    # -------------------------------------------------------------------------
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
     parser.add_argument("--config", type=pathlib.Path, required=True, help="Sweep YAML configuration path")
     parser.add_argument("--splits", type=int, nargs="+", default=None, help="Optional override for split indices (e.g. 0 1 2)")
@@ -49,12 +52,15 @@ def main() -> None:
     train_script = "scripts/main_train_single.py" if mode == "single" else "scripts/main_train_pair.py"
     infer_script = "scripts/main_infer_single.py" if mode == "single" else "scripts/main_infer_pair.py"
 
+    # -------------------------------------------------------------------------
+    # 2. Sequential Multi-Split Training Loop
+    # -------------------------------------------------------------------------
     for split_k in splits:
         split_dir = experiments_base / f"split{split_k}"
         split_dir.mkdir(parents=True, exist_ok=True)
         split_cfg_path = split_dir / "train_config.yaml"
 
-        # Build split config
+        # Materialize split-specific training configuration
         cfg = copy.deepcopy(sweep_cfg.get("base_config", sweep_cfg))
         cfg.setdefault("data", {})
         cfg["data"]["split_k"] = split_k
@@ -68,11 +74,17 @@ def main() -> None:
         cmd_train = [sys.executable, str(_REPO_ROOT / train_script), "--config", str(split_cfg_path)]
         _run_cmd(cmd_train)
 
+    # -------------------------------------------------------------------------
+    # 3. Post-Training Multi-Split Inference
+    # -------------------------------------------------------------------------
     if not args.skip_infer:
         logging.info("--- Running Inference across splits ---")
         cmd_infer = [sys.executable, str(_REPO_ROOT / infer_script), "--baseline-dir", str(experiments_base)]
         _run_cmd(cmd_infer)
 
+    # -------------------------------------------------------------------------
+    # 4. Aggregated Lead-Optimization & Subgroup Evaluation
+    # -------------------------------------------------------------------------
     if not args.skip_perf:
         logging.info("--- Computing Summary Metrics across splits ---")
         cmd_perf = [

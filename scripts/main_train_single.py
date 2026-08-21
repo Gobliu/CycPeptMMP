@@ -32,26 +32,49 @@ from src.utils import print_parameters_count, seed_everything
 
 
 def main(config_path: pathlib.Path) -> None:
+    # -------------------------------------------------------------------------
+    # 1. Hardware & Configuration Initialization
+    # -------------------------------------------------------------------------
+    # Enable Tensor Core acceleration for float32 matrix multiplications on modern NVIDIA GPUs
     torch.set_float32_matmul_precision("high")
 
+    # Load and validate the YAML configuration file against schema rules
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
     validate_config(cfg)
 
+    # -------------------------------------------------------------------------
+    # 2. Objective & Loss Setup
+    # -------------------------------------------------------------------------
+    # Instantiate the single-mode objective (e.g. SingleCensoredMseObjective)
+    # and verify that the data sources conform to requirements (e.g. noclip vs clip)
     objective = build_objective(cfg, mode="single")
     objective.assert_sources_valid(cfg["data"])
 
+    # -------------------------------------------------------------------------
+    # 3. Logging, Run Directory, and Random Seeding
+    # -------------------------------------------------------------------------
+    # Create the versioned run directory (e.g. experiments/<run_name>/split0/run_0)
     run_dir = create_run_dir(cfg, _REPO_ROOT)
     setup_run_logging(run_dir, cfg)
+    # Ensure exact reproducibility across Python, NumPy, and PyTorch
     seed_everything(cfg["training"]["seed"])
 
+    # -------------------------------------------------------------------------
+    # 4. Data Loading & Sampler Construction
+    # -------------------------------------------------------------------------
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    # Only include peptides present in the pair graph universe to ensure
+    # fair evaluation and representation consistency with Pair models
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
     loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
 
+    # Optional: Balance upper-censored peptides if training on skewed censored bounds
     if cfg["training"].get("balance_censored_sides", False):
         _balance_censored_sides(loader, cfg)
 
+    # Create the single peptide batch sampler for training iteration
     sampler = SinglePeptideSampler(
         loader=loader,
         pids=loader.train_pids,
@@ -59,13 +82,22 @@ def main(config_path: pathlib.Path) -> None:
         seed=cfg["training"]["seed"],
     )
 
+    # -------------------------------------------------------------------------
+    # 5. Model Architecture & Optimizer
+    # -------------------------------------------------------------------------
+    # SingleModel wraps the backbone (Chemprop, PaiNN, GIN, etc.) and a ScalarHead (predicts y)
     model = SingleModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     print_parameters_count(model)
 
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=cfg["training"]["max_lr"], weight_decay=0.0,
     )
+    # Warmup + Cosine decay learning rate scheduler
     scheduler = build_lr_schedule(optimizer, cfg["training"])
+
+    # -------------------------------------------------------------------------
+    # 6. Training Diagnostics & Early Stopping
+    # -------------------------------------------------------------------------
     csv_log = MetricsCsvLogger(run_dir / "training_log.csv")
     stopper = EarlyStopping(
         patience=cfg["training"]["patience"],
@@ -73,6 +105,10 @@ def main(config_path: pathlib.Path) -> None:
         metric_key=objective.val_metric_key,
     )
 
+    # -------------------------------------------------------------------------
+    # 7. Training Execution Loop
+    # -------------------------------------------------------------------------
+    # Run the unified training loop (evaluating validation/test sets each epoch)
     best = run_training(
         model=model,
         sampler=sampler,
@@ -110,6 +146,6 @@ def _balance_censored_sides(loader, cfg: dict) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Single peptide model training")
-    parser.add_argument("--config", type=pathlib.Path, required=True)
+    parser.add_argument("--config", type=pathlib.Path, required=True, help="Path to training config YAML")
     args = parser.parse_args()
     main(args.config)

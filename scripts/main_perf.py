@@ -2,6 +2,9 @@
 
 Computes Delta-level and y-level ranking and error metrics across R2/R3 regimes,
 sources, and mutation change-type subsets.
+
+Output schema (CSV):
+    split, level, regime, group, source, subset, n, n_pos, mae, spearman, dir_acc, pr_auc
 """
 
 from __future__ import annotations
@@ -42,13 +45,18 @@ CSV_COLUMNS = (
 
 
 def main() -> None:
+    # -------------------------------------------------------------------------
+    # 1. CLI Arguments & Output Path Setup
+    # -------------------------------------------------------------------------
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
-    parser.add_argument("--mode", choices=("single", "pair"), required=True)
+    parser.add_argument("--mode", choices=("single", "pair"), required=True,
+                        help="Whether the run evaluated was single or pair")
     parser.add_argument(
         "--baseline-dir", type=pathlib.Path, required=True,
         help="dir containing split<k>/run_<v>/ with prediction artifacts",
     )
-    parser.add_argument("--run-version", type=int, default=0)
+    parser.add_argument("--run-version", type=int, default=0,
+                        help="which run_<v> directory inside each split to evaluate")
     parser.add_argument(
         "--out", type=pathlib.Path, default=None,
         help="CSV path (default: <baseline-dir>/perf_metrics.csv)",
@@ -61,12 +69,18 @@ def main() -> None:
     )
     out_path = args.out or args.baseline_dir / "perf_metrics.csv"
 
+    # -------------------------------------------------------------------------
+    # 2. Ground-Truth Data Loading
+    # -------------------------------------------------------------------------
     peptides = pd.read_csv(SPLIT_CSV)
     pampa_true_all = dict(zip(
         peptides["CycPeptMPDB_ID"].astype(int),
         peptides["PAMPA_norm"].astype(float),
     ))
 
+    # -------------------------------------------------------------------------
+    # 3. Aggregate Performance Across All 10 Splits
+    # -------------------------------------------------------------------------
     rows: List[Dict[str, Any]] = []
     for split_k in range(10):
         run_dir = args.baseline_dir / f"split{split_k}" / f"run_{args.run_version}"
@@ -78,6 +92,9 @@ def main() -> None:
             peptides=peptides, pampa_true=pampa_true_all,
         ))
 
+    # -------------------------------------------------------------------------
+    # 4. Save Final Aggregated Metrics Table
+    # -------------------------------------------------------------------------
     df = pd.DataFrame(rows, columns=list(CSV_COLUMNS))
     df.to_csv(out_path, index=False)
     logging.info("wrote %s (%d rows)", out_path, len(df))
@@ -91,6 +108,8 @@ def _collect_one_split(
     peptides: pd.DataFrame,
     pampa_true: dict[int, float],
 ) -> List[Dict[str, Any]]:
+    """Evaluate one split run across both Delta (pair) and y (single) levels."""
+    # Partition peptide roles for split k
     role_col = f"strat_split_{split_k}"
     if role_col not in peptides.columns:
         raise KeyError(f"split CSV missing {role_col!r}")
@@ -99,14 +118,17 @@ def _collect_one_split(
     val_pids = {pid for pid, r in roles.items() if r == "val"}
     test_pids = {pid for pid, r in roles.items() if r == "test"}
 
+    # Load canonical noclip evaluation graph universe
     edge_pools, peptide_source = load_edge_pools(
         SPLIT_CSV, NOCLIP_SOURCES, split_k=split_k,
     )
 
+    # Reconstruct Delta table (for Pair predictions or Single-derived Deltas)
     delta_table = _build_delta_table(
         mode=mode, run_dir=run_dir, edge_pools=edge_pools,
         pampa_true=pampa_true, train_pids=train_pids,
     )
+    # Reconstruct y table (for Single direct predictions or Pair graph-reconstructed y)
     y_table = _build_y_table(
         mode=mode, run_dir=run_dir,
         delta_table=delta_table, pampa_true=pampa_true,
@@ -114,6 +136,7 @@ def _collect_one_split(
         peptide_source=peptide_source,
     )
 
+    # Compute metrics sliced across regimes, sources, and mutation change-types
     rows: List[Dict[str, Any]] = []
     rows.extend(_metric_rows_delta(split_k, delta_table))
     rows.extend(_metric_rows_y(split_k, y_table))
@@ -128,7 +151,9 @@ def _build_delta_table(
     pampa_true: dict[int, float],
     train_pids: set[int],
 ) -> pd.DataFrame:
+    """Construct unified table of Delta_y predictions and true values."""
     if mode == "pair":
+        # Load Pair prediction pkl
         pkl_path = run_dir / "per_pair_predictions.pkl"
         if not pkl_path.exists():
             return pd.DataFrame()
@@ -140,6 +165,7 @@ def _build_delta_table(
         }
         y_pred = None
     else:
+        # Load Single prediction CSV
         single_path = run_dir / "per_peptide_predictions.csv"
         if not single_path.exists():
             return pd.DataFrame()
@@ -157,12 +183,14 @@ def _build_delta_table(
             continue
 
         if mode == "single":
+            # For Single: derive Delta_y by using train anchor true y (R2) or prediction subtraction (R3)
             mask = (edges["id_i"].astype(int).isin(y_pred) & edges["id_j"].astype(int).isin(y_pred))
             edges = edges[mask].reset_index(drop=True)
             if len(edges) == 0:
                 continue
             delta_pred = y_to_delta_y(y_pred, edges, regime, pampa_true, train_pids)
         else:
+            # For Pair: direct edge prediction lookup
             delta_pred = np.array(
                 [pred_map.get((int(i), int(j), regime), np.nan) for i, j in zip(edges["id_i"], edges["id_j"])],
                 dtype=np.float64,
@@ -202,6 +230,7 @@ def _build_y_table(
     test_pids: set[int],
     peptide_source: dict[int, str],
 ) -> pd.DataFrame:
+    """Construct unified table of per-peptide y predictions and true values."""
     if mode == "single":
         single_path = run_dir / "per_peptide_predictions.csv"
         if not single_path.exists():
@@ -215,6 +244,7 @@ def _build_y_table(
         single = single.dropna(subset=["source"]).reset_index(drop=True)
         return single[["pid", "role", "source", "y_true", "y_pred"]]
 
+    # Pair mode: reconstruct absolute y via R2 edges from train anchor peptides
     pieces = []
     for group, pids in (("val", val_pids), ("test", test_pids)):
         regime = f"R2_{group}"
@@ -238,6 +268,7 @@ def _build_y_table(
 
 
 def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Compute Delta-level metrics stratified by regime, source dataset, and change-type."""
     if delta_table.empty:
         return []
     out = []
@@ -249,11 +280,14 @@ def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str
             df_s = df_r if source == "all" else df_r[df_r["source"] == source]
             if df_s.empty:
                 continue
+            # 1. Overall slice
             out.append(_score_delta(split_k, regime, source, "all", df_s))
+            # 2. Distance = 1 slice
             df_d1 = df_s[df_s["dis"] == 1]
             if df_d1.empty:
                 continue
             out.append(_score_delta(split_k, regime, source, "dist=1", df_d1))
+            # 3. Specific mutation change types (stereo, methyl, sidechain, etc.)
             for axis in sorted(df_d1["type"].unique()):
                 df_t = df_d1[df_d1["type"] == axis]
                 if not df_t.empty:
@@ -262,6 +296,7 @@ def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str
 
 
 def _metric_rows_y(split_k: int, y_table: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Compute per-peptide y-level metrics stratified by group (val/test) and source dataset."""
     if y_table.empty:
         return []
     out = []
@@ -295,6 +330,7 @@ def _metric_rows_y(split_k: int, y_table: pd.DataFrame) -> List[Dict[str, Any]]:
 
 
 def _score_delta(split_k: int, regime: str, source: str, subset: str, df: pd.DataFrame) -> Dict[str, Any]:
+    """Score a specific slice of pair delta predictions against ground truth."""
     pred = df["delta_y_pred"].to_numpy(dtype=np.float64)
     true = df["delta_y_true"].to_numpy(dtype=np.float64)
     ap, n_pos = compute_pr_auc(pred, true, cutoff=TAU, reorient=True)

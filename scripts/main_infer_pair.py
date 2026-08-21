@@ -7,29 +7,12 @@ and write ``per_pair_predictions.pkl`` into the same run dir.
 
 The output schema depends on the run's ``loss.kind`` (read from config.yaml):
 
-  mse (default) — the model's antisymmetric score read as Delta_y. Per-row schema:
+  - ``censored_mse`` (default) — the model's antisymmetric score read as Delta_y:
         regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
         [delta_y_pred_std if n_frames > 1, painn3d only]
 
-  significance_bce — the same score read as a logit. Prediction = directional
-    confidence ``s = sigmoid(z)`` = P(i more permeable than j). Per-row schema:
-        regime, source, dis, id_i, id_j, confidence, delta_y_true,
-        pampa_i, pampa_j, zone, type
-    (``pampa_i`` / ``pampa_j`` let the downstream eval bucket edges into
-    in-range vs clamp-vs-interior. Multi-frame eval is not supported here.)
-
-No metric / aggregate / confusion-matrix logic — that's the downstream
-performance-analysis step.
-
-For painn3d, ``--n-frames > 1`` enables Cartesian multi-frame eval:
-for each pair (A, B), sample N frames per peptide, run the head on all
-``N x N`` (A_i, B_j) pairings, return the mean prediction + per-pair
-stddev across those ``N^2`` samples.
-
-Run:
-    conda activate chemprop     # chemprop2d backbone
-    conda activate ensemformer  # painn3d / attentivefp / gin_vn / graphgps
-    python scripts/main_infer_pair.py --baseline-dir experiments/pair_<exp>
+  - ``significance_bce`` — the score is read as a direction logit (confidence s = sigmoid(z)):
+        regime, source, dis, id_i, id_j, confidence, delta_y_true, pampa_i, pampa_j, zone, type
 """
 
 from __future__ import annotations
@@ -59,6 +42,9 @@ from src.training.checkpoint import load_checkpoint          # noqa: E402
 
 
 def main() -> None:
+    # -------------------------------------------------------------------------
+    # 1. CLI Arguments & Inference Settings
+    # -------------------------------------------------------------------------
     parser = argparse.ArgumentParser(description=__doc__.strip().split("\n")[0])
     parser.add_argument(
         "--baseline-dir", type=pathlib.Path, required=True,
@@ -98,24 +84,30 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     n_written = 0
 
+    # -------------------------------------------------------------------------
+    # 2. Iterate Across Split Directories
+    # -------------------------------------------------------------------------
     split_dirs = sorted(
         args.baseline_dir.glob("split*"),
         key=lambda p: int(p.name[len("split"):]),
     )
     if not split_dirs:
-        raise FileNotFoundError(
-            f"no split*/ subdirs under {args.baseline_dir}"
-        )
+        raise FileNotFoundError(f"no split*/ subdirs under {args.baseline_dir}")
+
     for split_dir in split_dirs:
         run_dir = split_dir / f"run_{args.run_version}"
-        cfg_path  = run_dir / "config.yaml"
+        cfg_path = run_dir / "config.yaml"
         ckpt_path = run_dir / "best_epoch_ckpt.pth"
+        if not ckpt_path.exists():
+            ckpt_path = run_dir / "best_ckpt.pth"
+
         if not cfg_path.exists() or not ckpt_path.exists():
             logging.warning(
-                "%s: %s or %s missing — skipping",
-                split_dir.name, cfg_path.name, ckpt_path.name,
+                "%s: %s or checkpoint missing — skipping",
+                split_dir.name, cfg_path.name,
             )
             continue
+
         _infer_one_run(
             run_dir, cfg_path, ckpt_path,
             n_frames=args.n_frames,
@@ -129,9 +121,6 @@ def main() -> None:
     logging.info("inference complete: wrote predictions to %d splits", n_written)
 
 
-# ---------------------------------------------------------------------------
-# Per-run inference
-# ---------------------------------------------------------------------------
 def _infer_one_run(
     run_dir: pathlib.Path,
     cfg_path: pathlib.Path,
@@ -143,20 +132,22 @@ def _infer_one_run(
     multiframe_batch_size: int,
     device: torch.device,
 ) -> None:
+    """Reconstruct loader + model from a saved run dir; score all edge pools."""
+    # -------------------------------------------------------------------------
+    # A. Configuration & Mode Verification
+    # -------------------------------------------------------------------------
     cfg = yaml.safe_load(cfg_path.read_text())
     kind = cfg["backbone"]["kind"]
     if n_frames > 1 and kind != "painn3d":
-        raise ValueError(
-            f"n_frames={n_frames} only meaningful for painn3d; got kind={kind!r}"
-        )
+        raise ValueError(f"n_frames={n_frames} only meaningful for painn3d; got kind={kind!r}")
 
     is_sig = cfg["loss"]["kind"] == "significance_bce"
     if is_sig and n_frames > 1:
-        raise ValueError(
-            "significance_bce inference does not support multi-frame eval "
-            f"(n_frames={n_frames}); rerun with n_frames=1."
-        )
+        raise ValueError("significance_bce inference does not support multi-frame eval")
 
+    # -------------------------------------------------------------------------
+    # B. Model Reconstitution & Weights Loading
+    # -------------------------------------------------------------------------
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = load_checkpoint(ckpt_path, device=device)
     model.load_state_dict(state["model_state_dict"])
@@ -168,23 +159,33 @@ def _infer_one_run(
         state.get("epoch", "?"), val_metric_key, metric_val,
     )
 
+    # -------------------------------------------------------------------------
+    # C. Data Loader & Conformer Mode Setup
+    # -------------------------------------------------------------------------
     loader = build_pair_loader(cfg, _REPO_ROOT)
     if n_frames == 1:
-        loader.set_eval_mode()   # painn3d: rep frame; others: noop
+        # Deterministic representative conformer for evaluation
+        loader.set_eval_mode()
 
+    # -------------------------------------------------------------------------
+    # D. Predict Edge Pools (R1, R2_val, R2_test, R3_val, R3_test)
+    # -------------------------------------------------------------------------
     records: list[dict] = []
     has_std = n_frames > 1
+
     for regime in REGIMES:
-        edges = loader.edge_pools[regime]
-        if len(edges) == 0:
+        edges = loader.edge_pools.get(regime)
+        if edges is None or len(edges) == 0:
             continue
+
         delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
-        zones   = edges["zone"].tolist()
-        types   = [_extract_type(ev) for ev in edges["events"]]
+        zones = edges["zone"].tolist()
+        types = [_extract_type(ev) for ev in edges["events"]]
         sources = edges["library_i"].tolist()
-        dists   = edges["dis"].astype(int).tolist()
+        dists = edges["dis"].astype(int).tolist()
 
         if is_sig:
+            # Predict directional confidence P(A > B) = sigmoid(logit)
             confidence = predict_edges_significance(
                 model, edges, loader, device, batch_size=batch_size,
             )
@@ -192,54 +193,57 @@ def _infer_one_run(
             pampa_j = edges["pampa_j"].to_numpy(dtype=np.float64)
             for k in range(len(edges)):
                 records.append({
-                    "regime":       regime,
-                    "source":       sources[k],
-                    "dis":          dists[k],
-                    "id_i":         int(edges.iloc[k]["id_i"]),
-                    "id_j":         int(edges.iloc[k]["id_j"]),
-                    "confidence":   float(confidence[k]),
+                    "regime": regime,
+                    "source": sources[k],
+                    "dis": dists[k],
+                    "id_i": int(edges.iloc[k]["id_i"]),
+                    "id_j": int(edges.iloc[k]["id_j"]),
+                    "confidence": float(confidence[k]),
                     "delta_y_true": float(delta_true[k]),
-                    "pampa_i":      float(pampa_i[k]),
-                    "pampa_j":      float(pampa_j[k]),
-                    "zone":         zones[k],
-                    "type":         types[k],
+                    "pampa_i": float(pampa_i[k]),
+                    "pampa_j": float(pampa_j[k]),
+                    "zone": zones[k],
+                    "type": types[k],
                 })
             continue
 
         if n_frames == 1:
+            # Single-frame deterministic prediction
             delta_pred, delta_pred_std = predict_edges(
                 model, edges, loader, device, batch_size=batch_size,
             )
         else:
+            # Multi-frame conformer ensemble averaging (Cartesian NxN pairing)
             delta_pred, delta_pred_std = predict_edges_multiframe(
                 model, edges, loader,
                 n_frames=n_frames, avg_mode=avg_mode, device=device,
                 batch_size=multiframe_batch_size,
             )
+
         for k in range(len(edges)):
             rec = {
-                "regime":       regime,
-                "source":       sources[k],
-                "dis":          dists[k],
-                "id_i":         int(edges.iloc[k]["id_i"]),
-                "id_j":         int(edges.iloc[k]["id_j"]),
+                "regime": regime,
+                "source": sources[k],
+                "dis": dists[k],
+                "id_i": int(edges.iloc[k]["id_i"]),
+                "id_j": int(edges.iloc[k]["id_j"]),
                 "delta_y_pred": float(delta_pred[k]),
                 "delta_y_true": float(delta_true[k]),
-                "zone":         zones[k],
-                "type":         types[k],
+                "zone": zones[k],
+                "type": types[k],
             }
             if has_std:
                 rec["delta_y_pred_std"] = float(delta_pred_std[k])
             records.append(rec)
 
+    # -------------------------------------------------------------------------
+    # E. Save Pickle Artifact
+    # -------------------------------------------------------------------------
     out_path = run_dir / "per_pair_predictions.pkl"
     pd.DataFrame(records).to_pickle(out_path)
     logging.info("  wrote %s (%d rows)", out_path, len(records))
 
 
-# ---------------------------------------------------------------------------
-# Edge prediction helpers
-# ---------------------------------------------------------------------------
 def _extract_type(events) -> str:
     """For dist=1 single-axis edges return the axis name; otherwise 'multi'."""
     if len(events) == 1 and len(events[0]["axes"]) == 1:

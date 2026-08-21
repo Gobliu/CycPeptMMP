@@ -15,34 +15,12 @@ has exactly ONE output and ``loss.kind`` selects only what is done with it:
                          permeable than B). Soft-label BCE, one-sided for
                          clamp-vs-interior edges. Requires CLIP pair graphs +
                          data.clamp_min_absdiff. Early-stops on R2_val/BCE.
-
-Everything mode-specific lives in ``src.pair_objective``; everything reusable
-lives in ``src.training``. This file only composes them.
-
-Eval regimes (per-component splits + the pair-graph edge list; see
-docs/design/pair-architecture-and-sampling-design.md §6):
-
-    R1   both train             -> training pool, sampled for SGD (not reported)
-    R2   one train + one held-out  -> headline lead-opt metric
-    R3   both held-out          -> hardest-stress metric
-    dropped (val/test cross)    -> unused
-
-Test held-out evaluation is NOT done here — run scripts/main_infer_pair.py
-against the saved best checkpoint.
-
-Run env depends on ``backbone.kind``:
-    chemprop2d -> conda activate chemprop
-    others     -> conda activate mmp-unified
-
-Usage:
-    python scripts/main_train_pair.py --config config/train.yaml
 """
 
 import argparse
 import logging
 import pathlib
 import sys
-
 import torch
 import yaml
 
@@ -65,25 +43,46 @@ from src.utils import print_parameters_count, seed_everything
 
 
 def main(config_path: pathlib.Path) -> None:
-    torch.set_float32_matmul_precision("high")        # TF32 on RTX 5090
+    # -------------------------------------------------------------------------
+    # 1. Hardware & Configuration Initialization
+    # -------------------------------------------------------------------------
+    # Enable Tensor Core acceleration for float32 matrix multiplications on modern NVIDIA GPUs
+    torch.set_float32_matmul_precision("high")
 
+    # Load and validate configuration
     cfg = load_config(config_path)
+
+    # -------------------------------------------------------------------------
+    # 2. Objective & Loss Setup
+    # -------------------------------------------------------------------------
+    # Instantiate the pair-mode objective (PairCensoredMseObjective or PairSignificanceBceObjective)
+    # and verify edge-pool compatibility (e.g. CLIP vs NOCLIP graphs)
     objective = build_objective(cfg, mode="pair")
     objective.assert_sources_valid(cfg["data"])
 
+    # -------------------------------------------------------------------------
+    # 3. Logging, Run Directory, and Random Seeding
+    # -------------------------------------------------------------------------
+    # Create the run directory under experiments/<run_name>/split<k>/run_<v>
     run_dir = create_run_dir(cfg, _REPO_ROOT)
     setup_run_logging(run_dir, cfg)
     seed_everything(cfg["training"]["seed"])
     logging.info("backbone=%s  loss=%s  val_metric=%s",
                  cfg["backbone"]["kind"], cfg["loss"]["kind"], objective.val_metric_key)
 
-    device = torch.device("cuda")
+    # -------------------------------------------------------------------------
+    # 4. Data Loading & Edge Sampler Construction
+    # -------------------------------------------------------------------------
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loader = build_pair_loader(cfg, _REPO_ROOT)
     logging.info(
         "Edge pools (split %d): %s",
         cfg["data"]["split_k"],
         {k: len(v) for k, v in loader.edge_pools.items()},
     )
+
+    # R1 edges (both endpoints in train) form the training pool.
+    # PairEdgeSampler uniformly samples node-degree balanced batches of edges.
     sampler = PairEdgeSampler(
         edges=loader.edge_pools["R1"],
         collate_fn=loader.collate,
@@ -91,15 +90,24 @@ def main(config_path: pathlib.Path) -> None:
         seed=cfg["training"]["seed"],
     )
 
+    # -------------------------------------------------------------------------
+    # 5. Model Architecture & Optimizer
+    # -------------------------------------------------------------------------
+    # PairModel encapsulates:
+    # 1. Molecular backbone (runs on unique peptides in the batch)
+    # 2. Pair head (MLP evaluating the pair)
+    # 3. Antisymmetric scoring: 0.5 * (head(A, B) - head(B, A))
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     print_parameters_count(model)
 
-    # AdamW with weight_decay=0 is identical to Adam; kept on AdamW so a
-    # non-zero decay stays a one-line change.
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=cfg["training"]["max_lr"], weight_decay=0.0,
     )
     scheduler = build_lr_schedule(optimizer, cfg["training"])
+
+    # -------------------------------------------------------------------------
+    # 6. Training Diagnostics & Early Stopping
+    # -------------------------------------------------------------------------
     csv_log = MetricsCsvLogger(run_dir / "training_log.csv")
     stopper = EarlyStopping(
         patience=cfg["training"]["patience"],
@@ -107,21 +115,27 @@ def main(config_path: pathlib.Path) -> None:
         metric_key=objective.val_metric_key,
     )
 
+    # -------------------------------------------------------------------------
+    # 7. Training Execution Loop
+    # -------------------------------------------------------------------------
     best = run_training(
-        model, sampler, loader, objective, optimizer, scheduler,
-        csv_log, stopper, device, cfg["training"]["max_epochs"],
+        model=model,
+        sampler=sampler,
+        loader=loader,
+        objective=objective,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        csv_log=csv_log,
+        stopper=stopper,
+        device=device,
+        max_epochs=cfg["training"]["max_epochs"],
     )
     logging.info("Done. Best %s: %.4f (epoch %d)",
                  objective.val_metric_key, best, stopper.best_epoch)
 
 
 def load_config(config_path: pathlib.Path) -> dict:
-    """Load and schema-validate the YAML.
-
-    The loss/graph coupling is NOT checked here — that rule belongs to the
-    objective, which owns everything ``loss.kind`` implies. ``main`` calls
-    ``objective.assert_sources_valid`` immediately after building it.
-    """
+    """Load and schema-validate the YAML configuration."""
     with open(config_path) as f:
         cfg = yaml.safe_load(f)
     validate_config(cfg)
@@ -130,6 +144,6 @@ def load_config(config_path: pathlib.Path) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pair graph siamese-F training")
-    parser.add_argument("--config", type=pathlib.Path, required=True)
+    parser.add_argument("--config", type=pathlib.Path, required=True, help="Path to training config YAML")
     args = parser.parse_args()
     main(args.config)
