@@ -10,10 +10,10 @@ import pytest
 import torch
 from torch import nn
 
-from src.pair_objective import (
-    CensoredMseObjective,
-    SignificanceBceObjective,
-    build_pair_objective,
+from src.objectives import (
+    PairCensoredMseObjective,
+    PairSignificanceBceObjective,
+    build_objective,
 )
 from src.training.early_stopping import EarlyStopping
 from src.training.lr_schedule import build_lr_schedule
@@ -42,24 +42,24 @@ def _lr_trace(optimizer, scheduler, epochs):
 # ---------------------------------------------------------------------------
 def test_build_pair_objective_dispatches_on_kind():
     cfg = {"loss": dict(_LOSS_CFG)}
-    assert isinstance(build_pair_objective(cfg), CensoredMseObjective)
+    assert isinstance(build_objective(cfg, mode="pair"), PairCensoredMseObjective)
     cfg["loss"]["kind"] = "significance_bce"
-    assert isinstance(build_pair_objective(cfg), SignificanceBceObjective)
+    assert isinstance(build_objective(cfg, mode="pair"), PairSignificanceBceObjective)
 
 
 def test_build_pair_objective_rejects_unknown_kind():
-    with pytest.raises(ValueError, match="loss.kind"):
-        build_pair_objective({"loss": {**_LOSS_CFG, "kind": "mse"}})
+    with pytest.raises(ValueError, match="does not support loss.kind"):
+        build_objective({"loss": {**_LOSS_CFG, "kind": "invalid_kind"}}, mode="pair")
 
 
 def test_objectives_declare_their_early_stop_metric():
     """main binds EarlyStopping to this key, so it must exist per objective."""
-    assert CensoredMseObjective(_LOSS_CFG).val_metric_key == "R2_val/MAE"
-    assert SignificanceBceObjective(_LOSS_CFG).val_metric_key == "R2_val/BCE"
+    assert PairCensoredMseObjective(_LOSS_CFG).val_metric_key == "R2_val/MAE"
+    assert PairSignificanceBceObjective(_LOSS_CFG).val_metric_key == "R2_val/BCE"
 
 
 def test_censored_mse_allows_both_graph_flavours_but_clip_needs_the_filter():
-    obj = CensoredMseObjective(_LOSS_CFG)
+    obj = PairCensoredMseObjective(_LOSS_CFG)
     noclip = {"sources": {"kelly": {"graph_pkl": "a/kelly_noclip_pair_graph.pkl"}},
               "clamp_min_absdiff": None}
     obj.assert_sources_valid(noclip)          # nothing censored -> plain MSE
@@ -72,7 +72,7 @@ def test_censored_mse_allows_both_graph_flavours_but_clip_needs_the_filter():
 
 
 def test_significance_rejects_noclip_graphs():
-    obj = SignificanceBceObjective(_LOSS_CFG)
+    obj = PairSignificanceBceObjective(_LOSS_CFG)
     with pytest.raises(ValueError, match="CLIP pair graphs"):
         obj.assert_sources_valid(
             {"sources": {"kelly": {"graph_pkl": "a/kelly_noclip_pair_graph.pkl"}},
