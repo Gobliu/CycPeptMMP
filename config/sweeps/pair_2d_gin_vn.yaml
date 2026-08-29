@@ -25,10 +25,10 @@ data:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
     faris:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
     taechalertpaisarn:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
 
 backbone:
@@ -37,10 +37,10 @@ backbone:
     num_layers: 4
     emb_dim: 128
     dropout: 0.1
-    readout: mean
+    graph_pool: mean
 
 head:
-  kind: concat
+  kind: concat_diff_hadamard
   dropout: 0.2
 
 loss:
@@ -56,5 +56,6 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
-  max_epochs: 1000
-  patience: 100
+  lr_cosine_epochs: 2000
+  max_epochs: 5000
+  patience: 300

@@ -70,6 +70,14 @@ def main() -> None:
         with open(split_cfg_path, "w") as f:
             yaml.safe_dump(cfg, f, sort_keys=False)
 
+        # Skip only if split finished training cleanly in a prior run
+        train_log = split_dir / "run_0" / "train.log"
+        if train_log.exists():
+            with open(train_log) as f:
+                if "Done. Best " in f.read():
+                    logging.info("--- [Split %d / %s] Already completed, skipping training ---", split_k, run_name)
+                    continue
+
         logging.info("--- [Split %d / %s] Training ---", split_k, run_name)
         cmd_train = [sys.executable, str(_REPO_ROOT / train_script), "--config", str(split_cfg_path)]
         _run_cmd(cmd_train)

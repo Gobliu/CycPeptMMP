@@ -9,7 +9,7 @@
 # per-kind block under `backbone:` is consumed; the others are ignored.
 
 paths:
-  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv
   cache_pt: data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # painn3d only
   experiments_dir: experiments/<run_name>/split0
 
@@ -30,6 +30,12 @@ data:
       pair_dist_cutoff: 3
     wang:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_noclip_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
   frame_envs: [hexane, water]    # painn3d only
   cutoff: 5.0                    # painn3d only — radius-graph cutoff in Å
@@ -68,11 +74,11 @@ backbone:
 
 head:
   # Pair-head parameterization (Pair only; Single uses ScalarHead):
+  #   concat_diff_hadamard — z = [f_A, f_B, f_A - f_B, f_A * f_B] (Default)
   #   concat               — z = [f_A, f_B]
   #   diff_mean_cos        — z = [f_B - f_A, mean, cos]
   #   concat_hadamard      — z = [f_A, f_B, f_A * f_B]
-  #   concat_diff_hadamard — z = [f_A, f_B, f_A - f_B, f_A * f_B]
-  kind: concat
+  kind: concat_diff_hadamard
   dropout: 0.2
 
 loss:
@@ -82,7 +88,7 @@ loss:
   kind: censored_mse
   censor_lo: -1.0      # single censored_mse only
   censor_hi: 1.0       # single censored_mse only
-  alpha: 0.0           # 0.0 = hard censoring, >0.0 = leaky censoring
+  alpha: 0.1           # 0.0 = hard censoring, >0.0 = leaky censoring
   se_diff: 0.13        # significance_bce only
   label_eps: 0.02      # significance_bce only
 
@@ -93,6 +99,6 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
-  max_epochs: 2000
-  patience: 200
+  max_epochs: 1000
+  patience: 100
   balance_censored_sides: false
