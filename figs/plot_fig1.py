@@ -103,8 +103,32 @@ def check_font_sizes() -> None:
         )
 
 
-def apply_style(font_family: str) -> None:
+def resolve_font_family(requested: str = "Arial") -> str:
+    """Find a valid font family with distinct regular, bold, and italic faces."""
+    candidates = [requested] if requested not in ("Arial", "auto", None) else ["Arial", "Liberation Sans", "Helvetica", "DejaVu Sans"]
+    for family in candidates:
+        try:
+            faces = {}
+            for label, props in (
+                ("regular", dict(style="normal", weight="normal")),
+                ("bold", dict(style="normal", weight="bold")),
+                ("italic", dict(style="italic", weight="normal")),
+            ):
+                faces[label] = font_manager.findfont(
+                    font_manager.FontProperties(family=family, **props),
+                    fallback_to_default=False,
+                )
+            collisions = {a: b for a, b in (("bold", "regular"), ("italic", "regular")) if faces[a] == faces[b]}
+            if not collisions:
+                return family
+        except Exception:
+            continue
+    return requested
+
+
+def apply_style(font_family: str) -> str:
     """Set the figure style. Raises if the family is missing or lacks distinct faces."""
+    resolved_family = resolve_font_family(font_family)
     faces = {}
     for label, props in (
         ("regular", dict(style="normal", weight="normal")),
@@ -112,7 +136,7 @@ def apply_style(font_family: str) -> None:
         ("italic", dict(style="italic", weight="normal")),
     ):
         faces[label] = font_manager.findfont(
-            font_manager.FontProperties(family=font_family, **props),
+            font_manager.FontProperties(family=resolved_family, **props),
             fallback_to_default=False,
         )
 
@@ -123,18 +147,18 @@ def apply_style(font_family: str) -> None:
     collisions = {a: b for a, b in (("bold", "regular"), ("italic", "regular")) if faces[a] == faces[b]}
     if collisions:
         raise ValueError(
-            f"Font family {font_family!r} resolves {list(collisions)} to the same file as "
+            f"Font family {resolved_family!r} resolves {list(collisions)} to the same file as "
             f"regular ({faces['regular']}), so those styles would render as regular text. "
             f"Use a family with separate face files (Arial is Nature-preferred and has "
             f"them; DejaVu Sans also works) via --font-family."
         )
     plt.rcParams.update({
-        "font.family": font_family,
+        "font.family": resolved_family,
         # Keep maths in the same sans-serif face rather than the serif default.
         "mathtext.fontset": "custom",
-        "mathtext.rm": font_family,
-        "mathtext.it": f"{font_family}:italic",
-        "mathtext.bf": f"{font_family}:bold",
+        "mathtext.rm": resolved_family,
+        "mathtext.it": f"{resolved_family}:italic",
+        "mathtext.bf": f"{resolved_family}:bold",
         # TrueType, not Type 3, so text stays editable for the art editor.
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
@@ -147,6 +171,7 @@ def apply_style(font_family: str) -> None:
         "axes.facecolor": "white",
         "savefig.facecolor": "white",
     })
+    return resolved_family
 
 
 def make_transparent(img: Image.Image, threshold: int) -> Image.Image:
@@ -310,7 +335,7 @@ def build_master_fig1(
             f"Figure height {height_mm} mm exceeds Nature's ~{_MAX_HEIGHT_MM} mm maximum "
             f"for a {_TWO_COLUMN_WIDTH_MM} mm wide figure with a caption under 300 words."
         )
-    apply_style(font_family)
+    resolved_family = apply_style(font_family)
 
     df = load_dist1_data(data_dir, unclamped=unclamped)
 
@@ -374,7 +399,7 @@ def build_master_fig1(
     plt.close(fig)
 
     saved_h_mm = save_bbox.height * _MM_PER_INCH
-    print(f"Font family: {font_family} (regular/bold/italic faces verified distinct)")
+    print(f"Font family: {resolved_family} (regular/bold/italic faces verified distinct)")
     print(f"Text sizes (pt at final size): {_FONT_PT}")
     print(f"Generated Master Figure 1 -> {out_path} (vector, "
           f"{save_bbox.width * _MM_PER_INCH:.1f}x{saved_h_mm:.1f} mm, max height {_MAX_HEIGHT_MM:.0f} mm)")
