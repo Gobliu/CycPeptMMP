@@ -63,7 +63,6 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
     violins = ax.violinplot(
         display_data,
         positions=positions,
-        vert=True,
         widths=0.74,
         showextrema=False,
         showmedians=False
@@ -80,7 +79,6 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
     bp = ax.boxplot(
         grouped_data,
         positions=positions,
-        vert=True,
         widths=0.16,
         showfliers=False,
         patch_artist=True,

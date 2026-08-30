@@ -14,6 +14,13 @@ import numpy as np
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 _FIGS_DIR = _REPO_ROOT / "figs"
 
+# Exact ink extent of the schematic in data coordinates, taken from the placement boxes
+# below (left/bottom of `tl_box`/`bl_box`, right/top of `tr_box`/`tl_box`). The axes are
+# limited to this box so no dead margin is baked into the panel. Kept in sync with
+# `_PANEL_A_XLIM` / `_PANEL_A_YLIM` in figs/plot_fig1.py.
+_PANEL_A_XLIM = (2.0, 97.5)
+_PANEL_A_YLIM = (0.0, 74.0)
+
 def make_transparent(img: Image.Image, threshold: int = 240) -> Image.Image:
     """Convert white background to transparent alpha."""
     rgba = img.convert("RGBA")
@@ -25,8 +32,8 @@ def make_transparent(img: Image.Image, threshold: int = 240) -> Image.Image:
 
 def render_panel_a(ax: plt.Axes) -> None:
     """Render Panel A: 4-Axis Macrocyclic Mutation Schematic."""
-    ax.set_xlim(0, 100)
-    ax.set_ylim(-3, 76)
+    ax.set_xlim(*_PANEL_A_XLIM)
+    ax.set_ylim(*_PANEL_A_YLIM)
     ax.axis("off")
 
     parent_img = make_transparent(Image.open(_FIGS_DIR / "2315-black-B0.08-parent-CP.png"))
@@ -72,7 +79,7 @@ def build_fig1a(out_path: pathlib.Path, dpi: int = 300) -> None:
     render_panel_a(ax)
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=dpi, bbox_inches="tight", facecolor="white")
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight", pad_inches=0.02, facecolor="white")
     plt.close(fig)
     print(f"Generated Figure 1A -> {out_path}")
 
