@@ -28,6 +28,7 @@ PALETTE = {
     "orange":     "#E69F00",
     "green":      "#009E73",
     "vermillion": "#D55E00",
+    "purple":     "#CC79A7",
     "grey":       "#666666",
 }
 

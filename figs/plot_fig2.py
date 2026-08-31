@@ -49,9 +49,10 @@ _FONT_PT = {
     "composition": 6.5,
     "output_label": 7.0,
     "equation": 7.0,
+    "annotation": 6.0,
 }
 
-_LINE_PT = {"box": 0.6, "arrow": 0.7, "merge": 0.6, "cell": 0.25}
+_LINE_PT = {"box": 0.6, "arrow": 0.7, "merge": 0.6, "cell": 0.25, "tie": 0.5}
 
 # A feature vector is a column of _FEATURE_CELLS cells. Cell height is fixed, so column
 # height reads as dimensionality and a 4-block concatenation is exactly 4x as tall.
@@ -69,7 +70,13 @@ _BOX_EDGE = "#444444"
 # feature columns and inside both concatenations. That is what makes the swapped order
 # legible -- the top two blocks trade colour between the two rows.
 _FEATURE_COLOR = {"A": ns.PALETTE["blue"], "B": ns.PALETTE["orange"]}
-_DIFF_COLOR = ns.PALETTE["green"]
+# The two derived blocks behave differently under the swap, and colour says which:
+#   f_A - f_B  and  f_B - f_A  are negatives of each other -> distinct colours
+#   f_A (*) f_B and f_B (*) f_A are identical (Hadamard commutes) -> one colour
+# So every block that changes when A and B trade places changes colour, and the one
+# block that is invariant to the swap keeps its own.
+_DIFF_COLOR_AB = ns.PALETTE["green"]
+_DIFF_COLOR_BA = ns.PALETTE["purple"]
 _PROD_COLOR = ns.PALETTE["vermillion"]
 
 
@@ -101,6 +108,24 @@ def draw_concat_column(ax, x_centre: float, y_centre: float, colors: tuple) -> N
     top = y_centre + _CONCAT_H / 2.0
     for i, color in enumerate(colors):
         draw_vector_block(ax, x_centre, top - (i + 1) * _FEATURE_H, _FEATURE_H, color)
+
+
+def draw_weight_tie(ax, x: float, y_top: float, y_bottom: float, label: str) -> None:
+    """Mark two boxes as one parameter set with a dashed tie -- the siamese convention.
+
+    Drawn rather than collapsing the twins into a single box, because the two-row layout
+    is what makes the A/B swap legible and is worth keeping.
+
+    The tie alone carries the claim, so the boxes stay unsubscripted. Naming parameters
+    (f_theta, g_phi) inside panel b would force panel a's baseline to either reuse those
+    symbols -- asserting it shares weights with the pair model, which it does not -- or
+    carry a second set of symbols for no gain.
+    """
+    ax.plot([x, x], [y_bottom, y_top], color=_BOX_EDGE, linewidth=_LINE_PT["tie"],
+            linestyle=(0, (2.2, 1.8)), zorder=2)
+    ax.text(x, (y_top + y_bottom) / 2.0, label, ha="center", va="center",
+            fontsize=_FONT_PT["annotation"], color=_BOX_EDGE, zorder=3,
+            bbox=dict(boxstyle="square,pad=0.25", facecolor="white", edgecolor="none"))
 
 
 def draw_arrow(ax, x0: float, y0: float, x1: float, y1: float, color: str) -> None:
@@ -139,10 +164,10 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
 
     rows = (
         (y_a, "Peptide A", r"$f_A$", _FEATURE_COLOR["A"],
-         (_FEATURE_COLOR["A"], _FEATURE_COLOR["B"], _DIFF_COLOR, _PROD_COLOR),
+         (_FEATURE_COLOR["A"], _FEATURE_COLOR["B"], _DIFF_COLOR_AB, _PROD_COLOR),
          r"$f_A\,|\,f_B\,|\,f_A - f_B\,|\,f_A \odot f_B$", r"$\tilde{\Delta}_{AB}$"),
         (y_b, "Peptide B", r"$f_B$", _FEATURE_COLOR["B"],
-         (_FEATURE_COLOR["B"], _FEATURE_COLOR["A"], _DIFF_COLOR, _PROD_COLOR),
+         (_FEATURE_COLOR["B"], _FEATURE_COLOR["A"], _DIFF_COLOR_BA, _PROD_COLOR),
          r"$f_B\,|\,f_A\,|\,f_B - f_A\,|\,f_B \odot f_A$", r"$\tilde{\Delta}_{BA}$"),
     )
 
@@ -166,6 +191,12 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
         ax.text(mlp_x1 + 4.0, y, out_label, ha="left", va="center",
                 fontsize=_FONT_PT["output_label"], color=_INK)
 
+    # The same backbone and the same head are applied to both orderings: without that,
+    # antisymmetrising the two readings would be meaningless.
+    tie_top, tie_bottom = y_a - box_h / 2.0, y_b + box_h / 2.0
+    draw_weight_tie(ax, 37.0, tie_top, tie_bottom, "shared weights")
+    draw_weight_tie(ax, (mlp_x0 + mlp_x1) / 2.0, tie_top, tie_bottom, "shared weights")
+
     # Cross-feed: each feature enters both concatenations, so the swapped-order pair is
     # built from the same two encodings.
     for y_src, color in ((y_a, _FEATURE_COLOR["A"]), (y_b, _FEATURE_COLOR["B"])):
@@ -174,9 +205,11 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
 
     # Antisymmetric combination of the two readings.
     y_mid = (y_a + y_b) / 2.0
+    # Arms start just past the output labels (which end at ~140 mm), not off the bus, so
+    # the bracket visibly gathers the two readings instead of floating clear of them.
     bus_x = 152.0
     for y in (y_a, y_b):
-        ax.plot([149.0, bus_x], [y, y], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
+        ax.plot([142.0, bus_x], [y, y], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     ax.plot([bus_x, bus_x], [y_b, y_a], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     draw_arrow(ax, bus_x, y_mid, bus_x + 3.0, y_mid, _INK)
     ax.text(157.0, y_mid, r"$\Delta_{AB} = \frac{1}{2}(\tilde{\Delta}_{AB} - \tilde{\Delta}_{BA})$",
