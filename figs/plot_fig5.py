@@ -3,7 +3,7 @@
 Nature/J.Cheminformatics-compliant Figure 5:
 - Panel a: Cross-Backbone Scalar Consensus Benchmark from perf_metrics.csv (MAE in physical log Papp) with paired significance brackets.
 - Panel b: Epistemic Uncertainty Calibration (Test MAE vs. Anchor-Spread sigma in log Papp) with monotonic calibration.
-- Panel c: Parity Scatter & Dynamic Range Calibration on Chemprop (beta = 0.76, R^2 = 0.73).
+- Panel c: Single vs. Pair Parity Scatter & Dynamic Range Calibration on Chemprop.
 
 Saves:
 - figs/fig5.png (300 DPI)
@@ -37,11 +37,11 @@ plt.rcParams.update({
     "axes.titlesize": 8.2,
     "xtick.labelsize": 6.4,
     "ytick.labelsize": 6.6,
-    "legend.fontsize": 5.6,
+    "legend.fontsize": 5.4,
 })
 
 # Colors (Okabe-Ito / Nature Palette)
-_COLOR_SINGLE = "#888888"   # Slate Gray
+_COLOR_SINGLE = "#777777"   # Slate Gray
 _COLOR_PAIR   = "#0072B2"   # Nature Blue
 
 _BACKBONE_COLORS = {
@@ -272,19 +272,29 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     # Panel c: Parity Scatter & Dynamic Range Calibration (Chemprop)
     # -------------------------------------------------------------------------
     t_vals = parity_df["true_logp"].values
+    s_vals = parity_df["single_logp"].values
     p_vals = parity_df["pair_logp"].values
     
-    # Parity scatter
-    ax_c.scatter(t_vals, p_vals, color=_COLOR_PAIR, alpha=0.18, s=5, edgecolors="none", rasterized=True)
+    # Subsample 1,000 points for clean visual density
+    np.random.seed(42)
+    sample_idx = np.random.choice(len(t_vals), size=min(1000, len(t_vals)), replace=False)
+    
+    # Scatter points
+    ax_c.scatter(t_vals[sample_idx], s_vals[sample_idx], color=_COLOR_SINGLE, alpha=0.18, s=5, edgecolors="none", rasterized=True)
+    ax_c.scatter(t_vals[sample_idx], p_vals[sample_idx], color=_COLOR_PAIR, alpha=0.25, s=5, edgecolors="none", rasterized=True)
     
     # Parity line y = x
     ax_c.plot([-8.5, -4.5], [-8.5, -4.5], color="#222222", linestyle="--", lw=1.0, label="Ideal Parity ($y=x$)")
     
-    # Best-fit regression line
-    slope, intercept, r_value, _, _ = stats.linregress(t_vals, p_vals)
+    # Best-fit regression lines
+    slope_s, intercept_s, r_s, _, _ = stats.linregress(t_vals, s_vals)
+    slope_p, intercept_p, r_p, _, _ = stats.linregress(t_vals, p_vals)
     x_fit = np.linspace(-8.5, -4.5, 50)
-    ax_c.plot(x_fit, slope * x_fit + intercept, color="#D55E00", lw=1.4,
-              label=f"Fit ($\\beta={slope:.2f}, R^2={r_value**2:.2f}$)")
+    
+    ax_c.plot(x_fit, slope_s * x_fit + intercept_s, color="#444444", lw=1.3,
+              label=f"Single ($\\beta={slope_s:.2f}, R^2={r_s**2:.2f}$)")
+    ax_c.plot(x_fit, slope_p * x_fit + intercept_p, color=_COLOR_PAIR, lw=1.5,
+              label=f"Pair ($\\beta={slope_p:.2f}, R^2={r_p**2:.2f}$)")
 
     ax_c.set_xlabel(r"Experimental $\log P_{\mathrm{app}}$", fontsize=7.2, fontweight="bold", labelpad=4)
     ax_c.set_ylabel(r"Predicted $\log P_{\mathrm{app}}$", fontsize=7.2, fontweight="bold", labelpad=5)
@@ -293,7 +303,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     ax_c.set_ylim(-8.5, -4.5)
     ax_c.grid(True, linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_c.set_axisbelow(True)
-    ax_c.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=5.3)
+    ax_c.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=5.1)
     ax_c.text(-0.14, 1.08, "c", transform=ax_c.transAxes, fontsize=10.5, fontweight="bold", va="top", ha="right")
 
     for ax in [ax_a, ax_b, ax_c]:
@@ -307,7 +317,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     fig.savefig(out_png, dpi=dpi, bbox_inches="tight", facecolor="white")
     fig.savefig(out_pdf, bbox_inches="tight", facecolor="white")
     plt.close(fig)
-    print(f"Generated Clean Figure 5 ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
+    print(f"Generated Clean Figure 5 (with Single vs Pair Parity) ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
 
 if __name__ == "__main__":
     out_dir = _REPO_ROOT / "figs"
