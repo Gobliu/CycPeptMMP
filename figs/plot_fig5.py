@@ -1,7 +1,7 @@
 """figs/plot_fig5.py — Figure 5: Real-World Scalar Permeability Reconstruction (y_test), Epistemic UQ, and Parity Calibration.
 
 Nature/J.Cheminformatics-compliant Figure 5:
-- Panel a: Cross-Backbone Scalar Consensus Benchmark (MAE in physical log Papp) with paired significance brackets.
+- Panel a: Cross-Backbone Scalar Consensus Benchmark from perf_metrics.csv (MAE in physical log Papp) with paired significance brackets.
 - Panel b: Epistemic Uncertainty Calibration (Test MAE vs. Anchor-Spread sigma in log Papp) with monotonic calibration.
 - Panel c: Parity Scatter & Dynamic Range Calibration on Chemprop (beta = 0.76, R^2 = 0.73).
 
@@ -59,37 +59,20 @@ _BACKBONES = [
 ]
 
 def load_scalar_metrics():
-    """Load 10-split scalar y_test MAE for single and pair across 4 backbones."""
+    """Load exact 10-split scalar y_test MAE from perf_metrics.csv across 4 backbones."""
     p_root = _REPO_ROOT / "experiments"
     results = {}
     
     for name, short_name, s_dir, p_dir in _BACKBONES:
-        s_vals, p_vals = [], []
-        for split_i in range(10):
-            s_csv = p_root / s_dir / f"split{split_i}/run_0/per_peptide_predictions.csv"
-            p_pkl = p_root / p_dir / f"split{split_i}/run_0/per_pair_predictions.pkl"
-            if not s_csv.exists() or not p_pkl.exists():
-                continue
-            df_s = pd.read_csv(s_csv)
-            df_s_test = df_s[df_s["role"] == "test"]
-            s_mae = np.mean(np.abs(df_s_test["pred"] - df_s_test["true"])) * 2.0
-            s_vals.append(s_mae)
-            
-            s_true_map = dict(zip(df_s["CycPeptMPDB_ID"].astype(int), df_s["true"]))
-            with open(p_pkl, "rb") as f:
-                df_p = pickle.load(f)
-            p_r2 = df_p[df_p["regime"] == "R2_test"].copy()
-            p_r2["y_true_i"] = [s_true_map.get(int(i), np.nan) for i in p_r2["id_i"]]
-            p_r2["y_true_j"] = [s_true_map.get(int(j), np.nan) for j in p_r2["id_j"]]
-            p_r2["y_pred_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
-            
-            consensus = p_r2.groupby("id_j").agg(y_true=("y_true_j", "first"), y_pred=("y_pred_j", "mean")).reset_index()
-            p_mae = np.mean(np.abs(consensus["y_pred"] - consensus["y_true"])) * 2.0
-            p_vals.append(p_mae)
-            
+        df_s = pd.read_csv(p_root / s_dir / "perf_metrics.csv")
+        df_p = pd.read_csv(p_root / p_dir / "perf_metrics.csv")
+        
+        s_y = df_s[(df_s["level"] == "y") & (df_s["group"] == "test") & (df_s["source"] == "all") & (df_s["subset"] == "all")]["mae"].values * 2.0
+        p_y = df_p[(df_p["level"] == "y") & (df_p["group"] == "test") & (df_p["source"] == "all") & (df_p["subset"] == "all")]["mae"].values * 2.0
+        
         results[name] = {
-            "s_mean": np.mean(s_vals), "s_std": np.std(s_vals), "s_vals": s_vals,
-            "p_mean": np.mean(p_vals), "p_std": np.std(p_vals), "p_vals": p_vals
+            "s_mean": float(np.mean(s_y)), "s_std": float(np.std(s_y)), "s_vals": s_y,
+            "p_mean": float(np.mean(p_y)), "p_std": float(np.std(p_y)), "p_vals": p_y
         }
     return results
 
@@ -124,8 +107,8 @@ def compute_error_vs_uncertainty():
             mask = p_r2["id_i"].isin(train_pids) & p_r2["id_j"].isin(test_pids)
             p_r2 = p_r2[mask].copy()
 
-            p_r2["y_true_i"] = [s_true_map[i] for i in p_r2["id_i"]]
-            p_r2["y_true_j"] = [s_true_map[j] for j in p_r2["id_j"]]
+            p_r2["y_true_i"] = [s_true_map.get(i, np.nan) for i in p_r2["id_i"]]
+            p_r2["y_true_j"] = [s_true_map.get(j, np.nan) for j in p_r2["id_j"]]
             p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
 
             uq = p_r2.groupby("id_j").agg(
@@ -193,8 +176,8 @@ def load_chemprop_consensus():
         mask = p_r2["id_i"].isin(train_pids) & p_r2["id_j"].isin(test_pids)
         p_r2 = p_r2[mask].copy()
 
-        p_r2["y_true_i"] = [s_true_map[i] for i in p_r2["id_i"]]
-        p_r2["y_true_j"] = [s_true_map[j] for j in p_r2["id_j"]]
+        p_r2["y_true_i"] = [s_true_map.get(i, np.nan) for i in p_r2["id_i"]]
+        p_r2["y_true_j"] = [s_true_map.get(j, np.nan) for j in p_r2["id_j"]]
         p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
 
         consensus = p_r2.groupby("id_j").agg(
@@ -202,7 +185,8 @@ def load_chemprop_consensus():
             y_pred_pair_j=("y_pred_pair_j", "mean")
         ).reset_index()
 
-        consensus["y_pred_single_j"] = [s_pred_map[int(j)] for j in consensus["id_j"]]
+        consensus["y_pred_single_j"] = [s_pred_map.get(int(j), np.nan) for j in consensus["id_j"]]
+        consensus = consensus.dropna().reset_index(drop=True)
         # Physical log Papp scale (-9.0 to -4.0 log units)
         consensus["true_logp"] = consensus["y_true_j"] * 2.0 - 6.0
         consensus["single_logp"] = consensus["y_pred_single_j"] * 2.0 - 6.0
@@ -255,7 +239,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     ax_a.set_xticklabels([short_name for _, short_name, _, _ in _BACKBONES], fontsize=6.2, fontweight="bold")
     ax_a.set_ylabel(r"Scalar $y_{\mathrm{test}}$ MAE ($\log P_{\mathrm{app}}$)", fontsize=7.2, fontweight="bold", labelpad=5)
     ax_a.set_title(r"Scalar Reconstruction ($y_{\mathrm{test}}$)", fontsize=7.8, fontweight="bold", pad=7)
-    ax_a.set_ylim(0.0, 0.36)
+    ax_a.set_ylim(0.0, 0.35)
     ax_a.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_a.set_axisbelow(True)
     ax_a.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=5.5)
