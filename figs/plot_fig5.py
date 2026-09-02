@@ -57,30 +57,38 @@ def load_metrics():
     return data
 
 def load_chemprop_consensus():
-    s_df = pd.read_csv(_REPO_ROOT / "experiments" / "single_chemprop2d_7sources" / "split0" / "run_0" / "per_peptide_predictions.csv")
-    with open(_REPO_ROOT / "experiments" / "pair_chemprop2d_7sources" / "split0" / "run_0" / "per_pair_predictions.pkl", "rb") as f:
-        p_df = pickle.load(f)
+    all_records = []
+    for split_i in range(10):
+        s_csv = _REPO_ROOT / "experiments" / "single_chemprop2d_7sources" / f"split{split_i}" / "run_0" / "per_peptide_predictions.csv"
+        p_pkl = _REPO_ROOT / "experiments" / "pair_chemprop2d_7sources" / f"split{split_i}" / "run_0" / "per_pair_predictions.pkl"
+        if not s_csv.exists() or not p_pkl.exists():
+            continue
+        s_df = pd.read_csv(s_csv)
+        with open(p_pkl, "rb") as f:
+            p_df = pickle.load(f)
 
-    s_pred_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["pred"]))
-    s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
+        s_pred_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["pred"]))
+        s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
 
-    p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
-    p_r2["y_true_i"] = [s_true_map[int(i)] for i in p_r2["id_i"]]
-    p_r2["y_true_j"] = [s_true_map[int(j)] for j in p_r2["id_j"]]
-    p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
+        p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
+        p_r2["y_true_i"] = [s_true_map[int(i)] for i in p_r2["id_i"]]
+        p_r2["y_true_j"] = [s_true_map[int(j)] for j in p_r2["id_j"]]
+        p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
 
-    consensus = p_r2.groupby("id_j").agg({
-        "y_true_j": "first",
-        "y_pred_pair_j": "mean"
-    }).reset_index()
+        consensus = p_r2.groupby("id_j").agg({
+            "y_true_j": "first",
+            "y_pred_pair_j": "mean"
+        }).reset_index()
 
-    consensus["y_pred_single_j"] = [s_pred_map[int(j)] for j in consensus["id_j"]]
+        consensus["y_pred_single_j"] = [s_pred_map[int(j)] for j in consensus["id_j"]]
 
-    consensus["true_logp"] = consensus["y_true_j"] * 2.0 - 6.0
-    consensus["single_logp"] = consensus["y_pred_single_j"] * 2.0 - 6.0
-    consensus["pair_logp"] = consensus["y_pred_pair_j"] * 2.0 - 6.0
+        consensus["true_logp"] = consensus["y_true_j"] * 2.0 - 6.0
+        consensus["single_logp"] = consensus["y_pred_single_j"] * 2.0 - 6.0
+        consensus["pair_logp"] = consensus["y_pred_pair_j"] * 2.0 - 6.0
+        consensus["split"] = split_i
+        all_records.append(consensus)
 
-    return consensus
+    return pd.concat(all_records, ignore_index=True)
 
 def compute_error_vs_uncertainty():
     backbones_info = [
@@ -155,7 +163,7 @@ def render_panel_a(ax: plt.Axes, data: dict) -> None:
     rects1 = ax.bar(x - width/2, s_maes, width, yerr=s_stds, label="Single Mode",
                     color=_COLOR_SINGLE, edgecolor="#222222", linewidth=1.1,
                     capsize=3.5, error_kw=dict(lw=1.1, capthick=1.1))
-    rects2 = ax.bar(x + width/2, p_maes, width, yerr=p_stds, label="Pair Consensus (Ours)",
+    rects2 = ax.bar(x + width/2, p_maes, width, yerr=p_stds, label="Pair Mode (Ours)",
                     color=_COLOR_PAIR, edgecolor="#222222", linewidth=1.1,
                     capsize=3.5, error_kw=dict(lw=1.1, capthick=1.1))
 
@@ -191,11 +199,6 @@ def render_panel_a(ax: plt.Axes, data: dict) -> None:
     # Legend top left
     ax.legend(frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.8, loc="upper left")
 
-    # Significance footnote
-    ax.text(0.025, 0.77, "$^{***}p < 0.001,\ ^{**}p < 0.01,\ \mathrm{ns}: p \geq 0.05$\n(paired $t$-test across 10 folds)",
-            transform=ax.transAxes, fontsize=8.6, color="#444444", va="top", ha="left",
-            bbox=dict(boxstyle="round,pad=0.22", facecolor="#FAFAFA", edgecolor="#DDDDDD", lw=0.75))
-
 def render_panel_b(ax: plt.Axes) -> None:
     """Panel B: Error vs. Predicted Epistemic Uncertainty (sigma)."""
     uq_data = compute_error_vs_uncertainty()
@@ -230,10 +233,10 @@ def render_panel_b(ax: plt.Axes) -> None:
     ax.tick_params(direction="out", length=4.0, width=1.1, color="#333333")
     ax.grid(True, linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
-    ax.legend(frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.6, loc="upper left")
+    ax.legend(frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.6, loc="lower right")
 
 def render_panel_c(ax: plt.Axes, consensus: pd.DataFrame) -> None:
-    """Panel C: Parity Scatter & Calibration Slopes on Chemprop."""
+    """Panel C: Parity Scatter & Calibration Slopes on Chemprop with two separate legends."""
     y_true = consensus["true_logp"].values
     y_single = consensus["single_logp"].values
     y_pair = consensus["pair_logp"].values
@@ -241,25 +244,37 @@ def render_panel_c(ax: plt.Axes, consensus: pd.DataFrame) -> None:
     np.random.seed(42)
     idx = np.random.choice(len(y_true), size=min(1200, len(y_true)), replace=False)
 
-    ax.scatter(y_true[idx], y_single[idx], color=_COLOR_SINGLE, alpha=0.25, s=18, edgecolors="none", label="Single Mode Preds")
-    ax.scatter(y_true[idx], y_pair[idx], color=_COLOR_PAIR, alpha=0.35, s=18, edgecolors="none", label="Pair Consensus Preds")
+    sc_s = ax.scatter(y_true[idx], y_single[idx], color=_COLOR_SINGLE, alpha=0.25, s=18, edgecolors="none", label="Single Mode")
+    sc_p = ax.scatter(y_true[idx], y_pair[idx], color=_COLOR_PAIR, alpha=0.35, s=18, edgecolors="none", label="Pair Mode (Ours)")
 
-    # Linear fits
+    # Per-split slopes to compute 10-fold cross-validation mean +/- SD
+    slopes_s, slopes_p = [], []
+    for s in consensus["split"].unique():
+        sub = consensus[consensus["split"] == s]
+        rs = stats.linregress(sub["true_logp"], sub["single_logp"])
+        rp = stats.linregress(sub["true_logp"], sub["pair_logp"])
+        slopes_s.append(rs.slope)
+        slopes_p.append(rp.slope)
+
+    mean_s, std_s = np.mean(slopes_s), np.std(slopes_s)
+    mean_p, std_p = np.mean(slopes_p), np.std(slopes_p)
+
+    # Global linear fits for lines and R^2
     slope_s, intercept_s, r_s, _, _ = stats.linregress(y_true, y_single)
     slope_p, intercept_p, r_p, _, _ = stats.linregress(y_true, y_pair)
 
     x_line = np.linspace(-7.8, -4.2, 100)
-    ax.plot(x_line, x_line, color=_COLOR_IDEAL, linestyle="--", lw=1.8, label="Ideal Dynamic Range ($\\beta=1.00$)", zorder=4)
-    ax.plot(x_line, slope_s * x_line + intercept_s, color="#444444", lw=2.4,
-            label=f"Single Mode ($\\beta={slope_s:.2f}$, $R^2={r_s**2:.2f}$)", zorder=5)
-    ax.plot(x_line, slope_p * x_line + intercept_p, color=_COLOR_PAIR, lw=2.6,
-            label=f"Pair Consensus ($\\beta={slope_p:.2f}$, $R^2={r_p**2:.2f}$)", zorder=6)
+    line_ideal, = ax.plot(x_line, x_line, color=_COLOR_IDEAL, linestyle="--", lw=1.8, label="Ideal Dynamic Range ($\\beta=1.00$)", zorder=4)
+    line_s, = ax.plot(x_line, slope_s * x_line + intercept_s, color="#444444", lw=2.4,
+                      label=f"Single Mode ($\\beta={mean_s:.2f} \\pm {std_s:.2f}$)", zorder=5)
+    line_p, = ax.plot(x_line, slope_p * x_line + intercept_p, color=_COLOR_PAIR, lw=2.6,
+                      label=f"Pair Mode ($\\beta={mean_p:.2f} \\pm {std_p:.2f}$)", zorder=6)
 
     ax.set_xlim(-7.8, -4.2)
     ax.set_ylim(-7.8, -4.2)
     ax.set_xlabel("Experimental $\log P_{\mathrm{app}}$ ($\mathrm{cm/s}$)", fontsize=12.0, fontweight="bold", labelpad=8)
     ax.set_ylabel("Predicted $\log P_{\mathrm{app}}$ ($\mathrm{cm/s}$)", fontsize=12.0, fontweight="bold", labelpad=8)
-    ax.set_title("Parity & Dynamic Range Calibration (Chemprop)", fontsize=13.0, fontweight="bold", pad=12)
+    ax.set_title("Dynamic Range Preservation", fontsize=13.0, fontweight="bold", pad=12)
 
     for spine in ["top", "bottom", "left", "right"]:
         ax.spines[spine].set_visible(True)
@@ -269,7 +284,15 @@ def render_panel_c(ax: plt.Axes, consensus: pd.DataFrame) -> None:
     ax.tick_params(direction="out", length=4.0, width=1.1, color="#333333")
     ax.grid(True, linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
-    ax.legend(frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.4, loc="upper left")
+
+    # Box 1 (Top Left): Calibration slope fits
+    leg_lines = ax.legend(handles=[line_ideal, line_s, line_p], loc="upper left",
+                          frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.2)
+    ax.add_artist(leg_lines)
+
+    # Box 2 (Bottom Right): Scatter prediction points
+    ax.legend(handles=[sc_s, sc_p], loc="lower right",
+              frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.2)
 
 def build_figure(out_path: pathlib.Path, dpi: int = 300) -> None:
     data = load_metrics()
