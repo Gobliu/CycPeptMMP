@@ -45,3 +45,26 @@ Evaluation across four GNN architectures on the 7-source CycPeptMPDB benchmark (
 | **GIN-VN**            |   0.7628 ± 0.0250   | **0.7715 ± 0.0229** |  0.0730   |
 | **GraphGPS**          |   0.7789 ± 0.0237   | **0.7981 ± 0.0272** |  0.0009   |
 | **AttentiveFP**       | **0.7317 ± 0.0218** |   0.7177 ± 0.0303   |  0.0482   |
+
+---
+
+## 3. Within-Series Lead Optimization Ranking ($R_2$, Parent $N \ge 10$ Analogs)
+
+### A. Per-Lead Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$)
+
+| Backbone              |       Single        |        Pair         | Difference ($\Delta$) | $p$-value (fold-paired) | $p$-value (pooled series $N=10,150$) |
+| :-------------------- | :-----------------: | :-----------------: | :-------------------: | :---------------------: | :----------------------------------: |
+| **Chemprop (D-MPNN)** |   0.8590 ± 0.0189   | **0.8983 ± 0.0104** |        +0.0393        |         0.0001          |        $2.88 \times 10^{-275}$        |
+| **GIN-VN**            |   0.8629 ± 0.0340   | **0.8957 ± 0.0154** |        +0.0328        |         0.0035          |        $2.01 \times 10^{-234}$        |
+| **GraphGPS**          |   0.8829 ± 0.0210   | **0.9061 ± 0.0112** |        +0.0232        |         0.0009          |        $5.10 \times 10^{-180}$        |
+| **AttentiveFP**       |   0.7968 ± 0.0265   | **0.8348 ± 0.0179** |        +0.0379        |         0.0066          |        $3.26 \times 10^{-161}$        |
+
+### B. Top-3 Winner Retrieval Overlap ($\%$)
+
+| Backbone              |       Single        |        Pair         | Advantage ($\Delta$) | $p$-value |
+| :-------------------- | :-----------------: | :-----------------: | :------------------: | :-------: |
+| **Chemprop (D-MPNN)** |   64.30% ± 4.47%    | **73.39% ± 2.06%**  |       +9.10 pp       |  0.0001   |
+| **GIN-VN**            |   67.41% ± 5.01%    | **76.64% ± 3.79%**  |       +9.23 pp       |  0.0001   |
+| **GraphGPS**          |   73.47% ± 5.64%    | **80.53% ± 2.95%**  |       +7.06 pp       |  0.0009   |
+| **AttentiveFP**       |   58.88% ± 5.02%    | **63.93% ± 4.40%**  |       +5.05 pp       |  0.0108   |
+

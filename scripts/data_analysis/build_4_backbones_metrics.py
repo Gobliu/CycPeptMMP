@@ -40,6 +40,7 @@ def main():
         p_exp_dir = _REPO_ROOT / "experiments" / p_dir_name
         
         topk_fold_results = {k: {"single": [], "pair": []} for k in [1, 2, 3, 4, 5]}
+        spearman_fold_results = {"single": [], "pair": []}
 
         for split_k in range(10):
             # Load edge pools for split k
@@ -67,26 +68,31 @@ def main():
             
             s_split_hits = {k: [] for k in [1, 2, 3, 4, 5]}
             p_split_hits = {k: [] for k in [1, 2, 3, 4, 5]}
+            s_split_rhos = []
+            p_split_rhos = []
 
             for anchor_id, group in grouped:
                 if len(group) < 10:
                     continue
                 
-                # Ground-truth true delta
-                y_true_diff = group["pampa_diff"].values
                 cand_ids = group["id_j"].astype(int).values
+                anchor_true_y = pampa_true[int(anchor_id)]
                 
-                # Single Mode prediction
+                # Ground-truth candidate permeability y_j
+                y_cand_true = np.array([pampa_map.get(cid, np.nan) if (pampa_map := pampa_true) else np.nan for cid in cand_ids])
+                
+                # Single Mode candidate prediction y_hat_j
                 s_preds = np.array([s_pred_map.get(cid, np.nan) for cid in cand_ids])
                 
-                # Pair Mode prediction
-                p_preds = np.array([p_pred_map.get((int(anchor_id), cid), np.nan) for cid in cand_ids])
+                # Pair Mode candidate prediction: y_hat_j = y_anchor - delta_pred
+                p_deltas = np.array([p_pred_map.get((int(anchor_id), cid), np.nan) for cid in cand_ids])
+                p_preds = anchor_true_y - p_deltas
                 
-                valid_mask = (~np.isnan(s_preds)) & (~np.isnan(p_preds)) & (~np.isnan(y_true_diff))
+                valid_mask = (~np.isnan(s_preds)) & (~np.isnan(p_preds)) & (~np.isnan(y_cand_true))
                 if np.sum(valid_mask) < 10:
                     continue
                 
-                y_true_v = y_true_diff[valid_mask]
+                y_true_v = y_cand_true[valid_mask]
                 s_pred_v = s_preds[valid_mask]
                 p_pred_v = p_preds[valid_mask]
 
@@ -96,10 +102,21 @@ def main():
                     s_split_hits[k].append(s_hit)
                     p_split_hits[k].append(p_hit)
 
+                from scipy.stats import spearmanr
+                rho_s, _ = spearmanr(s_pred_v, y_true_v)
+                rho_p, _ = spearmanr(p_pred_v, y_true_v)
+                if not np.isnan(rho_s) and not np.isnan(rho_p):
+                    s_split_rhos.append(rho_s)
+                    p_split_rhos.append(rho_p)
+
             for k in [1, 2, 3, 4, 5]:
                 if len(s_split_hits[k]) > 0:
                     topk_fold_results[k]["single"].append(np.mean(s_split_hits[k]) * 100.0)
                     topk_fold_results[k]["pair"].append(np.mean(p_split_hits[k]) * 100.0)
+
+            if len(s_split_rhos) > 0:
+                spearman_fold_results["single"].append(np.mean(s_split_rhos))
+                spearman_fold_results["pair"].append(np.mean(p_split_rhos))
 
         # Aggregate across 10 folds: {k: ((s_mean, s_std), (p_mean, p_std))}
         topk_agg = {}
@@ -111,8 +128,19 @@ def main():
                 (float(np.mean(p_vals)), float(np.std(p_vals))),
             )
 
-        out_dict[display_name] = {"topk": topk_agg}
+        s_rho_vals = np.array(spearman_fold_results["single"])
+        p_rho_vals = np.array(spearman_fold_results["pair"])
+        spearman_agg = (
+            (float(np.mean(s_rho_vals)), float(np.std(s_rho_vals))),
+            (float(np.mean(p_rho_vals)), float(np.std(p_rho_vals))),
+        )
+
+        out_dict[display_name] = {
+            "topk": topk_agg,
+            "within_series_spearman": spearman_agg,
+        }
         print(f"Computed {display_name} -> Top-3 Single: {topk_agg[3][0][0]:.2f}% ± {topk_agg[3][0][1]:.2f}%, Pair: {topk_agg[3][1][0]:.2f}% ± {topk_agg[3][1][1]:.2f}%")
+        print(f"  Within-Series Spearman: Single: {spearman_agg[0][0]:.4f} ± {spearman_agg[0][1]:.4f}, Pair: {spearman_agg[1][0]:.4f} ± {spearman_agg[1][1]:.4f}")
 
     out_file = _REPO_ROOT / "experiments" / "4_backbones_metrics.pkl"
     with open(out_file, "wb") as f:
