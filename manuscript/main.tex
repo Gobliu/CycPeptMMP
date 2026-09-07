@@ -121,7 +121,7 @@ All experimental PAMPA permeabilities are converted to standardized $\log P_{\te
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
 
-Rather than applying circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific 4-axis macrocyclic distance metric $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k)$, where $L$ is sequence length. Two cyclic peptides are considered an eligible matched molecular pair edge if they share ring topology and sequence length with distance $d(A, B) \le 3$.
+Rather than applying circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific 4-axis macrocyclic distance metric $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k)$, where $L$ is sequence length (Figure~\ref{fig:fig1_taxonomy}a). Two cyclic peptides are considered an eligible matched molecular pair edge if they share ring topology and sequence length with distance $d(A, B) \le 3$.
 
 Each residue transition is decomposed into four orthogonal axes:
 \begin{equation}
@@ -134,7 +134,14 @@ where:
     \item $\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$ captures chiral center inversion.
     \item $\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$ captures backbone amide $N$-methylation.
 \end{enumerate}
-This yields a rich matched-pair relational graph containing 323,883 canonical edges across the dataset, ensuring full chemical interpretability.
+This yields a rich matched-pair relational graph containing 323,883 canonical edges across the dataset, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig1.pdf}
+\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation coordinate system: (1) single-point side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl}$), and (4) conservative homologous family swap ($\Delta\text{family}$). Unlike unordered circular fingerprints, this coordinate system explicitly preserves closed macrocyclic sequence topology. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
+\label{fig:fig1_taxonomy}
+\end{figure*}
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
@@ -148,7 +155,7 @@ To evaluate universality across molecular representation paradigms, we implement
 \end{enumerate}
 
 \paragraph{Siamese Difference Projection.}
-For any pair of cyclic peptides $(G_A, G_B)$, the shared GNN encoder generates latent graph representations $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$. To enforce the strict physical anti-symmetry constraint $\Delta \hat{y}(G_A, G_B) = -\Delta \hat{y}(G_B, G_A)$ while capturing non-linear interactions, representations are fed into a Concat-Diff-Hadamard projection head:
+For any pair of cyclic peptides $(G_A, G_B)$, the shared GNN encoder generates latent graph representations $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$ (Figure~\ref{fig:fig2_architecture}). To enforce the strict physical anti-symmetry constraint $\Delta \hat{y}(G_A, G_B) = -\Delta \hat{y}(G_B, G_A)$ while capturing non-linear interactions, representations are fed into a Concat-Diff-Hadamard projection head:
 \begin{equation}
     \mathbf{z}_{AB} = \left[ (\mathbf{h}_A - \mathbf{h}_B) \,\|\, (\mathbf{h}_A \odot \mathbf{h}_B) \right] \in \mathbb{R}^{2d}
 \end{equation}
@@ -157,6 +164,13 @@ The final difference prediction is computed via an anti-symmetric multi-layer pe
     \Delta \hat{y}_{AB} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{AB}) - \text{MLP}(\mathbf{z}_{BA}) \right)
 \end{equation}
 Models are trained using Mean Squared Error (MSE) loss with AdamW optimizer, cosine annealing learning rate scheduling, and early stopping (patience 300 epochs).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
+\caption{\textbf{Siamese relational graph neural network architecture and exact anti-symmetric difference head.} Given a pair of cyclic peptides $(G_A, G_B)$, identical weight-sharing GNN encoders (Chemprop D-MPNN, GIN-VN, GraphGPS, or AttentiveFP) generate permutation- and sequence-aware graph embeddings $\mathbf{h}_A, \mathbf{h}_B$. The 4-block concatenated representation $[\mathbf{h}_A \,\|\, \mathbf{h}_B \,\|\, \mathbf{h}_A - \mathbf{h}_B \,\|\, \mathbf{h}_A \odot \mathbf{h}_B]$ explicitly encodes individual graph identities, directional transformation vectors, and multiplicative Hadamard interactions. An anti-symmetric MLP head guarantees $\Delta \hat{y}(G_A, G_B) = -\Delta \hat{y}(G_B, G_A)$ by construction.}
+\label{fig:fig2_architecture}
+\end{figure*}
 
 \subsection*{Evaluation Regimes and Decision Metrics}
 
@@ -261,21 +275,28 @@ Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.9\textwidth]{figures/fig4.png}
+\includegraphics[width=0.9\textwidth]{figures/fig4.pdf}
 \caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} 10-fold cross-validation Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ candidate analogs per series). Shaded envelopes denote $\pm 1$ SD across independent cross-validation folds. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, Pair Mode provides consistent, statistically significant candidate retrieval boosts.}
 \label{fig:topk_distribution}
 \end{figure*}
 
 \subsection*{Small/Dense Library Advantage}
 
-Breaking down performance by literature dataset source confirms that Pair Mode yields its most dramatic gains on small, densely sampled boutique libraries ($N \le 670$ peptides), winning **18 out of 20 benchmark comparisons (90\% win rate)**:
+Breaking down performance by literature dataset source confirms that Pair Mode yields its most dramatic gains on small, densely sampled boutique libraries ($N \le 670$ peptides), winning **18 out of 20 benchmark comparisons (90\% win rate)** (Figure~\ref{fig:fig3_scaling}):
 \begin{itemize}
-    \item **Wang ($N = 371$):** Pair Mode reduces $R_3$ prediction error by **$-37.8\%$** ($0.3312 \to 0.2060$ MAE).
-    \item **Taechalertpaisarn ($N = 405$):** Error reduced by **$-21.7\%$** ($0.2505 \to 0.1962$ MAE).
-    \item **Naylor ($N = 432$):** Error reduced by **$-14.1\%$** ($0.2081 \to 0.1787$ MAE).
-    \item **Faris ($N = 148$):** Error reduced by **$-13.4\%$** ($0.2889 \to 0.2503$ MAE).
+    \item **Wang ($N = 62$):** Pair Mode reduces $R_3$ prediction error by **$-37.8\%$** ($0.3312 \to 0.2060$ MAE).
+    \item **Taechalertpaisarn ($N = 50$):** Error reduced by **$-21.7\%$** ($0.2505 \to 0.1962$ MAE).
+    \item **Naylor ($N = 54$):** Error reduced by **$-14.1\%$** ($0.2081 \to 0.1787$ MAE).
+    \item **Faris ($N = 234$):** Error reduced by **$-13.4\%$** ($0.2889 \to 0.2503$ MAE).
 \end{itemize}
-On the massive Townsend dataset ($N = 3{,}148$), where single-compound regressors reach data saturation, Pair Mode performance converges gracefully with Single Mode ($0.118$ vs.\ $0.123$ MAE). This confirms that combinatorial matched-pair expansion ($\mathcal{O}(N^2)$) provides effective data augmentation for sparse, bespoke medicinal chemistry datasets.
+On the massive Townsend dataset ($N = 2{,}960$), where single-compound regressors reach data saturation, Pair Mode performance converges gracefully with Single Mode ($0.118$ vs.\ $0.123$ MAE). This confirms that combinatorial matched-pair expansion ($\mathcal{O}(N^2)$) provides effective data augmentation for sparse, bespoke medicinal chemistry datasets.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig3.pdf}
+\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between Single Mode and Pair Mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small/dense series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small boutique series to massive libraries.}
+\label{fig:fig3_scaling}
+\end{figure*}
 
 \subsection*{Empirical Protection Against Inter-Laboratory Assay Calibration Shifts}
 
@@ -289,8 +310,8 @@ To test robustness against uncalibrated laboratory baseline shifts, we simulated
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig5.png}
-\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{A}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10-fold cross-validation. (\textbf{B}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_{\text{spread}}$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{C}) Residual distributions across predictive spread quintiles.}
+\includegraphics[width=0.95\textwidth]{figures/fig5.pdf}
+\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{a}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10-fold cross-validation. (\textbf{b}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_{\text{spread}}$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{c}) Residual distributions across predictive spread quintiles.}
 \label{fig:uq_calibration}
 \end{figure*}
 
