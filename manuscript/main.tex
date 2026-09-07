@@ -117,20 +117,7 @@ All experimental PAMPA permeabilities are converted to standardized $\log P_{\te
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
 
-Rather than applying circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific 4-axis macrocyclic distance metric $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k)$, where $L$ is sequence length (Figure~\ref{fig:fig1_taxonomy}a). Two cyclic peptides are considered an eligible matched molecular pair edge if they share ring topology and sequence length with distance $d(A, B) \le 3$.
-
-Each residue transition is decomposed into four orthogonal axes:
-\begin{equation}
-    d_{\text{res}}(r_A, r_B) = w_{\text{fam}} \cdot \mathbf{1}_{\Delta\text{family}} + w_{\text{sc}} \cdot \mathbf{1}_{\Delta\text{sidechain}} + w_{\text{ste}} \cdot \mathbf{1}_{\Delta\text{stereo}} + w_{\text{me}} \cdot \mathbf{1}_{\Delta\text{methyl}}
-\end{equation}
-where:
-\begin{enumerate}
-    \item $\Delta\text{family} \in \{\text{alpha-amino acid}, \text{peptoid}, \text{beta-amino acid}\}$.
-    \item $\Delta\text{sidechain}$ captures canonical side-chain substitution at matching alpha-carbons.
-    \item $\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$ captures chiral center inversion.
-    \item $\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$ captures backbone amide $N$-methylation.
-\end{enumerate}
-This yields a rich matched-pair relational graph containing 323,883 canonical edges across the dataset, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
+Rather than applying generic circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific macrocyclic mutation distance $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$, where paired peptides must share ring topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). The per-residue distance $d_{\text{res}}$ counts transitions across four orthogonal chemical axes: (1) side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$), and (4) homologous backbone family swap ($\Delta\text{family} \in \{\alpha\text{-AA}, \text{peptoid}, \beta\text{-AA}\}$). This yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
