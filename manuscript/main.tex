@@ -84,9 +84,40 @@ In this work, we present **MacroMMP**, the first domain-specific matched molecul
 
 \subsection*{Dataset Curation and Representation}
 
-We utilize the unified 7-source cyclic peptide permeability benchmark from the CycPeptMPDB database~\cite{liu2025cycpeptmpdb}, comprising $N = 5{,}426$ structurally validated cyclic peptides across 7 independent laboratories: Townsend ($N = 3{,}148$)~\cite{townsend2021conformation}, Furukawa ($N = 670$)~\cite{furukawa2016cell}, Naylor ($N = 432$)~\cite{naylor2020stereochemical}, Taechalertpaisarn ($N = 405$)~\cite{taechalertpaisarn2022conformation}, Wang ($N = 371$)~\cite{wang2022quantitative}, Rezai ($N = 252$)~\cite{rezai2006conformational}, and Faris ($N = 148$)~\cite{faris2021permeability}.
+We utilize the unified 7-source cyclic peptide permeability benchmark curated from the CycPeptMPDB database~\cite{liu2025cycpeptmpdb}, comprising $N = 5{,}426$ structurally validated cyclic peptides across 7 independent laboratories: Townsend et al.~\cite{townsend2021conformation}, Kelly et al.~\cite{kelly2021discovery}, Furukawa et al.~\cite{furukawa2016cell}, Faris et al.~\cite{faris2021permeability}, Wang et al.~\cite{wang2022quantitative}, Naylor et al.~\cite{naylor2020stereochemical}, and Taechalertpaisarn et al.~\cite{taechalertpaisarn2022conformation}. 
 
-All experimental PAMPA permeabilities are converted to standardized $\log P_{\text{app}}$ (cm/s) and normalized to a zero-centered scale ($\text{PAMPA}_{\text{norm}}$). We employ a 10-fold stratified cross-validation split (Stratified Unique InChIKey, SUI), ensuring that identical core structures and conformational clusters are partitioned cleanly between training (80\%), validation (10\%), and test (10\%) folds.
+To rigorously prevent data leakage while maintaining conformational fidelity, duplicate peptides are handled systematically:
+\begin{enumerate}
+    \item \textbf{Within-source duplicates} (e.g., Furukawa 18 twin pairs across library overlaps, Taechalertpaisarn 2 twin pairs) are merged onto a single canonical row; experimental PAMPA values are averaged, while 3D conformational ensemble features are retained verbatim from the canonical record.
+    \item \textbf{Cross-source duplicates} (Naylor $\leftrightarrow$ Wang 2 pairs) originate from independent published studies; both entries are retained to respect distinct laboratory contexts, but are explicitly pinned to the training split across all folds to prevent train/test leakage.
+\end{enumerate}
+
+Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs ($G_1$--$G_8$, Table~\ref{tab:dataset_summary}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Summary of the 8 disjoint subgraphs ($G_1$--$G_8$), sequence lengths, macrocyclic ring topologies, peptide node counts ($N$), and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Datasets are ordered by total source size.}
+\label{tab:dataset_summary}
+\begin{tabular}{clcccrr}
+\toprule
+\textbf{Subgraph} & \textbf{Source Dataset} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides ($N$)} & \textbf{MMP Edges ($d \le 3$)} & \textbf{Edges / Node} \\
+\midrule
+$G_1$ & Townsend et al.~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2 \\
+$G_2$ & Townsend et al.~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0 \\
+$G_3$ & Kelly et al.~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 & 42.2 \\
+$G_4$ & Furukawa et al.~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1 \\
+$G_5$ & Faris et al.~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9 \\
+$G_6$ & Wang et al.~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 & 2.7 \\
+$G_7$ & Naylor et al.~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1 \\
+$G_8$ & Taechalertpaisarn et al.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7 \\
+\midrule
+\textbf{Total} & \textbf{All 8 subgraphs} & \textbf{6--10} & \textbf{Circular \& Lariat} & \textbf{5{,}426} & \textbf{323{,}883} & \textbf{59.7} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All experimental PAMPA permeabilities are converted to standardized $\log P_{\text{app}}$ (cm/s) and normalized to a zero-centered scale ($\text{PAMPA}_{\text{norm}} \in [-1, 1]$). We employ a 10-fold stratified cross-validation split (Stratified Unique InChIKey, SUI), stratifying on both laboratory source and permeability quartile, ensuring that identical core structures and conformational clusters are partitioned cleanly between training (80\%), validation (10\%), and test (10\%) folds.
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
 
@@ -103,7 +134,7 @@ where:
     \item $\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$ captures chiral center inversion.
     \item $\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$ captures backbone amide $N$-methylation.
 \end{enumerate}
-This yields a rich matched-pair relational graph containing 128,452 canonical edges across the dataset, ensuring full chemical interpretability.
+This yields a rich matched-pair relational graph containing 323,883 canonical edges across the dataset, ensuring full chemical interpretability.
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
