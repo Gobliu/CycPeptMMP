@@ -84,7 +84,7 @@ In this work, we present **MacroMMP**, the first domain-specific matched molecul
 
 \subsection*{Dataset Curation and Representation}
 
-We utilize the unified 7-source cyclic peptide permeability benchmark curated from the CycPeptMPDB database~\cite{liu2025cycpeptmpdb}, comprising $N = 5{,}426$ structurally validated cyclic peptides across 7 independent laboratories: Townsend et al.~\cite{townsend2021conformation}, Kelly et al.~\cite{kelly2021discovery}, Furukawa et al.~\cite{furukawa2016cell}, Faris et al.~\cite{faris2021permeability}, Wang et al.~\cite{wang2022quantitative}, Naylor et al.~\cite{naylor2020stereochemical}, and Taechalertpaisarn et al.~\cite{taechalertpaisarn2022conformation}. 
+We utilize the unified 7-source cyclic peptide permeability benchmark curated from the CycPeptMPDB database~\cite{liu2025cycpeptmpdb}, comprising $5{,}426$ structurally validated cyclic peptides across 7 independent laboratories: Townsend et al.~\cite{townsend2021conformation}, Kelly et al.~\cite{kelly2021discovery}, Furukawa et al.~\cite{furukawa2016cell}, Faris et al.~\cite{faris2021permeability}, Wang et al.~\cite{wang2022quantitative}, Naylor et al.~\cite{naylor2020stereochemical}, and Taechalertpaisarn et al.~\cite{taechalertpaisarn2022conformation}. 
 
 To rigorously prevent data leakage while maintaining conformational fidelity, duplicate peptides are handled systematically:
 \begin{enumerate}
@@ -97,22 +97,22 @@ Because matched molecular pair construction enforces strict sequence length and 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide counts ($N$), and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide counts, and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
 \label{tab:dataset_summary}
-\begin{tabular}{lcccc}
+\begin{tabular}{lcccccc}
 \toprule
-\textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides ($N$)} & \textbf{MMP Edges ($d \le 3$)} \\
+\textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides Nodes} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
 \midrule
-Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 \\
-Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 \\
-Kelly~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 \\
-Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 \\
-Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 \\
-Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 \\
-Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 \\
-Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 \\
+Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
+Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
+Kelly~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 & 42.2\\
+Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1\\
+Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9\\
+Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 & 2.7\\
+Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1\\
+Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7\\
 \midrule
-\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}883} \\
+\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}883} & 59.7 \\
 \bottomrule
 \end{tabular}
 \end{table}
