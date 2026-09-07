@@ -92,27 +92,27 @@ To rigorously prevent data leakage while maintaining conformational fidelity, du
     \item \textbf{Cross-source duplicates} (Naylor $\leftrightarrow$ Wang 2 pairs) originate from independent published studies; both entries are retained to respect distinct laboratory contexts, but are explicitly pinned to the training split across all folds to prevent train/test leakage.
 \end{enumerate}
 
-Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs ($G_1$--$G_8$, Table~\ref{tab:dataset_summary}).
+Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs (Table~\ref{tab:dataset_summary}).
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Summary of the 8 disjoint subgraphs ($G_1$--$G_8$), sequence lengths, macrocyclic ring topologies, peptide node counts ($N$), and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Datasets are ordered by total source size.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide counts ($N$), and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
 \label{tab:dataset_summary}
-\begin{tabular}{clcccrr}
+\begin{tabular}{lcccc}
 \toprule
-\textbf{Subgraph} & \textbf{Source Dataset} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides ($N$)} & \textbf{MMP Edges ($d \le 3$)} & \textbf{Edges / Node} \\
+\textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides ($N$)} & \textbf{MMP Edges ($d \le 3$)} \\
 \midrule
-$G_1$ & Townsend et al.~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2 \\
-$G_2$ & Townsend et al.~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0 \\
-$G_3$ & Kelly et al.~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 & 42.2 \\
-$G_4$ & Furukawa et al.~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1 \\
-$G_5$ & Faris et al.~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9 \\
-$G_6$ & Wang et al.~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 & 2.7 \\
-$G_7$ & Naylor et al.~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1 \\
-$G_8$ & Taechalertpaisarn et al.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7 \\
+Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 \\
+Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 \\
+Kelly~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 \\
+Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 \\
+Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 \\
+Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 \\
+Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 \\
+Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 \\
 \midrule
-\textbf{Total} & \textbf{All 8 subgraphs} & \textbf{6--10} & \textbf{Circular \& Lariat} & \textbf{5{,}426} & \textbf{323{,}883} & \textbf{59.7} \\
+\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}883} \\
 \bottomrule
 \end{tabular}
 \end{table}
