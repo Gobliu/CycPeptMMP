@@ -132,13 +132,12 @@ For any two cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(
 \subsection*{Dataset Splitting and Evaluation Regimes}
 We evaluate all models across 10 independent random splits with different random seeds (80\% train, 10\% validation, 10\% test). To balance property distributions across splits, peptides are stratified into quartiles of continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) within each literature source.
 
-Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
+Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges divide into three evaluation regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
-    \item \textbf{Training Pairs ($R_1$):} Both peptides in the matched pair belong to the training set ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{train}}$), seen by the model during training.
-    \item \textbf{Regime $R_2$ (Train--Unseen / Simulated Lead Optimization):} One peptide in the matched pair is in the training set (seen by the model) while the other is an unseen peptide. This yields $R_2^{\text{val}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{val}}$) for validation monitoring and early stopping, and $R_2^{\text{test}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{test}}$) for lead-optimization evaluation.
-    \item \textbf{Regime $R_3$ (Unseen--Unseen / De Novo Screening):} Both peptides in the matched pair are unseen by the model during training. This yields $R_3^{\text{val}}$ ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{val}}$) and $R_3^{\text{test}}$ ($\mathcal{D}_{\text{test}} \leftrightarrow \mathcal{D}_{\text{test}}$) for unanchored de novo ranking.
+    \item \textbf{Regime $R_1$ (Training Pairs):} Both peptides are in $\mathcal{D}_{\text{train}}$.
+    \item \textbf{Regime $R_2$ (Train--Unseen / Lead Optimization):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, yielding $R_2^{\text{val}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{val}}$) and $R_2^{\text{test}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{test}}$).
+    \item \textbf{Regime $R_3$ (Unseen--Unseen / De Novo Screening):} Both peptides are unseen, yielding $R_3^{\text{val}}$ ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{val}}$) and $R_3^{\text{test}}$ ($\mathcal{D}_{\text{test}} \leftrightarrow \mathcal{D}_{\text{test}}$).
 \end{itemize}
-Cross-pairs bridging validation and test sets ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{test}}$) are excluded to prevent data leakage.
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
