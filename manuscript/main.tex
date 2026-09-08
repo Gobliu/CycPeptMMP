@@ -112,13 +112,10 @@ Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 &
 \end{tabular}
 \end{table}
 
-We employ a 10-fold stratified cross-validation split (Stratified Unique InChIKey, SUI), stratifying on both laboratory source and permeability quartile, ensuring that identical core structures and conformational clusters are partitioned cleanly between training (80\%), validation (10\%), and test (10\%) folds.
-
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
-As shown in Table~\ref{tab:dataset_summary}, we constructed 8 disjoint subgraphs from 7 sources. Each subgraph was within the same subset and the same sequence length. As shown in Figure.~\ref{fig:fig1_taxonomy}, we identified four kinds of modifications commonly used in cyclic peptide permeability study: N-methylation, D/L flip, sidechain swap, and peptide/peptoid swap. 
+As summarized in Table~\ref{tab:dataset_summary}, we construct 8 disjoint subgraphs from the 7 sources, where each subgraph is partitioned within the same laboratory subset and sequence length. Rather than applying generic circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific macrocyclic mutation distance $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$, where paired peptides must share ring topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). 
 
-Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs (Table~\ref{tab:dataset_summary}).
-Rather than applying generic circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific macrocyclic mutation distance $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$, where paired peptides must share ring topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). The per-residue distance $d_{\text{res}}$ counts transitions across four orthogonal chemical axes: (1) side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$), and (4) homologous backbone family swap ($\Delta\text{family} \in \{\alpha\text{-AA}, \text{peptoid}, \beta\text{-AA}\}$). This yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
+The per-residue distance $d_{\text{res}}$ counts transitions across four orthogonal chemical axes: (1) single-point side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$), and (4) homologous backbone family swap ($\Delta\text{family} \in \{\alpha\text{-AA}, \text{peptoid}, \beta\text{-AA}\}$). This yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
@@ -126,6 +123,9 @@ Rather than applying generic circular fingerprint Tanimoto thresholds, we constr
 \caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation coordinate system: (1) single-point side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl}$), and (4) conservative homologous family swap ($\Delta\text{family}$). Unlike unordered circular fingerprints, this coordinate system explicitly preserves closed macrocyclic sequence topology. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
 \label{fig:fig1_taxonomy}
 \end{figure*}
+
+\subsection*{Dataset Splitting}
+We employ a 10-fold stratified cross-validation split grouped strictly by Structurally Unique ID (SUI, derived from core InChIKeys), ensuring that identical core structures and conformational clusters never span across training (80\%), validation (10\%), and test (10\%) folds. Within each of the 10 random seeds, folds are stratified simultaneously across both laboratory source and permeability quartiles ($\log P_{\text{app}}^{\text{norm}}$) to preserve both dataset proportions and property distributions. In addition, cross-source duplicate peptides (Naylor $\leftrightarrow$ Wang) are pinned to the training split across all 10 folds to prevent train/test leakage.
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
