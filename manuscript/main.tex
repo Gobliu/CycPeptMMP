@@ -188,8 +188,8 @@ In pair mode, pairs where both endpoints are clamped carry no useful information
 where the pairwise censored residual $r_{ij}$ is:
 \begin{equation}
     r_{ij} = \begin{cases}
-        \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } \Delta \hat{y}_{ij} < \Delta y_{ij} \text{ and } (y_i = -1 \text{ or } y_j = +1) \\
-        \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } \Delta \hat{y}_{ij} > \Delta y_{ij} \text{ and } (y_i = +1 \text{ or } y_j = -1) \\
+        \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } \big(\Delta \hat{y}_{ij} < \Delta y_{ij} \text{ and } (y_i = -1 \text{ or } y_j = +1)\big) \\
+        & \quad \text{or } \big(\Delta \hat{y}_{ij} > \Delta y_{ij} \text{ and } (y_i = +1 \text{ or } y_j = -1)\big) \\
         \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
     \end{cases}
 \end{equation}
