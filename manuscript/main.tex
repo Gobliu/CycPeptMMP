@@ -82,21 +82,21 @@ In this work, we present **MacroMMP**, the first domain-specific matched molecul
 
 \section*{Methods}
 
-\subsection*{Dataset Curation and Representation}
-We screen all the subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from various literature, selected those subsets contains at least 50 peptides of the same peptide length, except Koch et al.[ref]. Koch et al. [ref] was excluded because it contains many duplicate measurement and the duplicate measurement variability is more than $1.0\log P_{\text{app}}$, much higher than the general intra-report variability we reported before [ref]. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, comprising $5{,}426$ macrocyclics. More details are provided in Table~\ref{tab:dataset_summary}.
+\subsection*{Dataset Curation and Pre-processing}
+We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.[ref]. Koch et al. [ref] was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability we reported before [ref]. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, with more details are provided in Table~\ref{tab:dataset_summary}.
 
-To prevent data leakage while preserving experimental fidelity, duplicate peptide sequences are handled systematically: within-source duplicates (e.g., 18 twin pairs in Furukawa and 2 in Taechalertpaisarn arising from library overlaps) are merged onto a single canonical entry with their measured PAMPA permeabilities averaged, whereas cross-source duplicates (2 pairs between Naylor and Wang) originating from independent publications are retained and explicitly pinned to the training set across all folds.
+We pre-processed peptides with more than one measurement as follows: If the duplicate measurements are all from the same subset, we merge them by averaging; if the duplicate measurements are from different subsets, we keep them intact but add them to the training dataset to avoid data leakage.
 
-Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs (Table~\ref{tab:dataset_summary}).
+The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, and further normalized to a zero-centered scale ($\log P_{\text{app}}^{\text{norm}} \in [-1, 1]$).
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide counts ($N$), and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide (nodes), and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
-\textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptides ($N$)} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
+\textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptide Nodes} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
 \midrule
 Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
@@ -112,10 +112,12 @@ Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 &
 \end{tabular}
 \end{table}
 
-All experimental PAMPA permeabilities are converted to standardized $\log P_{\text{app}}$ (cm/s) and normalized to a zero-centered scale ($\text{PAMPA}_{\text{norm}} \in [-1, 1]$). We employ a 10-fold stratified cross-validation split (Stratified Unique InChIKey, SUI), stratifying on both laboratory source and permeability quartile, ensuring that identical core structures and conformational clusters are partitioned cleanly between training (80\%), validation (10\%), and test (10\%) folds.
+We employ a 10-fold stratified cross-validation split (Stratified Unique InChIKey, SUI), stratifying on both laboratory source and permeability quartile, ensuring that identical core structures and conformational clusters are partitioned cleanly between training (80\%), validation (10\%), and test (10\%) folds.
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
+As shown in Table~\ref{tab:dataset_summary}, we constructed 8 disjoint subgraphs from 7 sources. Each subgraph was within the same subset and the same sequence length. As shown in Figure.~\ref{fig:fig1_taxonomy}, we identified four kinds of modifications commonly used in cyclic peptide permeability study: N-methylation, D/L flip, sidechain swap, and peptide/peptoid swap. 
 
+Because matched molecular pair construction enforces strict sequence length and scaffold topology matching, the benchmark decomposes into 8 disjoint subgraphs (Table~\ref{tab:dataset_summary}).
 Rather than applying generic circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific macrocyclic mutation distance $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$, where paired peptides must share ring topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). The per-residue distance $d_{\text{res}}$ counts transitions across four orthogonal chemical axes: (1) side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$), and (4) homologous backbone family swap ($\Delta\text{family} \in \{\alpha\text{-AA}, \text{peptoid}, \beta\text{-AA}\}$). This yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
