@@ -58,7 +58,7 @@ Computational property prediction offers an attractive solution, yet applying co
     \item \textbf{Data Scarcity in Boutique Series:} Individual literature studies typically report modest, highly focused synthetic series ($N = 50$--$600$ peptides)~\cite{naylor2020stereochemical,taechalertpaisarn2022conformation,furukawa2016cell}. Single-molecule models frequently overfit or fail to generalize across distinct chemical families.
 \end{enumerate}
 
-To address data scarcity and error cancellation in small molecules, pairwise difference regression has gained traction. Tynes et al.\ introduced Pairwise Difference Regression (PADRE)~\cite{tynes2021pairwise}, and Fralish \& Reker established pairwise learning paradigms for molecular property prediction~\cite{fralish2026pairwise,gao2023deepdelta}. Pairwise models transform the learning task from predicting scalar values $y$ to predicting relational property differences $\Delta y_{AB} = y_A - y_B$ between pairs of molecules $(A, B)$, quadratically expanding effective training samples ($\mathcal{O}(N^2)$) and algebraically cancelling static baseline offsets~\cite{tynes2021pairwise}.
+To address data scarcity and error cancellation in small molecules, pairwise difference regression has gained traction. Tynes et al.\ introduced Pairwise Difference Regression (PADRE)~\cite{tynes2021pairwise}, and Fralish \& Reker established pairwise learning paradigms for molecular property prediction~\cite{fralish2026pairwise,gao2023deepdelta}. Pairwise models transform the learning task from predicting scalar values $y$ to predicting relational property differences $\Delta y_{ij} = y_i - y_j$ between pairs of molecules $(i, j)$, quadratically expanding effective training samples ($\mathcal{O}(N^2)$) and algebraically cancelling static baseline offsets~\cite{tynes2021pairwise}.
 
 Despite the promise of pairwise learning, direct application to macrocyclic peptides has been prevented by a major structural mismatch: existing frameworks (e.g., PADRE, DeepDelta) construct molecular pairs by thresholding generic circular fingerprint (ECFP4/Morgan) Tanimoto similarities ($T_c \ge 0.7$)~\cite{tynes2021pairwise,gao2023deepdelta}. Circular fingerprints operate as 2D ``bags-of-fragments''; on macrocycles, they are blind to:
 \begin{itemize}
@@ -120,7 +120,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(r_A^k, r_B^k)$ counts the modifications at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same ring topology and sequence length $L$; and (3) a total distance $d(A, B) = \sum_{k=1}^{L} d(r_A^k, r_B^k) \le 3$. This divides the dataset into 8 disjoint subgraphs across the 7 literature sources (Table~\ref{tab:dataset_summary}), yielding 323,883 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
+For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts the modifications at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same ring topology and sequence length $L$; and (3) a total distance $d(i, j) = \sum_{k=1}^{L} d(r_i^k, r_j^k) \le 3$. This divides the dataset into 8 disjoint subgraphs across the 7 literature sources (Table~\ref{tab:dataset_summary}), yielding 323,883 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
@@ -141,29 +141,62 @@ Once peptides are partitioned into training ($\mathcal{D}_{\text{train}}$), vali
 
 \subsection*{Model Architecture: Single Mode and Pair Mode}
 
-Both Single Mode and Pair Mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $A$ to a feature vector $\mathbf{h}_A \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard graph backbones: Chemprop (D-MPNN)~\cite{yang2019chemprop}, GIN-VN~\cite{xu2018how}, GraphGPS~\cite{rampasek2022recipe}, and AttentiveFP~\cite{xiong2019pushing}.
+Both Single Mode and Pair Mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard graph backbones: Chemprop (D-MPNN)~\cite{yang2019chemprop}, GIN-VN~\cite{xu2018how}, GraphGPS~\cite{rampasek2022recipe}, and AttentiveFP~\cite{xiong2019pushing}.
 
-In Single Mode, the model predicts the permeability of an individual peptide $A$ using a 3-layer MLP with layer widths $d \to 4d \to 4d \to 1$:
+In Single Mode, the model predicts the permeability of an individual peptide $i$ using a 3-layer MLP with layer widths $d \to 4d \to 4d \to 1$:
 \begin{equation}
-    \hat{y}_A = \text{MLP}(\mathbf{h}_A)
+    \hat{y}_i = \text{MLP}(\mathbf{h}_i)
 \end{equation}
 
-In Pair Mode, the shared backbone extracts feature vectors $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$ for a pair of cyclic peptides $(A, B)$. These are concatenated into a $4d$-dimensional relational representation:
+In Pair Mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. These are concatenated into a $4d$-dimensional relational representation:
 \begin{equation}
-    \mathbf{z}_{AB} = \left[ \mathbf{h}_A \,\|\, \mathbf{h}_B \,\|\, (\mathbf{h}_A - \mathbf{h}_B) \,\|\, (\mathbf{h}_A \odot \mathbf{h}_B) \right] \in \mathbb{R}^{4d}
+    \mathbf{z}_{ij} = \left[ \mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, (\mathbf{h}_i - \mathbf{h}_j) \,\|\, (\mathbf{h}_i \odot \mathbf{h}_j) \right] \in \mathbb{R}^{4d}
 \end{equation}
-which captures individual features, directional difference, and multiplicative interactions. To strictly enforce physical anti-symmetry ($\Delta \hat{y}_{AB} = -\Delta \hat{y}_{BA}$), the prediction head computes:
+which captures individual features, directional difference, and multiplicative interactions. To strictly enforce physical anti-symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$), the prediction head computes:
 \begin{equation}
-    \Delta \hat{y}_{AB} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{AB}) - \text{MLP}(\mathbf{z}_{BA}) \right)
+    \Delta \hat{y}_{ij} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{ij}) - \text{MLP}(\mathbf{z}_{ji}) \right)
 \end{equation}
 using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
-\caption{\textbf{Siamese relational graph neural network architecture and exact anti-symmetric difference head.} Given a pair of cyclic peptides $(A, B)$, identical weight-sharing GNN encoders (Chemprop D-MPNN, GIN-VN, GraphGPS, or AttentiveFP) generate permutation- and sequence-aware graph embeddings $\mathbf{h}_A, \mathbf{h}_B$. The 4-block concatenated representation $[\mathbf{h}_A \,\|\, \mathbf{h}_B \,\|\, \mathbf{h}_A - \mathbf{h}_B \,\|\, \mathbf{h}_A \odot \mathbf{h}_B]$ explicitly encodes individual graph identities, directional transformation vectors, and multiplicative Hadamard interactions. An anti-symmetric MLP head guarantees $\Delta \hat{y}_{AB} = -\Delta \hat{y}_{BA}$ by construction.}
+\caption{\textbf{Siamese relational graph neural network architecture and exact anti-symmetric difference head.} Given a pair of cyclic peptides $(i, j)$, identical weight-sharing GNN encoders (Chemprop D-MPNN, GIN-VN, GraphGPS, or AttentiveFP) generate permutation- and sequence-aware graph embeddings $\mathbf{h}_i, \mathbf{h}_j$. The 4-block concatenated representation $[\mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, \mathbf{h}_i - \mathbf{h}_j \,\|\, \mathbf{h}_i \odot \mathbf{h}_j]$ explicitly encodes individual graph identities, directional transformation vectors, and multiplicative Hadamard interactions. An anti-symmetric MLP head guarantees $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ by construction.}
 \label{fig:fig2_architecture}
 \end{figure*}
+
+\subsection*{Training Loss Functions}
+
+Experimental PAMPA values are normalized to $[-1, 1]$ (corresponding to experimental $\log P_{\text{app}}$ in $[-8, -4]$). In this normalized scale, $y = -1$ corresponds to the lower assay detection limit (impermeable, true value $y^* \le -1$) and $y = +1$ corresponds to the upper assay detection limit (highly permeable, true value $y^* \ge +1$). To incorporate this one-sided physical constraint, both Single and Pair modes use a leaky censored mean squared error loss with down-weighting factor $\alpha = 0.1$.
+
+In Single Mode, for a mini-batch of $N$ peptides, the loss is:
+\begin{equation}
+    \mathcal{L}_{\text{single}} = \frac{1}{N} \sum_{i=1}^N r_i^2
+\end{equation}
+where the censored residual $r_i$ is defined as:
+\begin{equation}
+    r_i = \begin{cases}
+        \alpha (\hat{y}_i - y_i), & \text{if } (y_i = -1 \text{ and } \hat{y}_i < -1) \text{ or } (y_i = 1 \text{ and } \hat{y}_i > 1) \\
+        \hat{y}_i - y_i, & \text{otherwise}
+    \end{cases}
+\end{equation}
+
+In Pair Mode, pairwise censoring is determined by the endpoint detection bounds of the individual peptides in the pair $(i, j)$. When one peptide reaches an assay limit ($y_i \in \{-1, 1\}$ or $y_j \in \{-1, 1\}$), the observed difference $\Delta y_{ij} = y_i - y_j$ acts as a one-sided bound on the true difference $\Delta y_{ij}^*$. Specifically, $\Delta y_{ij}$ is an upper bound on $\Delta y_{ij}^*$ if $y_i = -1$ or $y_j = +1$, and a lower bound if $y_i = +1$ or $y_j = -1$. Pairs where both endpoints are clamped carry no directional gradient and are excluded from training. For a mini-batch of $N$ pairs, the loss is:
+\begin{equation}
+    \mathcal{L}_{\text{pair}} = \frac{1}{N} \sum_{(i, j)} r_{ij}^2
+\end{equation}
+where the pairwise censored residual $r_{ij}$ is:
+\begin{equation}
+    r_{ij} = \begin{cases}
+        \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } \Delta \hat{y}_{ij} < \Delta y_{ij} \text{ and } (y_i = -1 \text{ or } y_j = +1) \\
+        \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } \Delta \hat{y}_{ij} > \Delta y_{ij} \text{ and } (y_i = +1 \text{ or } y_j = -1) \\
+        \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
+    \end{cases}
+\end{equation}
+
+\subsection*{Training and Implementation Details}
+
+All models are trained using the AdamW optimizer with a cosine annealing learning rate schedule and 2 warmup epochs ($\text{lr} \in [10^{-4}, 10^{-3}]$, with maximum learning rate $3 \times 10^{-4}$ for GraphGPS). Models are trained with a mini-batch size of 50 and early stopping on validation loss with a patience of 100 epochs (up to 1,000 maximum epochs). To isolate the effect of pairwise relational learning from raw parameter count, the Single Mode head width is scaled to match the parameter capacity ($\sim 1.6\text{ M}$ parameters) of the Pair Mode head over identical backbone representations ($d = 128$).
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -284,7 +317,7 @@ On the massive Townsend dataset ($N = 2{,}960$), where single-compound regressor
 To test robustness against uncalibrated laboratory baseline shifts, we simulated experimental protocol discrepancies by injecting systematic offsets $\delta \in [-1.00, +1.00]\log P_{\text{app}}$ into test source measurements:
 \begin{itemize}
     \item \textbf{Single Mode Regressors:} As the assay baseline shifts by $\delta = \pm 1.0\log$, Single Mode error explodes $2.8\times$ from $0.165$ to \textbf{$0.458 \log P_{\text{app}}$} due to uncalibrated scalar predictions.
-    \item \textbf{Pair Mode:} Because difference learning relies on internal reference anchors $\Delta y_{AB} = (y_A + \delta) - (y_B + \delta) = y_A - y_B$, Pair Mode remains \textbf{flat and completely invariant ($0.135 \log P_{\text{app}}$)} across all perturbation magnitudes.
+    \item \textbf{Pair Mode:} Because difference learning relies on internal reference anchors $\Delta y_{ij} = (y_i + \delta) - (y_j + \delta) = y_i - y_j$, Pair Mode remains \textbf{flat and completely invariant ($0.135 \log P_{\text{app}}$)} across all perturbation magnitudes.
 \end{itemize}
 
 \subsection*{Multi-Anchor Uncertainty Quantification}
