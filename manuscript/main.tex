@@ -139,25 +139,24 @@ Once peptides are partitioned into training ($\mathcal{D}_{\text{train}}$), vali
     \item \textbf{Regime $R_3$ (Unseen--Unseen):} Both peptides are unseen, evaluated on validation ($R_3^{\text{val}}$, Val--Val) and test ($R_3^{\text{test}}$, Test--Test) splits.
 \end{itemize}
 
-\subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
+\subsection*{Model Architecture: Single Mode and Pair Mode}
 
-To evaluate universality across molecular representation paradigms, we implement four distinct GNN backbones with standardized capacity ($\sim 1.5$--$2.1\text{ M}$ parameters):
-\begin{enumerate}
-    \item \textbf{Chemprop (D-MPNN):} Directed Message Passing Neural Network updating directed bond hidden states~\cite{yang2019chemprop}.
-    \item \textbf{GIN-VN:} Graph Isomorphism Network with a global Virtual Node for long-range message pooling~\cite{xu2018how}.
-    \item \textbf{GraphGPS:} Hybrid Graph Transformer combining 4-head Multi-Head Self-Attention with Random Walk Structural Encodings (RWSE, walk length 16)~\cite{rampasek2022recipe}.
-    \item \textbf{AttentiveFP:} Two-level graph attention network capturing node- and graph-level attention~\cite{xiong2019pushing}.
-\end{enumerate}
+Both Single Mode and Pair Mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide graph $G$ to a feature vector $\mathbf{h} \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard graph backbones: Chemprop (D-MPNN)~\cite{yang2019chemprop}, GIN-VN~\cite{xu2018how}, GraphGPS~\cite{rampasek2022recipe}, and AttentiveFP~\cite{xiong2019pushing}.
 
-For any pair of cyclic peptides $(G_A, G_B)$, the shared GNN encoder generates latent graph representations $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$ (Figure~\ref{fig:fig2_architecture}). To enforce the strict physical anti-symmetry constraint $\Delta \hat{y}(G_A, G_B) = -\Delta \hat{y}(G_B, G_A)$ while capturing non-linear interactions, representations are fed into a Concat-Diff-Hadamard projection head:
+In Single Mode, the model predicts the permeability of an individual peptide $G_A$ using a 3-layer MLP with layer widths $d \to 4d \to 4d \to 1$:
 \begin{equation}
-    \mathbf{z}_{AB} = \left[ (\mathbf{h}_A - \mathbf{h}_B) \,\|\, (\mathbf{h}_A \odot \mathbf{h}_B) \right] \in \mathbb{R}^{2d}
+    \hat{y}_A = \text{MLP}(\mathbf{h}_A)
 \end{equation}
-The final difference prediction is computed via an anti-symmetric multi-layer perceptron (MLP):
+
+In Pair Mode, the shared backbone extracts feature vectors $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$ for a pair of cyclic peptides $(G_A, G_B)$. These are concatenated into a $4d$-dimensional relational representation:
+\begin{equation}
+    \mathbf{z}_{AB} = \left[ \mathbf{h}_A \,\|\, \mathbf{h}_B \,\|\, (\mathbf{h}_A - \mathbf{h}_B) \,\|\, (\mathbf{h}_A \odot \mathbf{h}_B) \right] \in \mathbb{R}^{4d}
+\end{equation}
+which captures individual features, directional difference, and multiplicative interactions. To strictly enforce physical anti-symmetry ($\Delta \hat{y}_{AB} = -\Delta \hat{y}_{BA}$), the prediction head computes:
 \begin{equation}
     \Delta \hat{y}_{AB} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{AB}) - \text{MLP}(\mathbf{z}_{BA}) \right)
 \end{equation}
-Models are trained using Mean Squared Error (MSE) loss with AdamW optimizer, cosine annealing learning rate scheduling, and early stopping (patience 300 epochs).
+using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$.
 
 \begin{figure*}[t]
 \centering
