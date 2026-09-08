@@ -36,7 +36,7 @@
 
 \begin{abstract}
 \noindent\textbf{Background:} Macrocyclic peptides are promising therapeutics for intracellular targets, but optimizing their passive membrane permeability ($\log P_{\text{app}}$) is a major challenge. Standard single-molecule regressors struggle with the high conformational flexibility of macrocycles, small datasets from individual labs ($N < 700$), and systematic assay offsets between laboratories. While pairwise difference learning works well for small molecules, existing methods use circular fingerprint (ECFP) cutoffs that ignore macrocyclic sequence topology, backbone $N$-methylation, and $\text{D}/\text{L}$ stereochemical flips.\\
-\textbf{Results:} We introduce \textbf{MacroMMP}, a matched molecular pair framework designed for cyclic peptides. MacroMMP builds a 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) and evaluates 5,426 cyclic peptides from 7 literature sources under 10-fold cross-validation across four GNN architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). In simulated lead optimization ($10{,}150$ series with $N \ge 10$ test analogs), Pair Mode consistently outperforms Single Mode, improving Top-1 retrieval by $+9.40\%$ ($p = 3.28 \times 10^{-55}$) and Top-3 retrieval by $+9.15\%$ ($p = 3.21 \times 10^{-240}$), while boosting within-series rank correlation ($\bar{\rho}_{\text{series}} = 0.8983$ vs.\ $0.8590$, $p = 1.46 \times 10^{-4}$). While global pooled Spearman correlations hide local ranking errors due to differences across series, within-series ranking shows the true resolution of Pair Mode. Under simulated inter-lab assay shifts ($\delta \in [-1.0, +1.0]\log$), Pair Mode remains invariant, whereas Single Mode error increases $2.8\times$ ($0.165 \to 0.458$). Multi-anchor prediction variance also correlates with test error ($r = +0.155$, $p = 4.1 \times 10^{-29}$), providing a simple uncertainty metric.\\
+\textbf{Results:} We introduce \textbf{MacroMMP}, a matched molecular pair framework designed for cyclic peptides. MacroMMP builds a 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) and evaluates 5,426 cyclic peptides from 7 literature sources across 10 independent random splits (80/10/10) on four GNN architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). In simulated lead optimization ($10{,}150$ series with $N \ge 10$ test analogs), Pair Mode consistently outperforms Single Mode, improving Top-1 retrieval by $+9.40\%$ ($p = 3.28 \times 10^{-55}$) and Top-3 retrieval by $+9.15\%$ ($p = 3.21 \times 10^{-240}$), while boosting within-series rank correlation ($\bar{\rho}_{\text{series}} = 0.8983$ vs.\ $0.8590$, $p = 1.46 \times 10^{-4}$). While global pooled Spearman correlations hide local ranking errors due to differences across series, within-series ranking shows the true resolution of Pair Mode. Under simulated inter-lab assay shifts ($\delta \in [-1.0, +1.0]\log$), Pair Mode remains invariant, whereas Single Mode error increases $2.8\times$ ($0.165 \to 0.458$). Multi-anchor prediction variance also correlates with test error ($r = +0.155$, $p = 4.1 \times 10^{-29}$), providing a simple uncertainty metric.\\
 \textbf{Conclusions:} Pairwise modeling on macrocyclic mutation graphs cancels assay offsets and resolves subtle SAR differences between analogs, providing a practical framework for cyclic peptide lead optimization.
 
 \vspace{0.8em}
@@ -67,7 +67,7 @@ Despite the promise of pairwise learning, direct application to macrocyclic pept
     \item \textbf{Chiral ($\text{D}/\text{L}$) Stereocenters:} Standard 2D circular fingerprints discard chiral center inversions, failing to recognize stereo-flip pairs entirely.
 \end{itemize}
 
-In this work, we present \textbf{MacroMMP}, the first domain-specific matched molecular pair framework designed for macrocyclic peptides. We ground our study on the CycPeptMPDB benchmark (5,426 cyclic peptides from 7 independent literature sources)~\cite{liu2025cycpeptmpdb} under rigorous 10-fold cross-validation across four diverse 2D GNN families. Specifically, we present:
+In this work, we present \textbf{MacroMMP}, the first domain-specific matched molecular pair framework designed for macrocyclic peptides. We ground our study on the CycPeptMPDB benchmark (5,426 cyclic peptides from 7 independent literature sources)~\cite{liu2025cycpeptmpdb} across 10 independent random splits (80/10/10) with different random seeds on four diverse GNN architectures. Specifically, we present:
 \begin{enumerate}
     \item \textbf{A 4-Axis Macrocyclic Matched Pair Taxonomy:} We introduce a sequence-topology-aware distance metric defining matched pairs across four orthogonal chemical transformation axes ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap).
     \item \textbf{Decisive Lead-Optimization Hit Retrieval:} We evaluate simulated lead-optimization campaigns ($N = 10{,}150$ series) and demonstrate that Pair Mode delivers an average $+9.40\%$ gain in Top-1 retrieval ($p = 3.28 \times 10^{-55}$) and $+9.15\%$ in Top-3 retrieval ($p = 3.21 \times 10^{-240}$), while resolving the apparent paradox between global pooled Spearman correlations and localized SAR ranking.
@@ -83,7 +83,7 @@ In this work, we present \textbf{MacroMMP}, the first domain-specific matched mo
 \subsection*{Dataset Curation and Pre-processing}
 We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB~\cite{liu2025cycpeptmpdb}. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-Peptides with duplicate measurements were handled as follows: duplicates within the same literature subset were averaged; duplicates across different subsets were kept intact and placed in the training set across all folds to prevent data leakage.
+Peptides with duplicate measurements were handled as follows: duplicates within the same literature subset were averaged; duplicates across different subsets were kept intact and placed in the training set across all 10 splits to prevent data leakage.
 
 The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, and further normalized to a zero-centered scale ($\log P_{\text{app}}^{\text{norm}} \in [-1, 1]$).
 
@@ -130,7 +130,7 @@ For any two cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models under 10-fold cross-validation (80\% train, 10\% validation, 10\% test). To balance both dataset representation and property distributions across folds, data are stratified by discretizing continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) into quartiles within each literature source.
+We evaluate all models across 10 independent random splits with different random seeds (80\% train, 10\% validation, 10\% test). To balance property distributions across splits, peptides are stratified into quartiles of continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) within each literature source.
 
 Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
@@ -190,14 +190,14 @@ For each parent lead anchor $t$ with $N \ge 10$ connected test analogs, we evalu
 
 \section*{Results}
 
-\subsection*{Cross-Backbone 10-Fold Benchmark}
+\subsection*{Cross-Backbone Benchmark across 10 Random Splits}
 
-Table~\ref{tab:cross_backbone} summarizes the comprehensive performance comparison between Single Mode (direct scalar regression) and Pair Mode across all four GNN architectures under 10-fold cross-validation.
+Table~\ref{tab:cross_backbone} summarizes the performance comparison between Single Mode (direct scalar regression) and Pair Mode across all four GNN architectures over 10 independent random splits.
 
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Cross-Backbone 10-Fold Cross-Validation Benchmark on the 7-Source CycPeptMPDB Dataset.} Values report Mean $\pm$ Standard Deviation across 10 independent folds. $p$-values are computed via two-tailed paired $t$-tests.}
+\caption{\textbf{Cross-Backbone Benchmark across 10 Random Splits on the 7-Source CycPeptMPDB Dataset.} Values report Mean $\pm$ Standard Deviation across 10 independent random splits. $p$-values are computed via two-tailed paired $t$-tests.}
 \label{tab:cross_backbone}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
@@ -224,7 +224,7 @@ Across message passing (Chemprop), isomorphism (GIN-VN), and graph transformers 
 
 When evaluating rank correlation on pooled test pairs in Regime $R_2$ (Table~\ref{tab:spearman_comparison}), Single Mode and Pair Mode appear virtually indistinguishable ($\rho \approx 0.88$--$0.90$, with no significant difference on Chemprop ($p = 0.15$) or GIN-VN ($p = 0.19$)). 
 
-However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$)} on the 10,150 individual lead series ($N \ge 10$) reveals that Pair Mode achieves a decisive, statistically significant superiority across all four architectures ($p < 0.007$ across folds, $p < 10^{-160}$ across series).
+However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$)} on the 10,150 individual lead series ($N \ge 10$) reveals that Pair Mode achieves a decisive, statistically significant superiority across all four architectures ($p < 0.007$ across splits, $p < 10^{-160}$ across series).
 
 \begin{table*}[t]
 \centering
@@ -233,7 +233,7 @@ However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\te
 \label{tab:spearman_comparison}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
-\textbf{Architecture} & \textbf{Global $R_2$ Single} & \textbf{Global $R_2$ Pair} & \textbf{Within-Series Single} & \textbf{Within-Series Pair} & \textbf{Advantage ($\Delta$)} & \textbf{$p$-value (Fold)} \\
+\textbf{Architecture} & \textbf{Global $R_2$ Single} & \textbf{Global $R_2$ Pair} & \textbf{Within-Series Single} & \textbf{Within-Series Pair} & \textbf{Advantage ($\Delta$)} & \textbf{$p$-value (Split)} \\
 \midrule
 \textbf{Chemprop} & $0.9001 \pm 0.0065$ & $0.8971 \pm 0.0077$ & $0.8590 \pm 0.0189$ & $\mathbf{0.8983 \pm 0.0104}$ & $\mathbf{+0.0393}$ & $p = 1.46 \times 10^{-4}$ \\
 \textbf{GIN-VN} & $0.8836 \pm 0.0112$ & $0.8865 \pm 0.0111$ & $0.8629 \pm 0.0340$ & $\mathbf{0.8957 \pm 0.0154}$ & $\mathbf{+0.0328}$ & $p = 3.53 \times 10^{-3}$ \\
@@ -249,7 +249,7 @@ The apparent discrepancy stems from the distinction between global dynamic range
     \item In \textbf{within-series evaluation (Top-$K$ and $\bar{\rho}_{\text{series}}$)}, the anchor offset cancels out. Success depends entirely on correctly ordering test analogs $\{q_1, \dots, q_N\}$ differing by subtle modifications. Single Mode suffers from independent scalar noise that flips the relative order of top analogs. Pair Mode directly encodes the relational difference $[\mathbf{h}_t, \mathbf{h}_q, \mathbf{h}_t - \mathbf{h}_q, \mathbf{h}_t \odot \mathbf{h}_q]$, accurately separating the true hits.
 \end{enumerate}
 
-Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~\ref{fig:topk_distribution}):
+Across all 10,150 lead optimization series across the 10 test splits (Figure~\ref{fig:topk_distribution}):
 \begin{itemize}
     \item \textbf{Top-1 Retrieval:} Pair Mode achieves $57.33\%$ vs.\ Single Mode $47.93\%$ (\textbf{$+9.40\%$ advantage}, $p = 3.28 \times 10^{-55}$). Pair Mode wins in 2,357 series vs.\ 1,403 series for Single Mode (a $1.68\times$ win-to-loss ratio).
     \item \textbf{Top-2 Retrieval:} Pair Mode achieves $67.43\%$ vs.\ Single Mode $58.40\%$ (\textbf{$+9.03\%$ advantage}, $p = 3.56 \times 10^{-143}$), winning $2.15\times$ more series (3,049 vs.\ 1,418).
@@ -259,7 +259,7 @@ Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.9\textwidth]{figures/fig4.pdf}
-\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} 10-fold cross-validation Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ test analogs per series). Shaded envelopes denote $\pm 1$ SD across independent cross-validation folds. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, Pair Mode provides consistent, statistically significant hit retrieval boosts.}
+\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ test analogs per series). Shaded envelopes denote $\pm 1$ SD across 10 independent random splits. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, Pair Mode provides consistent, statistically significant hit retrieval boosts.}
 \label{fig:topk_distribution}
 \end{figure*}
 
@@ -294,7 +294,7 @@ To test robustness against uncalibrated laboratory baseline shifts, we simulated
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig5.pdf}
-\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{a}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10-fold cross-validation. (\textbf{b}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_{\text{spread}}$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{c}) Residual distributions across predictive spread quintiles.}
+\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{a}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10 random splits. (\textbf{b}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_{\text{spread}}$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{c}) Residual distributions across predictive spread quintiles.}
 \label{fig:uq_calibration}
 \end{figure*}
 
@@ -329,7 +329,7 @@ In real-world drug discovery campaigns where synthesis capacity is limited to 1-
 
 In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecular pair learning framework tailored for cyclic peptide passive membrane permeability optimization. By structuring paired comparisons over an interpretable 4-axis macrocyclic mutation graph, MacroMMP resolves the limitations of 2D fingerprint similarity on macrocyclic sequence topology, stereochemistry, and $N$-methylation.
 
-Across 5,426 cyclic peptides and four diverse GNN backbones under 10-fold cross-validation, Pair Mode demonstrates:
+Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent random splits, Pair Mode demonstrates:
 \begin{enumerate}
     \item Statistically decisive superiority in retrieving top lead-optimization analogs (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 test series).
     \item A marked within-series rank correlation advantage ($\bar{\rho}_{\text{series}} = 0.898$ vs.\ $0.859$, $p < 10^{-4}$).
@@ -360,7 +360,7 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
 \section*{Declarations}
 
 \paragraph{Availability of Data and Materials.}
-All datasets, processed paired graphs, trained model weights, evaluation scripts, and cross-validation prediction logs are openly available in the GitHub repository at \url{https://github.com/Gobliu/MacroCycMMP}.
+All datasets, processed paired graphs, trained model weights, evaluation scripts, and prediction logs across all splits are openly available in the GitHub repository at \url{https://github.com/Gobliu/MacroCycMMP}.
 
 \paragraph{Competing Interests.}
 The authors declare that they have no competing interests.
