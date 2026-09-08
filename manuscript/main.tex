@@ -123,10 +123,10 @@ In cyclic peptide design, several empirical design principles and synthetic stra
 \end{enumerate}
 
 \paragraph{Valid Matched Molecular Pair (MMP) Edges.}
-For any pair of cyclic peptides $(A, B)$, the per-residue distance $d_{\text{res}}$ counts single-point transitions along these four axes. We define a valid matched molecular pair edge if and only if: (1) peptides $A$ and $B$ share identical macrocyclic ring topology; (2) both peptides have the same sequence length $L$; and (3) the total mutation distance satisfies $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$ (allowing up to three cumulative modification steps).
+For any pair of cyclic peptides $(A, B)$, the per-residue distance $d_{\text{res}}$ counts single-point transitions along these four axes. We define a valid matched molecular pair edge if and only if: (1) peptides $A$ and $B$ originate from the same experimental literature source (guaranteeing assay consistency); (2) both peptides share identical macrocyclic ring topology and sequence length $L$; and (3) the total mutation distance satisfies $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$ (allowing up to three cumulative modification steps).
 
 \paragraph{Resulting Graph Scale and Disjoint Subgraphs.}
-Because valid MMP edges strictly require matching sequence length, scaffold topology, and experimental source, the global matched-pair relational graph naturally decomposes into 8 disjoint subgraphs across the 7 literature datasets (Table~\ref{tab:dataset_summary}). Across the entire curated benchmark, this yields 323,883 canonical edges, providing an interpretable relational foundation for differential property learning (Figure~\ref{fig:fig1_taxonomy}b).
+Because valid MMP edges are strictly restricted to pairs within the same literature source, sequence length, and scaffold topology, the global matched-pair relational graph naturally decomposes into 8 disjoint subgraphs across the 7 literature datasets (Table~\ref{tab:dataset_summary}). Across the entire curated benchmark, this yields 323,883 canonical edges, providing an interpretable relational foundation for differential property learning (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
