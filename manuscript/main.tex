@@ -60,7 +60,6 @@ Computational property prediction offers an attractive solution, yet applying co
 
 To address data scarcity and error cancellation in small molecules, pairwise difference regression has gained traction. Tynes et al.\ introduced Pairwise Difference Regression (PADRE)~\cite{tynes2021pairwise}, and Fralish \& Reker established pairwise learning paradigms for molecular property prediction~\cite{fralish2026pairwise,gao2023deepdelta}. Pairwise models transform the learning task from predicting scalar values $y$ to predicting relational property differences $\Delta y_{AB} = y_A - y_B$ between pairs of molecules $(A, B)$, quadratically expanding effective training samples ($\mathcal{O}(N^2)$) and algebraically cancelling static baseline offsets~\cite{tynes2021pairwise}.
 
-\paragraph{Limitations of Prior Art on Macrocycles.}
 Despite the promise of pairwise learning, direct application to macrocyclic peptides has been prevented by a major structural mismatch: existing frameworks (e.g., PADRE, DeepDelta) construct molecular pairs by thresholding generic circular fingerprint (ECFP4/Morgan) Tanimoto similarities ($T_c \ge 0.7$)~\cite{tynes2021pairwise,gao2023deepdelta}. Circular fingerprints operate as 2D ``bags-of-fragments''; on macrocycles, they are blind to:
 \begin{itemize}
     \item \textbf{Macrocyclic Sequence Topology:} Permuting residue positions along the ring alters passive permeability by orders of magnitude through conformational shifts, but yields identical or near-identical ECFP bit counts.
@@ -68,7 +67,6 @@ Despite the promise of pairwise learning, direct application to macrocyclic pept
     \item \textbf{Chiral ($\text{D}/\text{L}$) Stereocenters:} Standard 2D circular fingerprints discard chiral center inversions, failing to recognize stereo-flip pairs entirely.
 \end{itemize}
 
-\paragraph{Contributions.}
 In this work, we present \textbf{MacroMMP}, the first domain-specific matched molecular pair framework designed for macrocyclic peptides. We ground our study on the CycPeptMPDB benchmark (5,426 cyclic peptides from 7 independent literature sources)~\cite{liu2025cycpeptmpdb} under rigorous 10-fold cross-validation across four diverse 2D GNN families. Specifically, we present:
 \begin{enumerate}
     \item \textbf{A 4-Axis Macrocyclic Matched Pair Taxonomy:} We introduce a sequence-topology-aware distance metric defining matched pairs across four orthogonal chemical transformation axes (side-chain substitution, chiral inversion, backbone $N$-methylation, and peptide/peptoid family swap).
@@ -85,7 +83,7 @@ In this work, we present \textbf{MacroMMP}, the first domain-specific matched mo
 \subsection*{Dataset Curation and Pre-processing}
 We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB~\cite{liu2025cycpeptmpdb}. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-We pre-processed peptides with more than one measurement as follows: If the duplicate measurements are all from the same subset, we merge them by averaging; if the duplicate measurements are from different subsets, we keep them intact but add them to the training dataset to avoid data leakage.
+Peptides with duplicate measurements were handled as follows: duplicates within the same literature subset were averaged; duplicates across different subsets were kept intact and placed in the training set across all folds to prevent data leakage.
 
 The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, and further normalized to a zero-centered scale ($\log P_{\text{app}}^{\text{norm}} \in [-1, 1]$).
 
@@ -122,10 +120,8 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptide/peptoid family swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{enumerate}
 
-\paragraph{Valid Matched Molecular Pair (MMP) Edges.}
 For any pair of cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(r_A^k, r_B^k)$ counts how many modifications occur at residue position $k$. Two peptides form a valid matched pair edge when: (1) they originate from the same experimental literature source; (2) they share identical ring topology and sequence length $L$; and (3) the total distance satisfies $d(A, B) = \sum_{k=1}^{L} d(r_A^k, r_B^k) \le 3$ (at most three modifications in total).
 
-\paragraph{Resulting Graph Scale and Disjoint Subgraphs.}
 Because valid MMP edges are strictly restricted to pairs within the same literature source, sequence length, and scaffold topology, the global matched-pair relational graph naturally decomposes into 8 disjoint subgraphs across the 7 literature datasets (Table~\ref{tab:dataset_summary}). Across the entire curated benchmark, this yields 323,883 canonical edges, providing an interpretable relational foundation for differential property learning (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
@@ -136,7 +132,7 @@ Because valid MMP edges are strictly restricted to pairs within the same literat
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models under 10-fold cross-validation (80\% train, 10\% validation, 10\% test). To balance both dataset representation and property distributions across folds, data are stratified by discretizing continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) into quartiles within each literature source. Cross-source duplicate peptides (Naylor $\leftrightarrow$ Wang) are assigned to the training split across all folds to prevent data leakage.
+We evaluate all models under 10-fold cross-validation (80\% train, 10\% validation, 10\% test). To balance both dataset representation and property distributions across folds, data are stratified by discretizing continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) into quartiles within each literature source.
 
 Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$) and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
@@ -147,7 +143,6 @@ Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$) 
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
-\paragraph{Backbone Encoders.}
 To evaluate universality across molecular representation paradigms, we implement four distinct GNN backbones with standardized capacity ($\sim 1.5$--$2.1\text{ M}$ parameters):
 \begin{enumerate}
     \item \textbf{Chemprop (D-MPNN):} Directed Message Passing Neural Network updating directed bond hidden states~\cite{yang2019chemprop}.
@@ -156,7 +151,6 @@ To evaluate universality across molecular representation paradigms, we implement
     \item \textbf{AttentiveFP:} Two-level graph attention network capturing node- and graph-level attention~\cite{xiong2019pushing}.
 \end{enumerate}
 
-\paragraph{Siamese Difference Projection.}
 For any pair of cyclic peptides $(G_A, G_B)$, the shared GNN encoder generates latent graph representations $\mathbf{h}_A, \mathbf{h}_B \in \mathbb{R}^d$ (Figure~\ref{fig:fig2_architecture}). To enforce the strict physical anti-symmetry constraint $\Delta \hat{y}(G_A, G_B) = -\Delta \hat{y}(G_B, G_A)$ while capturing non-linear interactions, representations are fed into a Concat-Diff-Hadamard projection head:
 \begin{equation}
     \mathbf{z}_{AB} = \left[ (\mathbf{h}_A - \mathbf{h}_B) \,\|\, (\mathbf{h}_A \odot \mathbf{h}_B) \right] \in \mathbb{R}^{2d}
@@ -176,14 +170,12 @@ Models are trained using Mean Squared Error (MSE) loss with AdamW optimizer, cos
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-\paragraph{Multi-Anchor Consensus Reconstruction ($y_{\text{test}}$).}
 At inference time, a test query $q$ with multiple connected training anchors $T(q) = \{t_1, t_2, \dots, t_M\} \subset \mathcal{D}_{\text{train}}$ receives individual predictions $\hat{y}_q^{(m)} = y_{t_m} - \Delta \hat{y}_{t_m, q}$. The consensus scalar prediction and uncertainty estimate are:
 \begin{equation}
     \hat{y}_q = \frac{1}{|T(q)|} \sum_{t \in T(q)} \left( y_t - \Delta \hat{y}_{t, q} \right), \qquad \sigma_q = \sqrt{\frac{1}{|T(q)| - 1} \sum_{t \in T(q)} \left( \hat{y}_q^{(t)} - \hat{y}_q \right)^2}
 \end{equation}
 
-\paragraph{Within-Series Rank Correlation ($\bar{\rho}_{\text{series}}$) and Top-$K$ Retrieval.}
-For each parent lead anchor $t$ with $N \ge 10$ connected candidate analogs in the test set, we compute:
+For each parent lead anchor $t$ with $N \ge 10$ connected candidate analogs in the test set, we evaluate lead optimization ranking performance via:
 \begin{enumerate}
     \item \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$):}
     \begin{equation}
@@ -231,7 +223,6 @@ Across message passing (Chemprop), isomorphism (GIN-VN), and graph transformers 
 
 \subsection*{Decisive Lead-Optimization Hit Retrieval vs.\ Global Spearman Correlation}
 
-\paragraph{The Apparent Paradox.}
 When evaluating rank correlation on pooled test pairs in Regime $R_2$ (Table~\ref{tab:spearman_comparison}), Single Mode and Pair Mode appear virtually indistinguishable ($\rho \approx 0.88$--$0.90$, with no significant difference on Chemprop ($p = 0.15$) or GIN-VN ($p = 0.19$)). 
 
 However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$)} on the 10,150 individual lead series ($N \ge 10$) reveals that Pair Mode achieves a decisive, statistically significant superiority across all four architectures ($p < 0.007$ across folds, $p < 10^{-160}$ across series).
@@ -253,14 +244,12 @@ However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\te
 \end{tabular*}
 \end{table*}
 
-\paragraph{Mathematical and Chemical Mechanism.}
-The explanation lies in the distinction between global dynamic range and localized SAR resolution:
+The apparent discrepancy stems from the distinction between global dynamic range and localized SAR resolution:
 \begin{enumerate}
     \item In \textbf{global pooled $R_2$ Spearman}, training anchors span the full dynamic range of the assay ($\text{PAMPA}_{\text{norm}} \in [-8.0, -4.5]$). Injecting experimental ground truth $y_t^{\text{train}}$ into Single Mode's edge predictions ($\Delta \hat{y} = y_t^{\text{train}} - \hat{y}_q$) inflates global correlation, as inter-series anchor spread dominates overall variance.
     \item In \textbf{within-series evaluation (Top-$K$ and $\bar{\rho}_{\text{series}}$)}, the anchor offset cancels out. Success depends entirely on correctly ordering candidate analogs $\{q_1, \dots, q_N\}$ differing by subtle modifications. Single Mode suffers from independent scalar noise that flips the relative order of top candidates. Pair Mode directly encodes the relational difference $[\mathbf{h}_t, \mathbf{h}_q, \mathbf{h}_t - \mathbf{h}_q, \mathbf{h}_t \odot \mathbf{h}_q]$, accurately separating the true hits.
 \end{enumerate}
 
-\paragraph{Multi-Series Retrieval Distribution ($N = 10{,}150$ Series).}
 Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~\ref{fig:topk_distribution}):
 \begin{itemize}
     \item \textbf{Top-1 Retrieval:} Pair Mode achieves $57.33\%$ vs.\ Single Mode $47.93\%$ (\textbf{$+9.40\%$ advantage}, $p = 3.28 \times 10^{-55}$). Pair Mode wins in 2,357 series vs.\ 1,403 series for Single Mode (a $1.68\times$ win-to-loss ratio).
@@ -321,7 +310,6 @@ This provides medicinal chemists with an actionable, data-driven confidence scor
 
 \section*{Discussion}
 
-\paragraph{Chemical Interpretability of 4-Axis Mutations.}
 By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that circular fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
 \begin{itemize}
     \item Backbone $N$-methylation consistently increases passive permeability by an average of \textbf{$+0.303 \log P_{\text{app}}$}, driven by the removal of solvent-exposed hydrogen bond donors and conformational locking of shielded states.
@@ -329,7 +317,6 @@ By decomposing matched pairs into specific chemical axes, MacroMMP provides inte
     \item Sidechain swaps exert broad modulation averaging \textbf{$\pm 0.973 \log P_{\text{app}}$}, governed by lipophilicity and steric shielding.
 \end{itemize}
 
-\paragraph{Practical Recommendations for Drug Discovery.}
 In real-world drug discovery campaigns where synthesis capacity is limited to 1--3 analogs per design cycle, reporting only global Spearman correlations or scalar MAE is misleading. Our findings demonstrate that:
 \begin{enumerate}
     \item \textbf{Always evaluate within-series metrics ($\bar{\rho}_{\text{series}}$ and Top-$K$):} Global pooled metrics are heavily confounded by inter-series anchor spread.
