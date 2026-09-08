@@ -113,14 +113,19 @@ Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 &
 \end{table}
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
-As summarized in Table~\ref{tab:dataset_summary}, we construct 8 disjoint subgraphs from the 7 sources, where each subgraph is partitioned within the same laboratory subset and sequence length. Rather than applying generic circular fingerprint Tanimoto thresholds, we construct matched molecular pairs using a domain-specific macrocyclic mutation distance $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$, where paired peptides must share ring topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). 
+As summarized in Table~\ref{tab:dataset_summary}, we construct 8 disjoint subgraphs from the 7 curated literature sources, where each subgraph is strictly confined within the same experimental subset and sequence length. Matched molecular pairs are defined using a domain-specific macrocyclic mutation distance $d(A, B) \le 3$, requiring paired peptides to share identical scaffold topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). 
 
-The per-residue distance $d_{\text{res}}$ counts transitions across four orthogonal chemical axes: (1) single-point side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo} \in \{\text{L} \leftrightarrow \text{D}\}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl} \in \{\text{NH} \leftrightarrow \text{N-Me}\}$), and (4) homologous backbone family swap ($\Delta\text{family} \in \{\alpha\text{-AA}, \text{peptoid}, \beta\text{-AA}\}$). This yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
+The mutation distance counts single-point transitions across four orthogonal modification axes, chosen to directly capture the primary synthetic strategies established in cyclic peptide medicinal chemistry for modulating membrane permeability: 
+(1) \textbf{backbone amide $N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$), which eliminates solvent-exposed hydrogen bond donors and pre-organizes shielded conformations; 
+(2) \textbf{stereochemical $\text{D}/\text{L}$ chiral inversion} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$), which toggles intramolecular hydrogen-bonding networks and backbone display; 
+(3) \textbf{side-chain substitution} (e.g., $\text{Ala} \leftrightarrow \text{Val}$), which tunes lipophilicity and steric shielding of the polar core; and 
+(4) \textbf{peptide/peptoid family swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$), which shifts nitrogen substitution patterns and alters backbone dynamics. 
+Together, this yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig1.pdf}
-\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation coordinate system: (1) single-point side-chain substitution ($\Delta\text{sidechain}$), (2) stereochemical chiral inversion ($\Delta\text{stereo}$), (3) backbone amide $N$-methylation ($\Delta\text{methyl}$), and (4) conservative homologous family swap ($\Delta\text{family}$). Unlike unordered circular fingerprints, this coordinate system explicitly preserves closed macrocyclic sequence topology. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
+\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation coordinate system: (1) single-point side-chain substitution, (2) stereochemical chiral inversion ($\text{L} \leftrightarrow \text{D}$), (3) backbone amide $N$-methylation ($\text{NH} \leftrightarrow \text{N-Me}$), and (4) conservative homologous family swap. Unlike unordered circular fingerprints, this coordinate system explicitly preserves closed macrocyclic sequence topology. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
 \label{fig:fig1_taxonomy}
 \end{figure*}
 
