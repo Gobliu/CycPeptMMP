@@ -36,7 +36,7 @@
 
 \begin{abstract}
 \noindent\textbf{Background:} Macrocyclic peptides occupy a privileged chemical space for modulating ``undruggable'' intracellular targets, yet optimizing their passive membrane permeability ($\log P_{\text{app}}$) remains a critical bottleneck. While machine learning offers rapid screening, conventional single-compound regressors struggle with the high conformational flexibility of macrocycles, data scarcity from boutique laboratories ($N < 700$), and systematic inter-laboratory assay calibration shifts. Although pairwise difference learning has shown promise in acyclic small molecules, existing methodologies rely on circular fingerprint (ECFP) Tanimoto cutoffs that treat molecules as bags-of-fragments, ignoring macrocyclic sequence topology, backbone $N$-methylation, and $\text{D}/\text{L}$ stereochemical flips.\\
-\textbf{Results:} We introduce \textbf{MacroMMP}, a domain-specific matched molecular pair framework tailored for cyclic peptides. MacroMMP establishes a 4-axis macrocyclic mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) evaluated across 5,426 cyclic peptides spanning 7 independent laboratories under 10-fold cross-validation across four diverse Graph Neural Network (GNN) architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). In simulated lead-optimization campaigns ($N = 10{,}150$ series with $N \ge 10$ candidates), Pair Mode decisively outperforms Single Mode, delivering an average $+9.40\%$ gain in Top-1 retrieval ($p = 3.28 \times 10^{-55}$) and $+9.15\%$ in Top-3 retrieval ($p = 3.21 \times 10^{-240}$), alongside a statistically significant within-series rank correlation boost ($\bar{\rho}_{\text{series}} = 0.8983$ vs.\ $0.8590$, $p = 1.46 \times 10^{-4}$). We demonstrate that while global pooled Spearman correlations mask local ranking errors due to inter-series anchor spread, within-series ranking reveals Pair Mode's true Structure--Activity Relationship (SAR) resolution. Furthermore, under real-world inter-laboratory calibration shifts ($\delta \in [-1.0, +1.0]\log$), Pair Mode remains completely invariant, whereas Single Mode suffers a $2.8\times$ error explosion ($0.165 \to 0.458$). Multi-anchor consensus variance provides calibrated uncertainty quantification, directly correlating with test prediction error ($r = +0.155$, $p = 4.1 \times 10^{-29}$).\\
+\textbf{Results:} We introduce \textbf{MacroMMP}, a domain-specific matched molecular pair framework tailored for cyclic peptides. MacroMMP establishes a 4-axis macrocyclic mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) evaluated across 5,426 cyclic peptides spanning 7 independent laboratories under 10-fold cross-validation across four diverse Graph Neural Network (GNN) architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). In simulated lead-optimization campaigns ($N = 10{,}150$ series with $N \ge 10$ test analogs), Pair Mode decisively outperforms Single Mode, delivering an average $+9.40\%$ gain in Top-1 retrieval ($p = 3.28 \times 10^{-55}$) and $+9.15\%$ in Top-3 retrieval ($p = 3.21 \times 10^{-240}$), alongside a statistically significant within-series rank correlation boost ($\bar{\rho}_{\text{series}} = 0.8983$ vs.\ $0.8590$, $p = 1.46 \times 10^{-4}$). We demonstrate that while global pooled Spearman correlations mask local ranking errors due to inter-series anchor spread, within-series ranking reveals Pair Mode's true Structure--Activity Relationship (SAR) resolution. Furthermore, under real-world inter-laboratory calibration shifts ($\delta \in [-1.0, +1.0]\log$), Pair Mode remains completely invariant, whereas Single Mode suffers a $2.8\times$ error explosion ($0.165 \to 0.458$). Multi-anchor consensus variance provides calibrated uncertainty quantification, directly correlating with test prediction error ($r = +0.155$, $p = 4.1 \times 10^{-29}$).\\
 \textbf{Conclusions:} Pairwise modeling over domain-aware macrocyclic mutation graphs cancels systematic assay offsets and resolves subtle SAR transitions between closely related analogs. MacroMMP provides a robust, interpretable platform for computational cyclic peptide lead optimization and virtual library prioritization.
 
 \vspace{0.8em}
@@ -137,8 +137,8 @@ We evaluate all models under 10-fold cross-validation (80\% train, 10\% validati
 Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
     \item \textbf{Training Pairs ($R_1$):} Both peptides in the matched pair belong to the training set ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{train}}$), seen by the model during training.
-    \item \textbf{Regime $R_2$ (Train--Candidate / Simulated Lead Optimization):} One peptide in the matched pair is in the training set (seen by the model) while the other is an unseen candidate. This yields $R_2^{\text{val}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{val}}$) for validation monitoring and early stopping, and $R_2^{\text{test}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{test}}$) for lead-optimization evaluation.
-    \item \textbf{Regime $R_3$ (Candidate--Candidate / De Novo Screening):} Both peptides in the matched pair are unseen by the model during training. This yields $R_3^{\text{val}}$ ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{val}}$) for validation and $R_3^{\text{test}}$ ($\mathcal{D}_{\text{test}} \leftrightarrow \mathcal{D}_{\text{test}}$) for unanchored de novo ranking.
+    \item \textbf{Regime $R_2$ (Train--Unseen / Simulated Lead Optimization):} One peptide in the matched pair is in the training set (seen by the model) while the other is an unseen peptide. This yields $R_2^{\text{val}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{val}}$) for validation monitoring and early stopping, and $R_2^{\text{test}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{test}}$) for lead-optimization evaluation.
+    \item \textbf{Regime $R_3$ (Unseen--Unseen / De Novo Screening):} Both peptides in the matched pair are unseen by the model during training. This yields $R_3^{\text{val}}$ ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{val}}$) and $R_3^{\text{test}}$ ($\mathcal{D}_{\text{test}} \leftrightarrow \mathcal{D}_{\text{test}}$) for unanchored de novo ranking.
 \end{itemize}
 Cross-pairs bridging validation and test sets ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{test}}$) are excluded to prevent data leakage.
 
@@ -176,7 +176,7 @@ At inference time, a test query $q$ with multiple connected training anchors $T(
     \hat{y}_q = \frac{1}{|T(q)|} \sum_{t \in T(q)} \left( y_t - \Delta \hat{y}_{t, q} \right), \qquad \sigma_q = \sqrt{\frac{1}{|T(q)| - 1} \sum_{t \in T(q)} \left( \hat{y}_q^{(t)} - \hat{y}_q \right)^2}
 \end{equation}
 
-For each parent lead anchor $t$ with $N \ge 10$ connected candidate analogs in the test set, we evaluate lead optimization ranking performance via:
+For each parent lead anchor $t$ with $N \ge 10$ connected test analogs, we evaluate lead optimization ranking performance via:
 \begin{enumerate}
     \item \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$):}
     \begin{equation}
@@ -231,7 +231,7 @@ However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\te
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Global Pooled Spearman vs.\ Within-Series Lead-Optimization Spearman ($\bar{\rho}_{\text{series}}$).} Evaluated across 10,150 parent lead series ($N \ge 10$ candidate analogs). Pair Mode achieves decisive within-series SAR ranking advantage across all four GNN architectures.}
+\caption{\textbf{Global Pooled Spearman vs.\ Within-Series Lead-Optimization Spearman ($\bar{\rho}_{\text{series}}$).} Evaluated across 10,150 parent lead series ($N \ge 10$ test analogs). Pair Mode achieves decisive within-series SAR ranking advantage across all four GNN architectures.}
 \label{tab:spearman_comparison}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
@@ -248,7 +248,7 @@ However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\te
 The apparent discrepancy stems from the distinction between global dynamic range and localized SAR resolution:
 \begin{enumerate}
     \item In \textbf{global pooled $R_2$ Spearman}, training anchors span the full dynamic range of the assay ($\text{PAMPA}_{\text{norm}} \in [-8.0, -4.5]$). Injecting experimental ground truth $y_t^{\text{train}}$ into Single Mode's edge predictions ($\Delta \hat{y} = y_t^{\text{train}} - \hat{y}_q$) inflates global correlation, as inter-series anchor spread dominates overall variance.
-    \item In \textbf{within-series evaluation (Top-$K$ and $\bar{\rho}_{\text{series}}$)}, the anchor offset cancels out. Success depends entirely on correctly ordering candidate analogs $\{q_1, \dots, q_N\}$ differing by subtle modifications. Single Mode suffers from independent scalar noise that flips the relative order of top candidates. Pair Mode directly encodes the relational difference $[\mathbf{h}_t, \mathbf{h}_q, \mathbf{h}_t - \mathbf{h}_q, \mathbf{h}_t \odot \mathbf{h}_q]$, accurately separating the true hits.
+    \item In \textbf{within-series evaluation (Top-$K$ and $\bar{\rho}_{\text{series}}$)}, the anchor offset cancels out. Success depends entirely on correctly ordering test analogs $\{q_1, \dots, q_N\}$ differing by subtle modifications. Single Mode suffers from independent scalar noise that flips the relative order of top analogs. Pair Mode directly encodes the relational difference $[\mathbf{h}_t, \mathbf{h}_q, \mathbf{h}_t - \mathbf{h}_q, \mathbf{h}_t \odot \mathbf{h}_q]$, accurately separating the true hits.
 \end{enumerate}
 
 Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~\ref{fig:topk_distribution}):
@@ -261,7 +261,7 @@ Across all 10,150 lead optimization campaigns in the 10-fold test split (Figure~
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.9\textwidth]{figures/fig4.pdf}
-\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} 10-fold cross-validation Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ candidate analogs per series). Shaded envelopes denote $\pm 1$ SD across independent cross-validation folds. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, Pair Mode provides consistent, statistically significant candidate retrieval boosts.}
+\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} 10-fold cross-validation Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ test analogs per series). Shaded envelopes denote $\pm 1$ SD across independent cross-validation folds. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, Pair Mode provides consistent, statistically significant hit retrieval boosts.}
 \label{fig:topk_distribution}
 \end{figure*}
 
@@ -321,7 +321,7 @@ By decomposing matched pairs into specific chemical axes, MacroMMP provides inte
 In real-world drug discovery campaigns where synthesis capacity is limited to 1--3 analogs per design cycle, reporting only global Spearman correlations or scalar MAE is misleading. Our findings demonstrate that:
 \begin{enumerate}
     \item \textbf{Always evaluate within-series metrics ($\bar{\rho}_{\text{series}}$ and Top-$K$):} Global pooled metrics are heavily confounded by inter-series anchor spread.
-    \item \textbf{Deploy Pairwise modeling for lead optimization:} Pair Mode delivers a $2.5\times$ higher probability of identifying top candidates than direct scalar models.
+    \item \textbf{Deploy Pairwise modeling for lead optimization:} Pair Mode delivers a $2.5\times$ higher probability of identifying top-permeable analogs than direct scalar models.
     \item \textbf{Use multi-anchor consensus spread to filter virtual libraries:} Discarding predictions with $\sigma_{\text{spread}} > 0.10\log$ eliminates over $60\%$ of high-error outliers.
 \end{enumerate}
 
@@ -333,7 +333,7 @@ In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecu
 
 Across 5,426 cyclic peptides and four diverse GNN backbones under 10-fold cross-validation, Pair Mode demonstrates:
 \begin{enumerate}
-    \item Statistically decisive superiority in retrieving top lead-optimization candidates (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 candidate series).
+    \item Statistically decisive superiority in retrieving top lead-optimization analogs (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 test series).
     \item A marked within-series rank correlation advantage ($\bar{\rho}_{\text{series}} = 0.898$ vs.\ $0.859$, $p < 10^{-4}$).
     \item An 18/20 win rate on boutique literature libraries ($N \le 670$).
     \item Complete empirical invariance against inter-laboratory assay calibration shifts ($\delta = \pm 1.0\log$).
