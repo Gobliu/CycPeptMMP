@@ -113,14 +113,20 @@ Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 &
 \end{table}
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
-As summarized in Table~\ref{tab:dataset_summary}, we construct 8 disjoint subgraphs from the 7 curated literature sources, where each subgraph is strictly confined within the same experimental subset and sequence length. Matched molecular pairs are defined using a domain-specific macrocyclic mutation distance $d(A, B) \le 3$, requiring paired peptides to share identical scaffold topology and sequence length $L$ (Figure~\ref{fig:fig1_taxonomy}a). 
 
-The mutation distance counts single-point transitions across four orthogonal modification axes, chosen to directly capture the primary synthetic strategies established in cyclic peptide medicinal chemistry for modulating membrane permeability: 
-(1) \textbf{backbone amide $N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$), which eliminates solvent-exposed hydrogen bond donors and pre-organizes shielded conformations; 
-(2) \textbf{stereochemical $\text{D}/\text{L}$ chiral inversion} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$), which toggles intramolecular hydrogen-bonding networks and backbone display; 
-(3) \textbf{side-chain substitution} (e.g., $\text{Ala} \leftrightarrow \text{Val}$), which tunes lipophilicity and steric shielding of the polar core; and 
-(4) \textbf{peptide/peptoid family swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$), which shifts nitrogen substitution patterns and alters backbone dynamics. 
-Together, this yields a rich matched-pair relational graph containing 323,883 canonical edges across the benchmark, isolating distinct chemical perturbation modes (Figure~\ref{fig:fig1_taxonomy}b).
+In cyclic peptide design, several empirical design principles and synthetic strategies have been established to improve passive membrane permeability~\cite{dougherty2019membrane,nielsen2017synthetic}. We formalize these modifications into four orthogonal \textbf{mutation axes} (Figure~\ref{fig:fig1_taxonomy}a):
+\begin{enumerate}
+    \item \textbf{Backbone amide $N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
+    \item \textbf{Stereochemical $\text{D}/\text{L}$ chiral inversion} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
+    \item \textbf{Side-chain substitution} (e.g., $\text{Ala} \leftrightarrow \text{Val}$): tunes overall lipophilicity and steric masking of the polar peptide core.
+    \item \textbf{Peptide/peptoid family swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
+\end{enumerate}
+
+\paragraph{Valid Matched Molecular Pair (MMP) Edges.}
+For any pair of cyclic peptides $(A, B)$, the per-residue distance $d_{\text{res}}$ counts single-point transitions along these four axes. We define a valid matched molecular pair edge if and only if: (1) peptides $A$ and $B$ share identical macrocyclic ring topology; (2) both peptides have the same sequence length $L$; and (3) the total mutation distance satisfies $d(A, B) = \sum_{k=1}^{L} d_{\text{res}}(r_A^k, r_B^k) \le 3$ (allowing up to three cumulative modification steps).
+
+\paragraph{Resulting Graph Scale and Disjoint Subgraphs.}
+Because valid MMP edges strictly require matching sequence length, scaffold topology, and experimental source, the global matched-pair relational graph naturally decomposes into 8 disjoint subgraphs across the 7 literature datasets (Table~\ref{tab:dataset_summary}). Across the entire curated benchmark, this yields 323,883 canonical edges, providing an interpretable relational foundation for differential property learning (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
