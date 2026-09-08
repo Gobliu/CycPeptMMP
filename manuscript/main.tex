@@ -135,8 +135,15 @@ Because valid MMP edges are strictly restricted to pairs within the same literat
 \label{fig:fig1_taxonomy}
 \end{figure*}
 
-\subsection*{Dataset Splitting}
-We employ a 10-fold stratified cross-validation split grouped strictly by Structurally Unique ID (SUI, derived from core InChIKeys), ensuring that identical core structures and conformational clusters never span across training (80\%), validation (10\%), and test (10\%) folds. Within each of the 10 random seeds, folds are stratified simultaneously across both laboratory source and permeability quartiles ($\log P_{\text{app}}^{\text{norm}}$) to preserve both dataset proportions and property distributions. In addition, cross-source duplicate peptides (Naylor $\leftrightarrow$ Wang) are pinned to the training split across all 10 folds to prevent train/test leakage.
+\subsection*{Dataset Splitting and Evaluation Regimes}
+We evaluate all models under 10-fold cross-validation (80\% train, 10\% validation, 10\% test). To balance both dataset representation and property distributions across folds, data are stratified by discretizing continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) into quartiles within each literature source. Cross-source duplicate peptides (Naylor $\leftrightarrow$ Wang) are assigned to the training split across all folds to prevent data leakage.
+
+Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$) and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
+\begin{itemize}
+    \item \textbf{Training Pairs ($R_1$):} Both endpoints belong to the training set ($A, B \in \mathcal{D}_{\text{train}}$), used for model parameter optimization.
+    \item \textbf{Regime $R_2$ (Train--Test / Simulated Lead Optimization):} One peptide is a confirmed training anchor ($t \in \mathcal{D}_{\text{train}}$ with known experimental permeability $y_t$) and the other is an unseen test candidate ($q \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{t,q} = y_t - \hat{y}_q$.
+    \item \textbf{Regime $R_3$ (Test--Test / De Novo Screening):} Both endpoints are unseen test candidates ($q_1, q_2 \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{q_1, q_2} = \hat{y}_{q_1} - \hat{y}_{q_2}$.
+\end{itemize}
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
@@ -167,14 +174,7 @@ Models are trained using Mean Squared Error (MSE) loss with AdamW optimizer, cos
 \label{fig:fig2_architecture}
 \end{figure*}
 
-\subsection*{Evaluation Regimes and Decision Metrics}
-
-\paragraph{Evaluation Regimes.}
-In accordance with matched molecular pair evaluation protocols~\cite{tynes2021pairwise}, test pairs are strictly partitioned into:
-\begin{itemize}
-    \item \textbf{Regime $R_2$ (Simulated Lead Optimization):} One peptide is a confirmed training anchor ($t \in \mathcal{D}_{\text{train}}$ with known experimental permeability $y_t$), and the other is a test candidate query ($q \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{t,q} = y_t - \hat{y}_q$.
-    \item \textbf{Regime $R_3$ (De Novo Library Screening):} Both endpoints are unseen test peptides ($q_1, q_2 \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{q_1, q_2} = \hat{y}_{q_1} - \hat{y}_{q_2}$.
-\end{itemize}
+\subsection*{Decision Metrics and Uncertainty Quantification}
 
 \paragraph{Multi-Anchor Consensus Reconstruction ($y_{\text{test}}$).}
 At inference time, a test query $q$ with multiple connected training anchors $T(q) = \{t_1, t_2, \dots, t_M\} \subset \mathcal{D}_{\text{train}}$ receives individual predictions $\hat{y}_q^{(m)} = y_{t_m} - \Delta \hat{y}_{t_m, q}$. The consensus scalar prediction and uncertainty estimate are:
@@ -367,7 +367,6 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
     \item \textbf{RWSE:} Random Walk Structural Encodings
     \item \textbf{SAR:} Structure--Activity Relationship
     \item \textbf{MAE:} Mean Absolute Error
-    \item \textbf{SUI:} Stratified Unique InChIKey
 \end{itemize}
 
 ---
