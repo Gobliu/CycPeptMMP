@@ -120,7 +120,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{itemize}
 
-For any pair of cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(r_A^k, r_B^k)$ counts how many modifications occur at residue position $k$. Two peptides form a valid matched pair edge when: (1) they originate from the same experimental literature source; (2) they share identical ring topology and sequence length $L$; and (3) the total distance satisfies $d(A, B) = \sum_{k=1}^{L} d(r_A^k, r_B^k) \le 3$ (at most three modifications in total).
+For any pair of cyclic peptides $(A, B)$ of length $L$, the per-residue distance $d(r_A^k, r_B^k)$ counts how many modifications occur at residue position $k$. Two peptides form a valid matched pair edge when: (1) they are from the same literature source; (2) they share identical ring topology and sequence length $L$; and (3) the total distance satisfies $d(A, B) = \sum_{k=1}^{L} d(r_A^k, r_B^k) \le 3$ (at most three modifications in total).
 
 Because valid MMP edges are strictly restricted to pairs within the same literature source, sequence length, and scaffold topology, the global matched-pair relational graph naturally decomposes into 8 disjoint subgraphs across the 7 literature datasets (Table~\ref{tab:dataset_summary}). Across the entire curated benchmark, this yields 323,883 canonical edges, providing an interpretable relational foundation for differential property learning (Figure~\ref{fig:fig1_taxonomy}b).
 
