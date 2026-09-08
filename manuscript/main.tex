@@ -134,12 +134,13 @@ Because valid MMP edges are strictly restricted to pairs within the same literat
 \subsection*{Dataset Splitting and Evaluation Regimes}
 We evaluate all models under 10-fold cross-validation (80\% train, 10\% validation, 10\% test). To balance both dataset representation and property distributions across folds, data are stratified by discretizing continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) into quartiles within each literature source.
 
-Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$) and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
+Once peptide nodes are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched-pair edges naturally divide into distinct evaluation regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
-    \item \textbf{Training Pairs ($R_1$):} Both endpoints belong to the training set ($A, B \in \mathcal{D}_{\text{train}}$), used for model parameter optimization.
-    \item \textbf{Regime $R_2$ (Train--Test / Simulated Lead Optimization):} One peptide is a confirmed training anchor ($t \in \mathcal{D}_{\text{train}}$ with known experimental permeability $y_t$) and the other is an unseen test candidate ($q \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{t,q} = y_t - \hat{y}_q$.
-    \item \textbf{Regime $R_3$ (Test--Test / De Novo Screening):} Both endpoints are unseen test candidates ($q_1, q_2 \in \mathcal{D}_{\text{test}}$). Predicted difference: $\Delta \hat{y}_{q_1, q_2} = \hat{y}_{q_1} - \hat{y}_{q_2}$.
+    \item \textbf{Training Pairs ($R_1$):} Both endpoints belong to the training set ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{train}}$), used for model parameter optimization.
+    \item \textbf{Regime $R_2$ (Train--Candidate / Simulated Lead Optimization):} One peptide is a confirmed training anchor ($t \in \mathcal{D}_{\text{train}}$ with known experimental permeability $y_t$) and the other is an unseen query candidate. This yields $R_2^{\text{val}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{val}}$) for validation monitoring and early stopping, and $R_2^{\text{test}}$ ($\mathcal{D}_{\text{train}} \leftrightarrow \mathcal{D}_{\text{test}}$) for lead-optimization test evaluation.
+    \item \textbf{Regime $R_3$ (Candidate--Candidate / De Novo Screening):} Both endpoints are unseen query candidates without an anchor. This yields $R_3^{\text{val}}$ ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{val}}$) and $R_3^{\text{test}}$ ($\mathcal{D}_{\text{test}} \leftrightarrow \mathcal{D}_{\text{test}}$) for unanchored de novo ranking.
 \end{itemize}
+Cross-pairs bridging validation and test sets ($\mathcal{D}_{\text{val}} \leftrightarrow \mathcal{D}_{\text{test}}$) are excluded to prevent data leakage.
 
 \subsection*{Siamese Network Architecture and Exact Anti-Symmetric Head}
 
