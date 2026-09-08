@@ -167,9 +167,9 @@ using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$.
 
 \subsection*{Training Loss Functions}
 
-Experimental PAMPA values are normalized to $[-1, 1]$ (corresponding to experimental $\log P_{\text{app}}$ in $[-8, -4]$). In this normalized scale, $y = -1$ corresponds to the lower assay detection limit (impermeable, true value $y^* \le -1$) and $y = +1$ corresponds to the upper assay detection limit (highly permeable, true value $y^* \ge +1$). To incorporate this one-sided physical constraint, both Single and Pair modes use a leaky censored mean squared error loss with down-weighting factor $\alpha = 0.1$.
+To account for assay detection limits at the normalized boundaries $y \in \{-1, +1\}$, both Single and Pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ provides a soft regularizing penalty that accommodates predictions beyond assay limits while preventing unbounded drift ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
 
-In Single Mode, for a mini-batch of $N$ peptides, the loss is:
+In Single Mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch of $N$ peptides, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{single}} = \frac{1}{N} \sum_{i=1}^N r_i^2
 \end{equation}
@@ -181,7 +181,7 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In Pair Mode, pairwise censoring is determined by the endpoint detection bounds of the individual peptides in the pair $(i, j)$. When one peptide reaches an assay limit ($y_i \in \{-1, 1\}$ or $y_j \in \{-1, 1\}$), the observed difference $\Delta y_{ij} = y_i - y_j$ acts as a one-sided bound on the true difference $\Delta y_{ij}^*$. Specifically, $\Delta y_{ij}$ is an upper bound on $\Delta y_{ij}^*$ if $y_i = -1$ or $y_j = +1$, and a lower bound if $y_i = +1$ or $y_j = -1$. Pairs where both endpoints are clamped carry no directional gradient and are excluded from training. For a mini-batch of $N$ pairs, the loss is:
+In Pair Mode, pairwise censoring is determined by the endpoint detection bounds of individual peptides in the pair $(i, j)$. When one peptide reaches an assay limit ($y_i \in \{-1, 1\}$ or $y_j \in \{-1, 1\}$), the observed difference $\Delta y_{ij} = y_i - y_j$ acts as a one-sided bound on the true difference $\Delta y_{ij}^*$. Specifically, $\Delta y_{ij}$ is an upper bound on $\Delta y_{ij}^*$ if $y_i = -1$ or $y_j = +1$, and a lower bound if $y_i = +1$ or $y_j = -1$. Pairs where both endpoints are clamped carry no directional gradient and are excluded from training. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch of $N$ pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{N} \sum_{(i, j)} r_{ij}^2
 \end{equation}
