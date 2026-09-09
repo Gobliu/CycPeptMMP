@@ -196,16 +196,9 @@ where the pairwise censored residual $r_{ij}$ is:
 
 \subsection*{Data Sampling}
 
-In single mode, data sampling operates on individual peptides (nodes): each training epoch shuffles all training peptides $\mathcal{V}_{\text{train}}$ without replacement and partitions them into mini-batches of size $N$, completing one full pass over the training set in $\lceil |\mathcal{V}_{\text{train}}| / N \rceil$ steps.
+In single mode, data sampling operates on individual peptides: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
 
-In pair mode, training operates on matched peptide pairs (edges). Because edge count scales quadratically with node density ($\mathcal{O}(|\mathcal{V}|^2)$), uniform edge sampling ($\text{Uniform}(\mathcal{E})$) introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and starve smaller series of gradient updates.
-
-To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses a \textbf{node-uniform pair sampling} strategy:
-\begin{enumerate}
-    \item Sample anchor peptides $i \in \mathcal{V}_{\text{train}}$ in the same shuffled order as single mode.
-    \item For each anchor peptide $i$, draw a single incident edge $(i, j)$ uniformly at random from its local matched neighbors $\mathcal{N}(i)$.
-\end{enumerate}
-By anchoring edge selection to single-mode node traversal, each training peptide is visited exactly once as an anchor $i$ and approximately once as a partner $j$ (providing $\sim 2$ backbone exposures per peptide per epoch compared to $1$ in single mode). This keeps the probability of sampling from any literature source strictly proportional to its node count ($|\mathcal{V}_S| / |\mathcal{V}_{\text{total}}|$), preserving dataset balance and matching the $\lceil |\mathcal{V}_{\text{train}}| / N \rceil$ per-epoch gradient step budget of single mode.
+In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner ($\sim 2$ backbone exposures per epoch compared to $1$ in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode.
 
 \subsection*{Training and Implementation Details}
 
