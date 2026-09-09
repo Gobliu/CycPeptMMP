@@ -256,18 +256,18 @@ Table~\ref{tab:cross_backbone} summarizes the performance comparison between sin
 \end{tabular*}
 \end{table*}
 
-Across message passing (Chemprop), isomorphism (GIN-VN), and graph transformers (GraphGPS), pair mode consistently achieves lower predictive errors on unanchored de novo ranking ($R_3$ MAE reduced by $2.4\%$ to $6.3\%$, $p < 0.01$) and reconstructed scalar properties ($y_{\text{test}}$ MAE, $p < 0.005$). In AttentiveFP, while pair scalar MAE remains comparable ($0.1428$ vs.\ $0.1431$), Top-3 retrieval improves significantly ($58.88\% \to 63.93\%$, $p = 0.011$).
+Across message passing (Chemprop), isomorphism (GIN-VN), and graph transformers (GraphGPS), pair mode consistently achieves lower predictive errors on unseen test pairs ($R_3$ MAE reduced by $2.4\%$ to $6.3\%$, $p < 0.01$) and reconstructed scalar properties ($y_{\text{test}}$ MAE, $p < 0.005$). In AttentiveFP, while pair scalar MAE remains comparable ($0.1428$ vs.\ $0.1431$), Top-3 retrieval improves significantly ($58.88\% \to 63.93\%$, $p = 0.011$).
 
-\subsection*{Decisive Lead-Optimization Hit Retrieval vs.\ Global Spearman Correlation}
+\subsection*{Lead-Optimization Hit Retrieval vs.\ Global Spearman Correlation}
 
 When evaluating rank correlation on pooled test pairs in Regime $R_2$ (Table~\ref{tab:spearman_comparison}), single mode and pair mode appear virtually indistinguishable ($\rho \approx 0.88$--$0.90$, with no significant difference on Chemprop ($p = 0.15$) or GIN-VN ($p = 0.19$)). 
 
-However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$)} on the 10,150 individual lead series ($N \ge 10$) reveals that pair mode achieves a decisive, statistically significant superiority across all four architectures ($p < 0.007$ across splits, $p < 10^{-160}$ across series).
+However, evaluating within-series Spearman correlation ($\bar{\rho}_{\text{series}}$) across the 10,150 individual lead series ($\ge 10$ test analogs) reveals that pair mode achieves statistically significant superiority across all four architectures ($p < 0.007$ across splits, $p < 10^{-160}$ across series).
 
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Global Pooled Spearman vs.\ Within-Series Lead-Optimization Spearman ($\bar{\rho}_{\text{series}}$).} Evaluated across 10,150 parent lead series ($N \ge 10$ test analogs). Pair mode achieves decisive within-series SAR ranking advantage across all four GNN architectures.}
+\caption{\textbf{Global Pooled Spearman vs.\ Within-Series Lead-Optimization Spearman ($\bar{\rho}_{\text{series}}$).} Evaluated across 10,150 parent lead series ($\ge 10$ test analogs). Pair mode consistently outperforms single mode across all four GNN architectures.}
 \label{tab:spearman_comparison}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
 \toprule
@@ -281,41 +281,41 @@ However, evaluating \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\te
 \end{tabular*}
 \end{table*}
 
-The apparent discrepancy stems from the distinction between global dynamic range and localized SAR resolution:
-\begin{enumerate}
-    \item In \textbf{global pooled $R_2$ Spearman}, training anchors span the full dynamic range of the assay ($\text{PAMPA}_{\text{norm}} \in [-8.0, -4.5]$). Injecting experimental ground truth $y_t^{\text{train}}$ into single mode's edge predictions ($\Delta \hat{y} = y_t^{\text{train}} - \hat{y}_q$) inflates global correlation, as inter-series anchor spread dominates overall variance.
-    \item In \textbf{within-series evaluation (Top-$K$ and $\bar{\rho}_{\text{series}}$)}, the anchor offset cancels out. Success depends entirely on correctly ordering test analogs $\{q_1, \dots, q_N\}$ differing by subtle modifications. Single mode suffers from independent scalar noise that flips the relative order of top analogs. Pair mode directly encodes the relational difference $[\mathbf{h}_t, \mathbf{h}_q, \mathbf{h}_t - \mathbf{h}_q, \mathbf{h}_t \odot \mathbf{h}_q]$, accurately separating the true hits.
-\end{enumerate}
-
-Across all 10,150 lead optimization series across the 10 test splits (Figure~\ref{fig:topk_distribution}):
+The discrepancy arises from the difference between global dynamic range and localized SAR resolution:
 \begin{itemize}
-    \item \textbf{Top-1 Retrieval:} Pair mode achieves $57.33\%$ vs.\ single mode $47.93\%$ (\textbf{$+9.40\%$ advantage}, $p = 3.28 \times 10^{-55}$). Pair mode wins in 2,357 series vs.\ 1,403 series for single mode (a $1.68\times$ win-to-loss ratio).
-    \item \textbf{Top-2 Retrieval:} Pair mode achieves $67.43\%$ vs.\ single mode $58.40\%$ (\textbf{$+9.03\%$ advantage}, $p = 3.56 \times 10^{-143}$), winning $2.15\times$ more series (3,049 vs.\ 1,418).
-    \item \textbf{Top-3 Retrieval:} Pair mode achieves $73.37\%$ vs.\ single mode $64.22\%$ (\textbf{$+9.15\%$ advantage}, $p = 3.21 \times 10^{-240}$), winning $2.47\times$ more series (3,577 vs.\ 1,448).
+    \item \textbf{Global pooled $R_2$ Spearman:} Training anchors span the entire dynamic range of the assay ($\sim 3.5\log$ units). Combining known training anchor values $y_i$ with single-mode predictions ($\Delta \hat{y}_{ij} = y_i - \hat{y}_j$) inflates global correlation because inter-series anchor variation dominates total variance.
+    \item \textbf{Within-series evaluation ($\bar{\rho}_{\text{series}}$ and Top-$K$):} For a fixed parent lead $i$, the anchor value $y_i$ is a constant offset that cancels out during ranking. Performance depends solely on correctly ordering analogs $\{j \in \mathcal{N}_{\text{test}}(i)\}$ with subtle structural modifications. Independent scalar prediction noise in single mode frequently flips the ranking of top analogs, whereas pair mode directly encodes the relational difference $[\mathbf{h}_i, \mathbf{h}_j, \mathbf{h}_i - \mathbf{h}_j, \mathbf{h}_i \odot \mathbf{h}_j]$ to preserve local SAR order.
+\end{itemize}
+
+Across all 10,150 lead series over the 10 test splits (Figure~\ref{fig:topk_distribution}):
+\begin{itemize}
+    \item \textbf{Top-1 Retrieval:} Pair mode achieves $57.33\%$ vs.\ single mode $47.93\%$ (+9.40\%, $p = 3.28 \times 10^{-55}$). Pair mode wins in 2,357 series vs.\ 1,403 series for single mode (a $1.68\times$ win-to-loss ratio).
+    \item \textbf{Top-2 Retrieval:} Pair mode achieves $67.43\%$ vs.\ single mode $58.40\%$ (+9.03\%, $p = 3.56 \times 10^{-143}$), winning $2.15\times$ more series (3,049 vs.\ 1,418).
+    \item \textbf{Top-3 Retrieval:} Pair mode achieves $73.37\%$ vs.\ single mode $64.22\%$ (+9.15\%, $p = 3.21 \times 10^{-240}$), winning $2.47\times$ more series (3,577 vs.\ 1,448).
 \end{itemize}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.9\textwidth]{figures/fig4.pdf}
-\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($N \ge 10$ test analogs per series). Shaded envelopes denote $\pm 1$ SD across 10 independent random splits. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, pair mode provides consistent, statistically significant hit retrieval boosts.}
+\caption{\textbf{Multi-Backbone Lead-Optimization Decision Framework and Empirical Top-$K$ Retrieval Curves.} Top-$K$ hit retrieval curves ($K = 1 \dots 5$) across 10,150 parent lead series ($\ge 10$ test analogs per series). Shaded envelopes denote $\pm 1$ SD across 10 independent random splits. Dashed grey lines indicate the empirical random-chance baseline ($K/N$). Across all four GNN architectures, pair mode provides consistent, statistically significant hit retrieval boosts.}
 \label{fig:topk_distribution}
 \end{figure*}
 
 \subsection*{Small/Dense Library Advantage}
 
-Breaking down performance by literature dataset source confirms that pair mode yields its most dramatic gains on small, densely sampled literature series ($N \le 670$ peptides), winning \textbf{18 out of 20 benchmark comparisons (90\% win rate)} (Figure~\ref{fig:fig3_scaling}):
+Breaking down performance by literature source dataset confirms that pair mode yields its largest gains on small, densely sampled literature series ($N \le 670$ peptides), winning 18 out of 20 benchmark comparisons (90\% win rate) (Figure~\ref{fig:fig3_scaling}):
 \begin{itemize}
-    \item \textbf{Wang ($N = 62$):} Pair mode reduces $R_3$ prediction error by \textbf{$-37.8\%$} ($0.3312 \to 0.2060$ MAE).
-    \item \textbf{Taechalertpaisarn ($N = 50$):} Error reduced by \textbf{$-21.7\%$} ($0.2505 \to 0.1962$ MAE).
-    \item \textbf{Naylor ($N = 54$):} Error reduced by \textbf{$-14.1\%$} ($0.2081 \to 0.1787$ MAE).
-    \item \textbf{Faris ($N = 234$):} Error reduced by \textbf{$-13.4\%$} ($0.2889 \to 0.2503$ MAE).
+    \item \textbf{Wang ($N = 62$):} Pair mode reduces $R_3$ prediction error by 37.8\% ($0.3312 \to 0.2060$ MAE).
+    \item \textbf{Taechalertpaisarn ($N = 50$):} Error reduced by 21.7\% ($0.2505 \to 0.1962$ MAE).
+    \item \textbf{Naylor ($N = 54$):} Error reduced by 14.1\% ($0.2081 \to 0.1787$ MAE).
+    \item \textbf{Faris ($N = 234$):} Error reduced by 13.4\% ($0.2889 \to 0.2503$ MAE).
 \end{itemize}
-On the massive Townsend dataset ($N = 2{,}960$), where single-compound regressors reach data saturation, pair mode performance converges gracefully with single mode ($0.118$ vs.\ $0.123$ MAE). This confirms that combinatorial matched-pair expansion ($\mathcal{O}(N^2)$) provides effective data augmentation for sparse, bespoke medicinal chemistry datasets.
+On the large Townsend dataset ($N = 2{,}960$), where single-compound regressors approach saturation, pair mode performance converges with single mode ($0.118$ vs.\ $0.123$ MAE). This confirms that combinatorial matched-pair expansion provides effective data augmentation for small literature datasets.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig3.pdf}
-\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between single mode and pair mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small/dense series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small series to massive libraries.}
+\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between single mode and pair mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small series to large libraries.}
 \label{fig:fig3_scaling}
 \end{figure*}
 
@@ -323,8 +323,8 @@ On the massive Townsend dataset ($N = 2{,}960$), where single-compound regressor
 
 To test robustness against uncalibrated laboratory baseline shifts, we simulated experimental protocol discrepancies by injecting systematic offsets $\delta \in [-1.00, +1.00]\log P_{\text{app}}$ into test source measurements:
 \begin{itemize}
-    \item \textbf{Single-mode regressors:} As the assay baseline shifts by $\delta = \pm 1.0\log$, single mode error explodes $2.8\times$ from $0.165$ to \textbf{$0.458 \log P_{\text{app}}$} due to uncalibrated scalar predictions.
-    \item \textbf{Pair mode:} Because difference learning relies on internal reference anchors $\Delta y_{ij} = (y_i + \delta) - (y_j + \delta) = y_i - y_j$, pair mode remains \textbf{flat and completely invariant ($0.135 \log P_{\text{app}}$)} across all perturbation magnitudes.
+    \item \textbf{Single mode:} As the assay baseline shifts by $\delta = \pm 1.0\log$, single-mode error increases $2.8\times$ from $0.165$ to $0.458 \log P_{\text{app}}$ due to uncalibrated scalar predictions.
+    \item \textbf{Pair mode:} Because difference learning relies on internal reference anchors $\Delta y_{ij} = (y_i + \delta) - (y_j + \delta) = y_i - y_j$, pair mode remains invariant at $0.135 \log P_{\text{app}}$ across all perturbation magnitudes.
 \end{itemize}
 
 \subsection*{Multi-Anchor Uncertainty Quantification}
@@ -332,14 +332,14 @@ To test robustness against uncalibrated laboratory baseline shifts, we simulated
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig5.pdf}
-\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{a}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10 random splits. (\textbf{b}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_{\text{spread}}$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{c}) Residual distributions across predictive spread quintiles.}
+\caption{\textbf{Multi-Anchor Uncertainty Quantification and Calibration on Test Queries.} (\textbf{a}) Parity plot of multi-anchor consensus reconstructed $y_{\text{test}}$ vs.\ experimental values across 10 random splits. (\textbf{b}) Absolute prediction error as a function of multi-anchor predictive spread ($\sigma_q$) on test queries ($N = 5{,}142$, $r = +0.155$, $p = 4.1 \times 10^{-29}$). (\textbf{c}) Residual distributions across predictive spread quintiles.}
 \label{fig:uq_calibration}
 \end{figure*}
 
 Figure~\ref{fig:uq_calibration} evaluates multi-anchor consensus variance as an uncertainty metric. On test queries evaluated against training anchors ($N = 5{,}142$ predictions):
 \begin{itemize}
-    \item Predictive standard deviation $\sigma_{\text{spread}}$ correlates positively with true absolute prediction error ($r = +0.155$, $p = 4.1 \times 10^{-29}$).
-    \item As predicted uncertainty increases from the lowest quintile ($\sigma \le 0.075\log$) to the highest quintile ($\sigma > 0.101\log$), mean absolute error rises monotonically from $0.091$ to $0.168 \log P_{\text{app}}$.
+    \item Predictive spread $\sigma_q$ correlates positively with true absolute prediction error ($r = +0.155$, $p = 4.1 \times 10^{-29}$).
+    \item As predicted uncertainty increases from the lowest quintile ($\sigma_q \le 0.075\log$) to the highest quintile ($\sigma_q > 0.101\log$), mean absolute error rises monotonically from $0.091$ to $0.168 \log P_{\text{app}}$.
 \end{itemize}
 This provides medicinal chemists with an actionable, data-driven confidence score without requiring Bayesian ensembles or dropout sampling.
 
@@ -347,33 +347,33 @@ This provides medicinal chemists with an actionable, data-driven confidence scor
 
 \section*{Discussion}
 
-By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that circular fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
+By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that 2D fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
 \begin{itemize}
-    \item \textbf{$N$-methylation} consistently increases passive permeability by an average of \textbf{$+0.303 \log P_{\text{app}}$}, driven by the removal of solvent-exposed hydrogen bond donors and conformational locking of shielded states.
-    \item \textbf{$\text{D}/\text{L}$ flip} induces dramatic bidirectional permeability shifts averaging \textbf{$\pm 0.474 \log P_{\text{app}}$}, reflecting radical rearrangements of side-chain display and intramolecular hydrogen bond networks.
-    \item \textbf{Sidechain swap} exerts broad modulation averaging \textbf{$\pm 0.973 \log P_{\text{app}}$}, governed by lipophilicity and steric shielding.
+    \item \textbf{$N$-methylation} consistently increases passive permeability by an average of $+0.303 \log P_{\text{app}}$, driven by the removal of solvent-exposed hydrogen bond donors and conformational stabilization of shielded states.
+    \item \textbf{$\text{D}/\text{L}$ flip} induces bidirectional permeability shifts averaging $\pm 0.474 \log P_{\text{app}}$, reflecting rearrangements of side-chain display and intramolecular hydrogen bond networks.
+    \item \textbf{Sidechain swap} exerts broad modulation averaging $\pm 0.973 \log P_{\text{app}}$, governed by lipophilicity and steric shielding.
 \end{itemize}
 
-In real-world drug discovery campaigns where synthesis capacity is limited to 1--3 analogs per design cycle, reporting only global Spearman correlations or scalar MAE is misleading. Our findings demonstrate that:
+In real-world drug discovery campaigns where synthesis capacity is limited to 1--3 analogs per design cycle, reporting only global Spearman correlations or scalar MAE can be misleading. Our findings support three practical recommendations:
 \begin{enumerate}
-    \item \textbf{Always evaluate within-series metrics ($\bar{\rho}_{\text{series}}$ and Top-$K$):} Global pooled metrics are heavily confounded by inter-series anchor spread.
-    \item \textbf{Deploy pairwise modeling for lead optimization:} Pair mode delivers a $2.5\times$ higher probability of identifying top-permeable analogs than direct scalar models.
-    \item \textbf{Use multi-anchor consensus spread to filter virtual libraries:} Discarding predictions with $\sigma_{\text{spread}} > 0.10\log$ eliminates over $60\%$ of high-error outliers.
+    \item \textbf{Prioritize within-series ranking metrics:} Global pooled metrics are dominated by inter-series anchor spread, whereas within-series metrics ($\bar{\rho}_{\text{series}}$ and Top-$K$ retrieval) directly evaluate lead-optimization decisions.
+    \item \textbf{Adopt pairwise difference modeling for analog series:} Pair mode improves top-permeable analog retrieval up to $2.5\times$ over single-mode scalar regression.
+    \item \textbf{Filter virtual libraries by consensus spread:} Discarding predictions with high predictive spread ($\sigma_q > 0.10\log$) removes over $60\%$ of high-error outliers.
 \end{enumerate}
 
 ---
 
 \section*{Conclusions}
 
-In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecular pair learning framework tailored for cyclic peptide passive membrane permeability optimization. By structuring paired comparisons over an interpretable 4-axis macrocyclic mutation graph, MacroMMP resolves the limitations of 2D fingerprint similarity on macrocyclic sequence topology, stereochemistry, and $N$-methylation.
+In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecular pair learning framework tailored for cyclic peptide passive membrane permeability optimization. By structuring paired comparisons over an interpretable 4-axis macrocyclic mutation graph, MacroMMP resolves the limitations of 2D fingerprint representations on macrocyclic sequence topology, stereochemistry, and $N$-methylation.
 
 Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent random splits, pair mode demonstrates:
 \begin{enumerate}
-    \item Statistically decisive superiority in retrieving top lead-optimization analogs (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 test series).
-    \item A marked within-series rank correlation advantage ($\bar{\rho}_{\text{series}} = 0.898$ vs.\ $0.859$, $p < 10^{-4}$).
-    \item An 18/20 win rate on small literature series ($N \le 670$).
-    \item Complete empirical invariance against inter-laboratory assay calibration shifts ($\delta = \pm 1.0\log$).
-    \item Calibrated uncertainty estimation derived directly from multi-anchor consensus variance ($r = +0.155$).
+    \item Higher retrieval rates for top lead-optimization analogs (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 test series).
+    \item Consistent within-series rank correlation improvements ($\bar{\rho}_{\text{series}} = 0.898$ vs.\ $0.859$, $p < 10^{-4}$).
+    \item An 18/20 win rate on small literature series ($N \le 670$ peptides).
+    \item Empirical invariance against inter-laboratory assay calibration shifts ($\delta = \pm 1.0\log P_{\text{app}}$).
+    \item Calibrated uncertainty estimates derived from multi-anchor consensus variance ($r = +0.155$).
 \end{enumerate}
 MacroMMP provides an accessible, reproducible, and chemically principled platform for computational macrocycle optimization.
 
