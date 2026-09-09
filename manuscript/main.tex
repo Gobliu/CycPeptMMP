@@ -198,31 +198,34 @@ where the pairwise censored residual $r_{ij}$ is:
 
 In single mode, data sampling operates on individual peptides: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
 
-In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner ($\sim 2$ backbone exposures per epoch compared to $1$ in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode.
+In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode.
 
 \subsection*{Training and Implementation Details}
 
-All models are trained using the AdamW optimizer with a cosine annealing learning rate schedule and 2 warmup epochs ($\text{lr} \in [10^{-4}, 10^{-3}]$, with maximum learning rate $3 \times 10^{-4}$ for GraphGPS). Models are trained with a mini-batch size of 50 and early stopping on validation loss with a patience of 100 epochs (up to 1,000 maximum epochs). To isolate the effect of pairwise relational learning from raw parameter count, the single mode head width is scaled to match the parameter capacity ($\sim 1.6\text{ M}$ parameters) of the pair mode head over identical backbone representations ($d = 128$).
+All backbones use a standardized hidden dimension of $d = 128$ and follow their canonical layer depths (3 message-passing steps for Chemprop, 4 layers for GIN-VN and GraphGPS, and 2 layers with 2 timesteps for AttentiveFP). Training uses the AdamW optimizer with a cosine annealing schedule (decay over 2,000 epochs) and two warmup epochs, setting peak learning rates to each backbone's default ($3 \times 10^{-4}$ for GraphGPS and $10^{-3}$ for Chemprop, GIN-VN, and AttentiveFP). Mini-batch size is set to 50, and early stopping terminates training if validation loss fails to improve for 300 consecutive epochs (up to 5,000 maximum epochs).
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-At inference time, a test query peptide $q$ connected to a set of training anchors $T(q) \subset \mathcal{D}_{\text{train}}$ receives individual predictions from each anchor $t \in T(q)$ via $\hat{y}_q^{(t)} = y_t - \Delta \hat{y}_{t, q}$. The consensus scalar prediction and predictive uncertainty spread (for $|T(q)| \ge 2$) are:
-\begin{equation}
-    \hat{y}_q = \frac{1}{|T(q)|} \sum_{t \in T(q)} \hat{y}_q^{(t)}, \qquad \sigma_q = \sqrt{\frac{1}{|T(q)| - 1} \sum_{t \in T(q)} \left( \hat{y}_q^{(t)} - \hat{y}_q \right)^2}
-\end{equation}
+While models are trained on mean squared error for smooth gradient optimization, global evaluation reports Mean Absolute Error (MAE) for direct physical interpretability in $\log P_{\text{app}}$ units (following the same censored residual criteria), alongside standard global Spearman rank correlation across pooled test predictions.
 
-To simulate real-world lead optimization around confirmed training leads, we evaluate ranking fidelity across individual analog series. For each lead anchor $t$ with connected test analogs $\mathcal{C}(t)$ (evaluating all series with $|\mathcal{C}(t)| \ge 10$), performance is measured by:
+In lead optimization, accurate ranking is a practical objective to prioritize candidate analogs for synthesis. We measure ranking performance across individual analog series where the starting lead is a known training peptide and candidate analogs are unseen test peptides, excluding any starting leads with fewer than 10 connected test analogs. For each qualifying lead series:
 \begin{enumerate}
-    \item \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$):}
-    \begin{equation}
-        \bar{\rho}_{\text{series}} = \frac{1}{|\mathcal{S}|} \sum_{t \in \mathcal{S}} \text{Spearman}\left( \{\hat{y}_{q}\}_{q \in \mathcal{C}(t)}, \{y_{q}\}_{q \in \mathcal{C}(t)} \right)
-    \end{equation}
-    where $\mathcal{S}$ denotes the collection of qualifying lead series.
     \item \textbf{Top-$K$ Retrieval Hit Rate ($\text{Hit}@K$):}
     \begin{equation}
         \text{Hit}@K = \frac{\left| \text{Top-}K_{\text{predicted}} \cap \text{Top-}K_{\text{true}} \right|}{K}
     \end{equation}
+    which measures the fraction of true top-$K$ permeable analogs successfully identified for a given starting lead.
+    \item \textbf{Analog Series Spearman Correlation ($\bar{\rho}_{\text{series}}$):}
+    \begin{equation}
+        \bar{\rho}_{\text{series}} = \frac{1}{|\mathcal{S}|} \sum_{i \in \mathcal{S}} \text{Spearman}\left( \{\hat{y}_{j}\}_{j \in \mathcal{N}_{\text{test}}(i)}, \{y_{j}\}_{j \in \mathcal{N}_{\text{test}}(i)} \right)
+    \end{equation}
+    where $\mathcal{S}$ denotes the collection of qualifying lead series with at least 10 test analogs.
 \end{enumerate}
+
+To reconstruct absolute scalar permeability and quantify prediction uncertainty at test time, an unseen query peptide $q$ connected to reference training anchors $\mathcal{A}_q$ receives individual predictions $\hat{y}_q^{(i)} = y_i - \Delta \hat{y}_{iq}$ from each anchor $i \in \mathcal{A}_q$. The multi-anchor consensus prediction and predictive spread (for $|\mathcal{A}_q| \ge 2$) are computed as:
+\begin{equation}
+    \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)}, \qquad \sigma_q = \sqrt{\frac{1}{|\mathcal{A}_q| - 1} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2}
+\end{equation}
 
 ---
 
