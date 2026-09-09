@@ -206,17 +206,18 @@ All models are trained using the AdamW optimizer with a cosine annealing learnin
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-At inference time, a test query $q$ with multiple connected training anchors $T(q) = \{t_1, t_2, \dots, t_M\} \subset \mathcal{D}_{\text{train}}$ receives individual predictions $\hat{y}_q^{(m)} = y_{t_m} - \Delta \hat{y}_{t_m, q}$. The consensus scalar prediction and uncertainty estimate are:
+At inference time, a test query peptide $q$ connected to a set of training anchors $T(q) \subset \mathcal{D}_{\text{train}}$ receives individual predictions from each anchor $t \in T(q)$ via $\hat{y}_q^{(t)} = y_t - \Delta \hat{y}_{t, q}$. The consensus scalar prediction and predictive uncertainty spread (for $|T(q)| \ge 2$) are:
 \begin{equation}
-    \hat{y}_q = \frac{1}{|T(q)|} \sum_{t \in T(q)} \left( y_t - \Delta \hat{y}_{t, q} \right), \qquad \sigma_q = \sqrt{\frac{1}{|T(q)| - 1} \sum_{t \in T(q)} \left( \hat{y}_q^{(t)} - \hat{y}_q \right)^2}
+    \hat{y}_q = \frac{1}{|T(q)|} \sum_{t \in T(q)} \hat{y}_q^{(t)}, \qquad \sigma_q = \sqrt{\frac{1}{|T(q)| - 1} \sum_{t \in T(q)} \left( \hat{y}_q^{(t)} - \hat{y}_q \right)^2}
 \end{equation}
 
-For each parent lead anchor $t$ with $N \ge 10$ connected test analogs, we evaluate lead optimization ranking performance via:
+To simulate real-world lead optimization around confirmed training leads, we evaluate ranking fidelity across individual analog series. For each lead anchor $t$ with connected test analogs $\mathcal{C}(t)$ (evaluating all series with $|\mathcal{C}(t)| \ge 10$), performance is measured by:
 \begin{enumerate}
     \item \textbf{Within-Series Spearman Correlation ($\bar{\rho}_{\text{series}}$):}
     \begin{equation}
-        \bar{\rho}_{\text{series}} = \frac{1}{M} \sum_{t=1}^{M} \text{Spearman}\left( \{\hat{y}_{q}\}_{q \in \mathcal{C}(t)}, \{y_{q}\}_{q \in \mathcal{C}(t)} \right)
+        \bar{\rho}_{\text{series}} = \frac{1}{|\mathcal{S}|} \sum_{t \in \mathcal{S}} \text{Spearman}\left( \{\hat{y}_{q}\}_{q \in \mathcal{C}(t)}, \{y_{q}\}_{q \in \mathcal{C}(t)} \right)
     \end{equation}
+    where $\mathcal{S}$ denotes the collection of qualifying lead series.
     \item \textbf{Top-$K$ Retrieval Hit Rate ($\text{Hit}@K$):}
     \begin{equation}
         \text{Hit}@K = \frac{\left| \text{Top-}K_{\text{predicted}} \cap \text{Top-}K_{\text{true}} \right|}{K}
