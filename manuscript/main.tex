@@ -181,7 +181,7 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, pairs where both endpoints are clamped carry no useful information and are excluded during sampling from training and evaluation. When only one endpoint is clamped, the observed difference $\Delta y_{ij} = y_i - y_j$ acts as a one-sided bound. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch of $N$ pairs, the loss is:
+In pair mode, when a clamped endpoint is involved ($y_i \in \{-1, +1\}$ or $y_j \in \{-1, +1\}$), the observed difference must exceed experimental assay noise ($|\Delta y_{ij}| > 0.21$) to be retained during training, acting as a one-sided bound. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch of $N$ pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{N} \sum_{(i, j)} r_{ij}^2
 \end{equation}
