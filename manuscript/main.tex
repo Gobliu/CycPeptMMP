@@ -55,7 +55,7 @@ Computational property prediction offers an attractive solution, yet applying co
 \begin{enumerate}
     \item \textbf{High-Dimensional Subtlety vs.\ Scalar Noise:} In lead-optimization campaigns, closely related analogs around a confirmed hit often differ by single atomic modifications (e.g., a single methyl group or a single stereocenter flip) that shift permeability by modest increments ($\Delta \log P_{\text{app}} \approx 0.1$--$0.3$). Conventional single-compound regressors produce absolute predictions on a global scale, where subtle SAR signals are easily corrupted by random prediction variance ($\text{MAE} \approx 0.12$).
     \item \textbf{Severe Inter-Laboratory Assay Offsets:} Cyclic peptide permeability datasets in the literature originate from distinct academic and industrial laboratories with differing experimental protocols (e.g., lipid composition, cosolvent concentration, shaking speed, incubation time)~\cite{liu2025cycpeptmpdb}. These operational differences introduce systematic baseline shifts ($\delta = \pm 0.5$ to $1.0\log P_{\text{app}}$) between datasets, confounding direct scalar training.
-    \item \textbf{Data Scarcity in Boutique Series:} Individual literature studies typically report modest, highly focused synthetic series ($N = 50$--$600$ peptides)~\cite{naylor2020stereochemical,taechalertpaisarn2022conformation,furukawa2016cell}. Single-molecule models frequently overfit or fail to generalize across distinct chemical families.
+    \item \textbf{Data Scarcity in Small Series:} Individual literature studies typically report modest, highly focused synthetic series ($N = 50$--$600$ peptides)~\cite{naylor2020stereochemical,taechalertpaisarn2022conformation,furukawa2016cell}. Single-molecule models frequently overfit or fail to generalize across distinct chemical families.
 \end{enumerate}
 
 To address data scarcity and error cancellation in small molecules, pairwise difference regression has gained traction. Tynes et al.\ introduced Pairwise Difference Regression (PADRE)~\cite{tynes2021pairwise}, and Fralish \& Reker established pairwise learning paradigms for molecular property prediction~\cite{fralish2026pairwise,gao2023deepdelta}. Pairwise models transform the learning task from predicting scalar values $y$ to predicting relational property differences $\Delta y_{ij} = y_i - y_j$ between pairs of molecules $(i, j)$, quadratically expanding effective training samples ($\mathcal{O}(N^2)$) and algebraically cancelling static baseline offsets~\cite{tynes2021pairwise}.
@@ -71,7 +71,7 @@ In this work, we present \textbf{MacroMMP}, the first domain-specific matched mo
 \begin{enumerate}
     \item \textbf{A 4-Axis Macrocyclic Matched Pair Taxonomy:} We introduce a sequence-topology-aware distance metric defining matched pairs across four orthogonal chemical transformation axes ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap).
     \item \textbf{Decisive Lead-Optimization Hit Retrieval:} We evaluate simulated lead-optimization campaigns ($N = 10{,}150$ series) and demonstrate that pair mode delivers an average $+9.40\%$ gain in Top-1 retrieval ($p = 3.28 \times 10^{-55}$) and $+9.15\%$ in Top-3 retrieval ($p = 3.21 \times 10^{-240}$), while resolving the apparent paradox between global pooled Spearman correlations and localized SAR ranking.
-    \item \textbf{The Small/Dense Library Advantage:} We discover a 90\% win rate (18/20 wins) on boutique in-house series ($N \le 670$), demonstrating that combinatorial graph expansion provides its greatest predictive boost on small, high-density SAR libraries.
+    \item \textbf{The Small/Dense Library Advantage:} We discover a 90\% win rate (18/20 wins) on small literature series ($N \le 670$), demonstrating that combinatorial graph expansion provides its greatest predictive boost on small, high-density SAR libraries.
     \item \textbf{Protection Against Inter-Laboratory Assay Offsets:} We show that while scalar models suffer a $2.8\times$ error explosion under uncalibrated inter-lab shifts ($\delta \in [-1.0, +1.0]\log$), pair mode remains flat and invariant.
     \item \textbf{Multi-Anchor Uncertainty Quantification:} We demonstrate that the variance of multi-anchor consensus predictions serves as a well-calibrated confidence score ($r = +0.155$, $p = 4.1 \times 10^{-29}$).
 \end{enumerate}
@@ -194,6 +194,19 @@ where the pairwise censored residual $r_{ij}$ is:
     \end{cases}
 \end{equation}
 
+\subsection*{Data Sampling}
+
+In single mode, data sampling operates on individual peptides (nodes): each training epoch shuffles all training peptides $\mathcal{V}_{\text{train}}$ without replacement and partitions them into mini-batches of size $N$, completing one full pass over the training set in $\lceil |\mathcal{V}_{\text{train}}| / N \rceil$ steps.
+
+In pair mode, training operates on matched peptide pairs (edges). Because edge count scales quadratically with node density ($\mathcal{O}(|\mathcal{V}|^2)$), uniform edge sampling ($\text{Uniform}(\mathcal{E})$) introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and starve smaller series of gradient updates.
+
+To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses a \textbf{node-uniform pair sampling} strategy:
+\begin{enumerate}
+    \item Sample anchor peptides $i \in \mathcal{V}_{\text{train}}$ in the same shuffled order as single mode.
+    \item For each anchor peptide $i$, draw a single incident edge $(i, j)$ uniformly at random from its local matched neighbors $\mathcal{N}(i)$.
+\end{enumerate}
+By anchoring edge selection to single-mode node traversal, each training peptide is visited exactly once as an anchor $i$ and approximately once as a partner $j$ (providing $\sim 2$ backbone exposures per peptide per epoch compared to $1$ in single mode). This keeps the probability of sampling from any literature source strictly proportional to its node count ($|\mathcal{V}_S| / |\mathcal{V}_{\text{total}}|$), preserving dataset balance and matching the $\lceil |\mathcal{V}_{\text{train}}| / N \rceil$ per-epoch gradient step budget of single mode.
+
 \subsection*{Training and Implementation Details}
 
 All models are trained using the AdamW optimizer with a cosine annealing learning rate schedule and 2 warmup epochs ($\text{lr} \in [10^{-4}, 10^{-3}]$, with maximum learning rate $3 \times 10^{-4}$ for GraphGPS). Models are trained with a mini-batch size of 50 and early stopping on validation loss with a patience of 100 epochs (up to 1,000 maximum epochs). To isolate the effect of pairwise relational learning from raw parameter count, the single mode head width is scaled to match the parameter capacity ($\sim 1.6\text{ M}$ parameters) of the pair mode head over identical backbone representations ($d = 128$).
@@ -296,7 +309,7 @@ Across all 10,150 lead optimization series across the 10 test splits (Figure~\re
 
 \subsection*{Small/Dense Library Advantage}
 
-Breaking down performance by literature dataset source confirms that pair mode yields its most dramatic gains on small, densely sampled boutique libraries ($N \le 670$ peptides), winning \textbf{18 out of 20 benchmark comparisons (90\% win rate)} (Figure~\ref{fig:fig3_scaling}):
+Breaking down performance by literature dataset source confirms that pair mode yields its most dramatic gains on small, densely sampled literature series ($N \le 670$ peptides), winning \textbf{18 out of 20 benchmark comparisons (90\% win rate)} (Figure~\ref{fig:fig3_scaling}):
 \begin{itemize}
     \item \textbf{Wang ($N = 62$):} Pair mode reduces $R_3$ prediction error by \textbf{$-37.8\%$} ($0.3312 \to 0.2060$ MAE).
     \item \textbf{Taechalertpaisarn ($N = 50$):} Error reduced by \textbf{$-21.7\%$} ($0.2505 \to 0.1962$ MAE).
@@ -308,7 +321,7 @@ On the massive Townsend dataset ($N = 2{,}960$), where single-compound regressor
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig3.pdf}
-\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between single mode and pair mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small/dense series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small boutique series to massive libraries.}
+\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between single mode and pair mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small/dense series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small series to massive libraries.}
 \label{fig:fig3_scaling}
 \end{figure*}
 
@@ -364,7 +377,7 @@ Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent 
 \begin{enumerate}
     \item Statistically decisive superiority in retrieving top lead-optimization analogs (+9.4\% Top-1, +9.1\% Top-3 overlap across 10,150 test series).
     \item A marked within-series rank correlation advantage ($\bar{\rho}_{\text{series}} = 0.898$ vs.\ $0.859$, $p < 10^{-4}$).
-    \item An 18/20 win rate on boutique literature libraries ($N \le 670$).
+    \item An 18/20 win rate on small literature series ($N \le 670$).
     \item Complete empirical invariance against inter-laboratory assay calibration shifts ($\delta = \pm 1.0\log$).
     \item Calibrated uncertainty estimation derived directly from multi-anchor consensus variance ($r = +0.155$).
 \end{enumerate}
