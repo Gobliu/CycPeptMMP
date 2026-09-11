@@ -1,7 +1,7 @@
 """Single-peptide regression model: shared backbone + scalar head.
 
 Mirrors the structure of ``src.pair_model``: the backbone layer
-(chemprop2d / painn3d / attentivefp / gin_vn / graphgps) lives in
+(chemprop2d / attentivefp / gin_vn / graphgps) lives in
 ``src.networks.backbones``; this module composes it with the scalar head
 and provides the ``SingleModel`` top-level wrapper.
 

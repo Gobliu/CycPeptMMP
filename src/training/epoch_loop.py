@@ -30,7 +30,7 @@ def run_training(
     Args:
         model: SingleModel or PairModel.
         sampler: SinglePeptideSampler or PairEdgeSampler yielding training batches.
-        loader: Data loader instance (2D, 3D, or 4D).
+        loader: ChempropLoader or PyGLoader instance.
         objective: BaseObjective subclass instance (censored_mse or significance_bce).
         optimizer: PyTorch optimizer (AdamW).
         scheduler: Learning rate scheduler.
@@ -54,12 +54,10 @@ def run_training(
             raise ValueError("Could not determine eval_pools from loader.")
 
     for epoch in range(max_epochs):
-        loader.set_train_mode()
         train_metrics = train_one_epoch(
             model, sampler, loader, objective, optimizer, device,
         )
 
-        loader.set_eval_mode()
         val_metrics = {}
         for regime, pool in eval_pools.items():
             val_metrics.update(objective.evaluate(

@@ -5,12 +5,11 @@
 #   python scripts/main_train_single.py --config config/train.yaml
 #
 # To switch backbone, change `backbone.kind` to one of
-# {chemprop2d, painn3d, attentivefp, gin_vn, graphgps}. Only the matching
+# {chemprop2d, attentivefp, gin_vn, graphgps}. Only the matching
 # per-kind block under `backbone:` is consumed; the others are ignored.
 
 paths:
   split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv
-  cache_pt: data/kelly_data_split_hexane+water_noH_chemprop72d.pt   # painn3d only
   experiments_dir: experiments/<run_name>/split0
 
 data:
@@ -37,8 +36,6 @@ data:
     taechalertpaisarn:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_noclip_pair_graph.pkl
       pair_dist_cutoff: 3
-  frame_envs: [hexane, water]    # painn3d only
-  cutoff: 5.0                    # painn3d only — radius-graph cutoff in Å
   clamp_min_absdiff: null        # non-null (e.g. 0.21) required for significance_bce on CLIP graphs
 
 backbone:
@@ -49,11 +46,6 @@ backbone:
     dropout: 0.0
     aggregation: norm
     batch_norm: false
-  painn3d:
-    hidden_nf: 300
-    n_layers: 3
-    n_rbf: 20
-    cutoff: 5.0
   attentivefp:
     hidden_dim: 128
     num_layers: 2

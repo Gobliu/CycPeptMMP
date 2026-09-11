@@ -11,7 +11,7 @@ from typing import Any
 
 # Mirror of `_BACKBONE_REGISTRY` in src/networks/backbones.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
-_BACKBONE_KINDS = ("chemprop2d", "painn3d", "attentivefp", "gin_vn", "graphgps")
+_BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
 
 # Pair-head parameterizations; mirrors _PAIR_HEAD_REGISTRY in src/pair_model.py.
 # Single mode has one head (ScalarHead) and ignores this key.
@@ -32,8 +32,8 @@ def validate_config(cfg: Any) -> None:
     Raises KeyError / TypeError / ValueError on the first problem found.
 
     Schema:
-      paths:    split_csv, experiments_dir [, cache_pt if painn3d]
-      data:     split_k, sources [, frame_envs, cutoff if painn3d]
+      paths:    split_csv, experiments_dir
+      data:     split_k, sources
       backbone: kind in _BACKBONE_KINDS + matching per-kind block
       head:     kind in _HEAD_KINDS, dropout
       training: seed, batch_size, warmup_epochs, init_lr, max_lr,
@@ -68,10 +68,6 @@ def validate_config(cfg: Any) -> None:
     backbone_block = _require_mapping(backbone, kind, "backbone")
     if kind == "chemprop2d":
         _validate_chemprop2d(backbone_block)
-    elif kind == "painn3d":
-        _validate_painn3d(backbone_block)
-        _validate_paths_painn3d(paths)
-        _validate_data_painn3d(data)
     elif kind == "attentivefp":
         _validate_attentivefp(backbone_block)
     elif kind == "gin_vn":
@@ -86,10 +82,6 @@ def validate_config(cfg: Any) -> None:
 def _validate_paths_common(p: dict) -> None:
     _require(p, "split_csv",       "paths", str)
     _require(p, "experiments_dir", "paths", str)
-
-
-def _validate_paths_painn3d(p: dict) -> None:
-    _require(p, "cache_pt", "paths", str)
 
 
 def _validate_data_common(d: dict) -> None:
@@ -127,18 +119,6 @@ def _validate_data_common(d: dict) -> None:
             )
 
 
-def _validate_data_painn3d(d: dict) -> None:
-    frame_envs = _require(d, "frame_envs", "data", list)
-    if not frame_envs:
-        raise ValueError("data.frame_envs must be a non-empty list")
-    for env in frame_envs:
-        if env not in ("hexane", "water"):
-            raise ValueError(
-                f"data.frame_envs entries must be 'hexane' or 'water'; got {env!r}"
-            )
-    _require(d, "cutoff", "data", (int, float))
-
-
 def _validate_chemprop2d(c: dict) -> None:
     _require(c, "hidden_dim", "backbone.chemprop2d", int)
     _require(c, "depth",      "backbone.chemprop2d", int)
@@ -150,13 +130,6 @@ def _validate_chemprop2d(c: dict) -> None:
             f"got {agg!r}"
         )
     _require(c, "batch_norm", "backbone.chemprop2d", bool)
-
-
-def _validate_painn3d(c: dict) -> None:
-    _require(c, "hidden_nf", "backbone.painn3d", int)
-    _require(c, "n_layers",  "backbone.painn3d", int)
-    _require(c, "n_rbf",     "backbone.painn3d", int)
-    _require(c, "cutoff",    "backbone.painn3d", (int, float))
 
 
 def _validate_attentivefp(c: dict) -> None:

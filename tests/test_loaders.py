@@ -18,12 +18,6 @@ class DummyCustomLoader(PeptideLoader):
     def to_device(self, batch, device):
         return batch
 
-    def set_train_mode(self):
-        pass
-
-    def set_eval_mode(self):
-        pass
-
 
 @pytest.fixture
 def dummy_split_csv(tmp_path: pathlib.Path) -> pathlib.Path:

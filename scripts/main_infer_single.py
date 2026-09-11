@@ -137,7 +137,6 @@ def _write_predictions(
     Output schema: CycPeptMPDB_ID, SMILES, role, true, pred.
     """
     model.eval()
-    loader.set_eval_mode()
     preds: list[np.ndarray] = []
 
     # Iterate over all peptides deterministically

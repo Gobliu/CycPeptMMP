@@ -83,11 +83,3 @@ class ChempropLoader(PeptideLoader):
         """Move a collated BatchMolGraph to target device."""
         batch.to(device)
         return batch
-
-    def set_train_mode(self) -> None:
-        """No-op: Chemprop 2D featurization is deterministic."""
-        pass
-
-    def set_eval_mode(self) -> None:
-        """No-op: Chemprop 2D featurization is deterministic."""
-        pass

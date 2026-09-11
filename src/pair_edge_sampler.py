@@ -1,7 +1,7 @@
 """Pair edge pool loader + edge sampler.
 
-Featurization-agnostic — works with any of ``src.chemprop_loader``,
-``src.pyg_loader``, ``src.three_d_loader`` because the sampler takes a
+Featurization-agnostic — works with either ``src.chemprop_loader`` or
+``src.pyg_loader`` because the sampler takes a
 ``collate_fn(pids) -> batch`` callable rather than knowing about the
 underlying featurization.
 
@@ -50,7 +50,7 @@ REGIMES = ("R1", "R2_val", "R2_test", "R3_val", "R3_test")
 
 
 # ---------------------------------------------------------------------------
-# Source validation + per-source filtering (shared by all 3 featurizations)
+# Source validation + per-source filtering (shared by both featurizations)
 # ---------------------------------------------------------------------------
 def _validate_sources(sources: dict[str, dict]) -> None:
     if not sources:
@@ -142,10 +142,9 @@ def load_edge_pools(
                    ``strat_split_<k>`` columns.
         sources:   {source_name: {graph_pkl, pair_dist_cutoff}}.
         split_k:   which ``strat_split_<k>`` column to use, k in 0..9.
-        featurized_pids: optional set of pids that have a usable featurization.
-                    Edges incident to a pid NOT in this set are dropped
-                    before regime bucketing. Used by the 3D pipeline where
-                    some peptides are excluded from the trajectory cache.
+        featurized_pids: optional set of pids present in the loader's peptide
+                    table. Edges incident to a pid NOT in this set are dropped
+                    before regime bucketing.
         clamp_min_absdiff: optional out-range edge filter (used with CLIP graphs
                     to keep censored edges). ``None`` (default) = no filter.
                     When set, keep in-range edges (neither endpoint clipped) plus
@@ -293,8 +292,8 @@ class PairEdgeSampler:
 
     The featurization step is fully decoupled: ``collate_fn`` is any
     callable that takes a list of pids and returns a batch (chemprop
-    BatchMolGraph, PyG Batch, 3D dict, etc.). Same sampler class works
-    for all 3 backends.
+    BatchMolGraph or PyG Batch). Same sampler class works for both
+    backends.
     """
 
     def __init__(

@@ -20,12 +20,6 @@ class DummyLoader:
         else:
             self.val_pids = []
 
-    def set_train_mode(self):
-        pass
-
-    def set_eval_mode(self):
-        pass
-
     def to_device(self, batch, device):
         return batch
 

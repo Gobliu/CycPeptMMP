@@ -3,8 +3,8 @@
 Each backbone is an ``nn.Module`` with:
   * ``out_dim``: int  — feature width of the per-peptide output.
   * ``forward(batch) -> (n_peptides, out_dim)``: the per-batch input shape
-    depends on the backbone's featurizer (chemprop ``BatchMolGraph``, PyG
-    ``Batch``, or the painn3d dict from ``src.three_d_loader``).
+    depends on the backbone's featurizer (chemprop ``BatchMolGraph`` or PyG
+    ``Batch``).
 
 Backbones are wired in via the ``_BACKBONE_REGISTRY`` dict / ``build_backbone``
 factory at the bottom. Adding a new backbone: write the class with the API
@@ -12,15 +12,11 @@ above, then add one entry to the registry.
 
   chemprop2d:  chemprop MPNN over a BatchMolGraph; aggregation
                (mean / sum / norm) and batch_norm are configured inside chemprop.
-  painn3d:     PaiNN over per-atom (h, x, edges); norm-pool
-               (sum_per_peptide / 100.0) at the top, matching chemprop's
-               NormAggregation (fixed divisor — preserves a residual size
-               signal while keeping magnitudes optimizer-friendly).
   attentivefp: AttentiveFP encoder over OGB-featurized peptides; GRU readout.
   gin_vn:      GIN with virtual node (GINEConv variant) — OGB canonical 2D baseline.
   graphgps:    GraphGPS hybrid (local MPNN + global attention) + RWSE positional encoding.
 
-Heavy backbone-specific deps (chemprop / PyG / ogb / PaiNN) are lazy-imported
+Heavy backbone-specific deps (chemprop / PyG / ogb) are lazy-imported
 inside each class's ``__init__`` so this module can be imported under any
 conda env without pulling them in eagerly — the import only fires when the
 specific backbone is actually constructed.
@@ -28,8 +24,6 @@ specific backbone is actually constructed.
 
 import torch
 from torch import nn
-
-from src.networks.painn_backbone import PaiNNBackbone
 
 
 # ---------------------------------------------------------------------------
@@ -92,49 +86,6 @@ class _ChempropBackbone(nn.Module):
 
     def forward(self, bmg) -> torch.Tensor:
         return self.mpnn.fingerprint(bmg)
-
-
-# ---------------------------------------------------------------------------
-# Backbone — PaiNN 3D
-# ---------------------------------------------------------------------------
-class _PaiNN3DBackbone(nn.Module):
-    """PaiNN backbone + norm-pool over atoms-per-peptide.
-
-    PaiNN itself returns per-atom embeddings. This wrapper pools them into a
-    per-peptide tensor by summing per peptide (via ``index_add_`` over
-    ``atom_to_peptide``) and dividing by a fixed constant — chemprop's
-    NormAggregation default of 100.0. Matches ``chemprop.nn.NormAggregation``:
-    preserves a size signal while keeping activations optimizer-friendly.
-
-    forward(batch) -> (n_peptides, hidden_nf), where ``batch`` is the dict
-    produced by ``collate_peptides_3d`` from
-    ``src.three_d_loader``:
-        h               (sum_atoms, 72)        float32
-        x               (sum_atoms, 3)         float32
-        edges           list[Tensor, Tensor]
-        atom_to_peptide (sum_atoms,)           long, in [0, n_peptides)
-        n_peptides      int
-    """
-
-    _NORM_DIVISOR = 100.0  # match chemprop NormAggregation default
-
-    def __init__(self, cfg: dict):
-        super().__init__()
-        self.painn = PaiNNBackbone(
-            d_atom=72,                       # cache fixed (chemprop MultiHotAtomFeaturizer.v2)
-            hidden_nf=cfg["hidden_nf"],
-            n_layers=cfg["n_layers"],
-            n_rbf=cfg["n_rbf"],
-            cutoff=cfg["cutoff"],
-        )
-        self.out_dim: int = int(cfg["hidden_nf"])
-
-    def forward(self, batch: dict) -> torch.Tensor:
-        atom_emb = self.painn(batch["h"], batch["x"], batch["edges"])  # (sum_atoms, hidden)
-        n_peps = int(batch["n_peptides"])
-        out = atom_emb.new_zeros((n_peps, atom_emb.size(-1)))
-        out.index_add_(0, batch["atom_to_peptide"], atom_emb)
-        return out / self._NORM_DIVISOR
 
 
 # ---------------------------------------------------------------------------
@@ -365,7 +316,6 @@ class _GraphGPSBackbone(nn.Module):
 # ---------------------------------------------------------------------------
 _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
     "chemprop2d":  _ChempropBackbone,
-    "painn3d":     _PaiNN3DBackbone,
     "attentivefp": _AttentiveFPBackbone,
     "gin_vn":      _GINVNBackbone,
     "graphgps":    _GraphGPSBackbone,
@@ -377,9 +327,11 @@ def build_backbone(backbone_cfg: dict) -> nn.Module:
 
     ``backbone_cfg`` shape:
 
-        {"kind": "chemprop2d" | "painn3d",
-         "chemprop2d": {...},
-         "painn3d":    {...}}
+        {"kind": "chemprop2d" | "attentivefp" | "gin_vn" | "graphgps",
+         "chemprop2d":  {...},
+         "attentivefp": {...},
+         "gin_vn":      {...},
+         "graphgps":    {...}}
 
     Only the per-kind block matching ``kind`` is consumed; the others are
     ignored (they're allowed to be present so a single YAML can carry both

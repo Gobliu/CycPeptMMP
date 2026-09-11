@@ -164,7 +164,6 @@ class SingleCensoredMseObjective(BaseObjective):
             return {f"{regime_name}/n": 0, f"{regime_name}/MAE": float("nan"), f"{regime_name}/RMSE": float("nan")}
 
         model.eval()
-        loader.set_eval_mode()
         resid_chunks = []
 
         for batch_in, y in loader.iter_peptide_batches(pids, batch_size, shuffle=False, seed=0):

@@ -85,7 +85,7 @@ def main(config_path: pathlib.Path) -> None:
     # -------------------------------------------------------------------------
     # 5. Model Architecture & Optimizer
     # -------------------------------------------------------------------------
-    # SingleModel wraps the backbone (Chemprop, PaiNN, GIN, etc.) and a ScalarHead (predicts y)
+    # SingleModel wraps the backbone (chemprop2d, attentivefp, gin_vn, graphgps) and a ScalarHead (predicts y)
     model = SingleModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     print_parameters_count(model)
 

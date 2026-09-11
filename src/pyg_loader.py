@@ -98,11 +98,3 @@ class PyGLoader(PeptideLoader):
     def to_device(self, batch: Batch, device: torch.device) -> Batch:
         """Move a collated PyG batch to target device."""
         return batch.to(device)
-
-    def set_train_mode(self) -> None:
-        """No-op: PyG 2D featurization is deterministic."""
-        pass
-
-    def set_eval_mode(self) -> None:
-        """No-op: PyG 2D featurization is deterministic."""
-        pass

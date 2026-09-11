@@ -8,7 +8,7 @@ backbone you train:
 | Env            | Used by `backbone.kind` ==                  | Reason                               |
 | -------------- | ------------------------------------------- | ------------------------------------ |
 | `chemprop`     | `chemprop2d`                                | chemprop 2.x (+ its torch)           |
-| `ensemformer`  | `painn3d`, `attentivefp`, `gin_vn`, `graphgps` | torch + torch_geometric + ogb     |
+| `ensemformer`  | `attentivefp`, `gin_vn`, `graphgps`         | torch + torch_geometric + ogb     |
 
 `ensemformer` is also the env used for analysis (notebooks, pytest).
 
@@ -120,9 +120,9 @@ To exercise a specific backbone, run in the matching env:
 conda activate chemprop
 python -c "from src.networks.backbones import _ChempropBackbone; print('chemprop OK')"
 
-# painn3d / attentivefp / gin_vn / graphgps
+# attentivefp / gin_vn / graphgps
 conda activate ensemformer
-python -c "from src.networks.backbones import _PaiNN3DBackbone, _AttentiveFPBackbone, _GINVNBackbone, _GraphGPSBackbone; print('all 4 OK')"
+python -c "from src.networks.backbones import _AttentiveFPBackbone, _GINVNBackbone, _GraphGPSBackbone; print('all 3 OK')"
 ```
 
 ---

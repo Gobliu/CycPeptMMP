@@ -1,4 +1,4 @@
-"""Abstract base class for all molecular/conformer data loaders."""
+"""Abstract base class for all peptide data loaders."""
 
 from __future__ import annotations
 
@@ -95,14 +95,4 @@ class PeptideLoader(ABC):
     @abstractmethod
     def to_device(self, batch: Any, device: torch.device) -> Any:
         """Move batch to the target device."""
-        pass
-
-    @abstractmethod
-    def set_train_mode(self) -> None:
-        """Set loader mode for training (e.g. random frame sampling for 3D/4D)."""
-        pass
-
-    @abstractmethod
-    def set_eval_mode(self) -> None:
-        """Set loader mode for evaluation (e.g. deterministic / representative frame)."""
         pass
