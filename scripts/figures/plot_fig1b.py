@@ -29,7 +29,7 @@ _RAW_TYPE_MAP = {
     "methyl": "N-methylation",
     "stereo": "D/L flip",
     "side_chain": "Sidechain swap",
-    "family_swap": "Peptoid swap",
+    "main_chain": "Peptoid swap",
 }
 
 def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:

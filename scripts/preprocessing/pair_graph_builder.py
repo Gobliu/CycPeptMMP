@@ -1,26 +1,23 @@
-"""Shared engine for the per-source peptide-pair graphs.
+"""Shared engine that builds one peptide-pair graph per literature source.
 
-Implements the distance rule documented in
-docs/design/peptide-pair-distance.md exactly once. Each
-``scripts/preprocessing/build_<source>_pair_graph.py`` supplies only a
-``PairGraphSpec`` (monomer table, allowed lengths, ring closure) plus the
-input CSV, and the engine does the rest. For every unordered pair (i, j)
-of one source's peptides it:
+Each ``scripts/preprocessing/build_<source>_pair_graph.py`` defines a
+``PairGraphSpec`` (monomer table, expected lengths, ring closures, distance
+threshold) and calls ``load_source_peptides`` then ``write_pair_graph``.
+Everything else lives here, so the distance rule in
+docs/design/peptide-pair-distance.md is implemented exactly once.
 
-  1. Rejects the pair if the HELM ring connectivity differs.
-  2. Computes dis(A, B) = sum over positions of the per-position distance.
-  3. Emits an edge if dis <= spec.threshold. dis == 0 means a duplicate
-     sequence and raises.
+For every unordered pair of one source's peptides, the engine:
 
-``load_split_csv_peptides`` reads one source's rows from the canonical
-7-sources CSV, which already carries ``PAMPA_norm`` (clip raw PAMPA to
-[-8, -4], rescale to [-1, +1]; repeat measurements averaged by
-``generate_7sources_csv.py``), and returns the ``PEPTIDE_COLUMNS`` layout
-that ``build_pair_graph`` consumes.
+  1. Skips the pair if the two rings close differently (their HELM
+     connectivity differs).
+  2. Scores the pair as the sum of per-position distances over the four
+     mutation axes (``per_pos_dis``).
+  3. Keeps the pair as an edge if that score is at most ``spec.threshold``.
+     A score of 0 means the two peptides are the same and stops the build.
 
-Edge schema, in column order:
-    id_i, id_j, dis, n_pos_changed, events, pampa_i, pampa_j, pampa_diff,
-    helm_connectivity
+Train / val / test splits play no part: a source's graph is built once and
+every split reuses it. The output is a pickled edge table with the columns
+of ``EDGE_COLUMNS``, one row per edge, plus a plain-text summary log.
 """
 
 from __future__ import annotations
@@ -35,25 +32,84 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class Residue:
-    """One monomer's position on the four mutation axes."""
-    family:        str             # alpha_aa | peptoid | beta_aa | capping
-    side_chain_id: str             # canonical chemistry key; same atoms => same id
-    stereo:        Optional[str]   # "L" | "D" | None when the axis is absent
-    n_methyl:      Optional[bool]  # True | False | None when the axis is absent
+    """One monomer, described by its value on each of the four mutation axes.
+
+    Each build script's monomer table maps every sequence token to a
+    ``Residue``, and ``per_pos_dis`` compares two of them field by field.
+
+    Attributes:
+        main_chain_id: Main-chain unit: ``"alpha_aa"``, ``"peptoid"``,
+            ``"beta_aa"``, or ``"capping"`` for an N-terminal cap such as
+            acetyl. A change is recorded as a ``main_chain`` event. D/L and
+            N-methyl are kept off this value: D/L is the chirality of the
+            alpha carbon and the methyl is a substituent on the backbone
+            nitrogen, so each has its own axis below. A peptoid keeps
+            glycine's N-C-C(=O) skeleton and only moves the side chain onto
+            the nitrogen, but it counts as a different main chain here, as
+            it does in the literature.
+        side_chain_id: Canonical key for the side-chain chemistry. Monomers
+            with the same side-chain atoms share a key even when the chain
+            hangs off a different backbone atom, so L-Phe and the peptoid
+            Bn_Gly are both ``"benzyl"``. A change is a ``side_chain`` event.
+        stereo: ``"L"`` or ``"D"`` for a chiral alpha carbon, or ``None``
+            where the axis does not exist: peptoids, glycine, beta amino
+            acids and caps. A change is a ``stereo`` event.
+        n_methyl: Whether the backbone nitrogen carries a methyl, or ``None``
+            where the axis does not exist: peptoids, whose nitrogen always
+            carries the side chain, caps, and the one beta amino acid in the
+            current tables (Townsend's bHph). A change is a ``methyl`` event.
+    """
+    main_chain_id: str
+    side_chain_id: str
+    stereo:        Optional[str]
+    n_methyl:      Optional[bool]
 
 
 @dataclass(frozen=True)
 class PairGraphSpec:
-    """Everything that differs between one source's builder and another's."""
-    source_label:    str                        # value of the ``Source`` column, e.g. "2021_Kelly"
-    output_name:     str                        # writes <output_name>_pair_graph.pkl and .log
+    """Everything that differs between one source's graph build and another's.
+
+    Attributes:
+        source_label: Value of the ``Source`` column in the 7-sources CSV that
+            selects this source's rows, e.g. ``"2021_Kelly"``.
+        output_name: File stem. The build writes ``<output_name>_pair_graph.pkl``
+            and ``<output_name>_pair_graph.log``.
+        monomer_table: Maps every sequence token of this source to its
+            ``Residue``. A token missing from the table stops the build.
+        peptide_lengths: The sequence lengths this source must contain,
+            counted in tokens including any cap. The build stops if the
+            lengths actually present differ from this set in either direction.
+        helm_by_length: Expected ring closure for each length, e.g.
+            ``{6: "1:R1-6:R2", 7: "1:R1-7:R2"}``, checked on every peptide.
+            ``None`` skips the check, as for Kelly, whose lariats close in
+            three different ways at the same length.
+        threshold: Largest pair distance kept as an edge.
+    """
+    source_label:    str
+    output_name:     str
     monomer_table:   dict[str, Residue]
-    peptide_lengths: frozenset[int]             # the set of sequence lengths the source must have
-    helm_by_length:  Optional[dict[int, str]]   # expected ring closure per length; None skips the check
-    threshold:       int                        # keep edges with dis <= threshold
+    peptide_lengths: frozenset[int]
+    helm_by_length:  Optional[dict[int, str]]
+    threshold:       int
 
 
-PEPTIDE_COLUMNS = ("peptide_id", "name", "sequence", "helm_connectivity", "pampa_norm")
+# Input to ``build_pair_graph``: one row per peptide, as returned by
+# ``load_source_peptides``.
+#   peptide_id         CycPeptMPDB_ID, the key every downstream table uses
+#   sequence           list of monomer tokens, one per position
+#   helm_connectivity  bare ring closure, e.g. "1:R1-6:R2" (see parse_helm_connectivity)
+#   pampa_norm         normalized permeability in [-1, 1]
+PEPTIDE_COLUMNS = ("peptide_id", "sequence", "helm_connectivity", "pampa_norm")
+
+# Output of ``build_pair_graph``: one row per edge. i and j follow the row
+# order of the input table, so which peptide is i carries no meaning.
+#   id_i, id_j         CycPeptMPDB_IDs of the two peptides
+#   dis                pair distance: the sum of per-position distances
+#   n_pos_changed      number of positions that differ at all
+#   events             per-position breakdown, a list of dicts (see pair_dis)
+#   pampa_i, pampa_j   normalized permeability of each peptide
+#   pampa_diff         pampa_i - pampa_j
+#   helm_connectivity  the ring closure both peptides share
 EDGE_COLUMNS = (
     "id_i", "id_j", "dis", "n_pos_changed", "events", "pampa_i", "pampa_j",
     "pampa_diff", "helm_connectivity",
@@ -69,7 +125,24 @@ def write_pair_graph(
     provenance_lines: list[str],
     out_dir: Path,
 ) -> Path:
-    """Build the graph, write ``<name>_pair_graph.pkl`` and ``.log`` into ``out_dir``."""
+    """Build one source's pair graph and write it to disk.
+
+    Runs ``build_pair_graph``, saves the edge table as
+    ``<out_dir>/<output_name>_pair_graph.pkl`` and the summary as
+    ``<out_dir>/<output_name>_pair_graph.log``, overwriting any existing
+    files, and prints the summary.
+
+    Args:
+        spec: The source's build settings.
+        peptides: Peptide table in the ``PEPTIDE_COLUMNS`` layout, normally
+            from ``load_source_peptides``.
+        provenance_lines: Lines saying where the peptides came from; copied
+            into the log header.
+        out_dir: Directory for the two files; created if missing.
+
+    Returns:
+        Path of the written pickle.
+    """
     edges, log = build_pair_graph(spec, peptides, provenance_lines)
     out_dir.mkdir(parents=True, exist_ok=True)
     pkl_path = out_dir / f"{spec.output_name}_pair_graph.pkl"
@@ -85,7 +158,28 @@ def build_pair_graph(
     peptides: pd.DataFrame,
     provenance_lines: list[str],
 ) -> tuple[pd.DataFrame, str]:
-    """All-pairs edge table for one source plus a human-readable summary log."""
+    """Build one source's edge table and a plain-text summary of it.
+
+    Checks the input before pairing anything: every sequence token must be
+    in ``spec.monomer_table``, the lengths present must equal
+    ``spec.peptide_lengths``, and, when ``spec.helm_by_length`` is given,
+    each peptide's ring closure must match the one expected for its length.
+    Then every unordered pair is compared (see ``_enumerate_edges``).
+
+    Args:
+        spec: The source's build settings.
+        peptides: Peptide table in the ``PEPTIDE_COLUMNS`` layout.
+        provenance_lines: Lines for the log header.
+
+    Returns:
+        The edge table, with the columns of ``EDGE_COLUMNS``, and the
+        summary text that ``write_pair_graph`` saves as the log.
+
+    Raises:
+        KeyError: A column of ``PEPTIDE_COLUMNS`` is missing.
+        ValueError: An input check fails, two peptides score distance 0, or
+            no pair is within the threshold.
+    """
     _require_columns(peptides, PEPTIDE_COLUMNS, "peptides")
 
     sequences = [list(seq) for seq in peptides["sequence"]]
@@ -134,16 +228,36 @@ def build_pair_graph(
 # ---------------------------------------------------------------------------
 # Peptide-table loader (returns the PEPTIDE_COLUMNS layout)
 # ---------------------------------------------------------------------------
-def load_split_csv_peptides(
+def load_source_peptides(
     csv_path: Path,
     source_label: str,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """One source's rows of the canonical split CSV, which already has ``PAMPA_norm``."""
+    """Read one source's peptides from the 7-sources CSV.
+
+    Selects the rows whose ``Source`` equals ``source_label`` and converts
+    them to the ``PEPTIDE_COLUMNS`` layout. The ``Sequence`` cell, stored as
+    a Python list literal, becomes a list of tokens, and the ``HELM`` string
+    is reduced to its bare ring closure. ``PAMPA_norm`` is used as is: the
+    CSV has already clipped, rescaled and averaged it. The split columns are
+    not read.
+
+    Args:
+        csv_path: The 7-sources CSV.
+        source_label: Value of the ``Source`` column to select, e.g.
+            ``"2021_Kelly"``.
+
+    Returns:
+        The peptide table, in CSV row order, and a one-line provenance note
+        naming the CSV, for the log header.
+
+    Raises:
+        KeyError: A required column is missing from the CSV.
+        ValueError: No row has this source label.
+    """
     table = pd.read_csv(csv_path)
     _require_columns(
         table,
-        ("Source", "CycPeptMPDB_ID", "Original_Name_in_Source_Literature",
-         "Sequence", "HELM", "PAMPA_norm"),
+        ("Source", "CycPeptMPDB_ID", "Sequence", "HELM", "PAMPA_norm"),
         csv_path.name,
     )
     rows = table[table["Source"] == source_label].reset_index(drop=True)
@@ -152,7 +266,6 @@ def load_split_csv_peptides(
 
     peptides = _standard_peptide_table(
         ids=rows["CycPeptMPDB_ID"],
-        names=rows["Original_Name_in_Source_Literature"],
         sequences=rows["Sequence"],
         helms=rows["HELM"],
         pampa_norm=rows["PAMPA_norm"],
@@ -165,16 +278,31 @@ def load_split_csv_peptides(
 # Distance rule (docs/design/peptide-pair-distance.md)
 # ---------------------------------------------------------------------------
 def per_pos_dis(rA: Residue, rB: Residue) -> tuple[int, list[str]]:
-    """Per-position distance plus the list of axes that changed.
+    """Distance between the two monomers at one position, and which axes changed.
 
-    Returns (d, events) where d is in {0, 1, 2, 3} and events lists the
-    axis names ("family_swap", "side_chain", "stereo", "methyl").
+    Identical monomers score 0. Otherwise:
+
+      * Same main chain: one point per differing axis among side chain, D/L
+        and N-methyl, so at most 3. D/L and N-methyl count only when both
+        monomers have the axis, that is, neither value is ``None``.
+      * Different main chain: one point for the main-chain change, plus one
+        if the side chains also differ, so 1 or 2. D/L and N-methyl are not
+        compared: they exist on only one side, and the main-chain change
+        absorbs them.
+
+    Args:
+        rA: Monomer at this position in peptide A.
+        rB: Monomer at this position in peptide B.
+
+    Returns:
+        ``(d, axes)``: the distance, and the names of the changed axes, drawn
+        from ``"main_chain"``, ``"side_chain"``, ``"stereo"`` and ``"methyl"``.
     """
     if rA == rB:
         return 0, []
 
-    if rA.family != rB.family:
-        events = ["family_swap"]
+    if rA.main_chain_id != rB.main_chain_id:
+        events = ["main_chain"]
         if rA.side_chain_id != rB.side_chain_id:
             events.append("side_chain")
         return len(events), events
@@ -193,11 +321,25 @@ def pair_dis(
     tokens_A: list[str], tokens_B: list[str],
     seq_A: list[Residue], seq_B: list[Residue],
 ) -> tuple[int, list[dict]]:
-    """Total pair distance plus per-position event breakdown.
+    """Distance between two peptides of equal length, with a per-position breakdown.
 
-    Breakdown rows store the original token strings (``from_token``,
-    ``to_token``) rather than ``Residue`` instances, so the pickle loads
-    without this module on hand.
+    Applies ``per_pos_dis`` at every position and sums the results.
+
+    Args:
+        tokens_A: Peptide A as token strings.
+        tokens_B: Peptide B as token strings.
+        seq_A: Peptide A as ``Residue`` objects, aligned with ``tokens_A``.
+        seq_B: Peptide B as ``Residue`` objects, aligned with ``tokens_B``.
+
+    Returns:
+        ``(total, breakdown)``. ``breakdown`` holds one dict per position that
+        changed: ``{"pos": 0-based position, "axes": changed axis names,
+        "from_token": token in A, "to_token": token in B}``. Tokens are kept
+        as strings rather than ``Residue`` objects so the pickle loads
+        without this module.
+
+    Raises:
+        ValueError: The two peptides differ in length.
     """
     if len(seq_A) != len(seq_B):
         raise ValueError(f"sequence length mismatch: {len(seq_A)} vs {len(seq_B)}")
@@ -213,10 +355,22 @@ def pair_dis(
 
 
 def parse_helm_connectivity(helm: str) -> str:
-    """Bare ring-closure spec (e.g. '1:R1-6:R2') from a HELM string.
+    """Extract the bare ring closure from a HELM string.
 
-    The connectivity block looks like 'PEPTIDE7067,PEPTIDE7067,2:R3-10:R2';
-    the trailing token after the last comma is the bare spec.
+    In ``PEPTIDE7067{...}$PEPTIDE7067,PEPTIDE7067,2:R3-10:R2$$$`` the block
+    between the first and second ``$`` lists the connections, and its last
+    comma-separated field, ``2:R3-10:R2``, is the closure. Each end reads
+    ``position:attachment point``, with positions counted from 1 including
+    any cap, and R1 = N-terminus, R2 = C-terminus, R3 = side chain. So
+    ``1:R1-6:R2`` is a head-to-tail ring of six, and ``2:R3-10:R2`` is a
+    lariat whose position-2 side chain closes onto the C-terminus of
+    position 10.
+
+    Assumes a single connection per peptide, which holds for every peptide
+    in the 7-sources CSV.
+
+    Raises:
+        ValueError: The string has no connection block.
     """
     parts = helm.split("$")
     if len(parts) < 2:
@@ -235,7 +389,31 @@ def _enumerate_edges(
     helm_conns: list[str],
     pampas: list[float],
 ) -> tuple[list[dict], int, int]:
-    """All unordered pairs i < j; returns (edges, n_topology_skip, n_over_thresh)."""
+    """Compare every unordered pair of peptides and collect the edges.
+
+    Pairs are visited as i < j in input-table order. A pair is skipped if
+    the ring closures differ or its distance exceeds ``spec.threshold``;
+    otherwise it becomes an edge dict with the keys of ``EDGE_COLUMNS``.
+    The work grows with the square of the number of peptides.
+
+    Args:
+        spec: The source's build settings; supplies the threshold and label.
+        ids: CycPeptMPDB_ID of each peptide.
+        sequences: Token list of each peptide.
+        residue_seqs: ``Residue`` list of each peptide, aligned with
+            ``sequences``.
+        helm_conns: Bare ring closure of each peptide.
+        pampas: Normalized permeability of each peptide.
+
+    Returns:
+        ``(edges, n_topology_skip, n_over_thresh)``: the edge dicts, the
+        number of pairs skipped for different ring closures, and the number
+        skipped for exceeding the threshold. The two counts go into the log.
+
+    Raises:
+        ValueError: Two peptides score distance 0, meaning they are the same
+            peptide under the monomer table.
+    """
     edges: list[dict] = []
     n_topology_skip = 0
     n_over_thresh = 0
@@ -271,15 +449,18 @@ def _enumerate_edges(
 
 def _standard_peptide_table(
     ids: pd.Series,
-    names: pd.Series,
     sequences: pd.Series,
     helms: pd.Series,
     pampa_norm: pd.Series,
 ) -> pd.DataFrame:
-    """Assemble the PEPTIDE_COLUMNS frame: parsed token lists and bare HELM ring closures."""
+    """Assemble the ``PEPTIDE_COLUMNS`` table from raw CSV columns.
+
+    Casts IDs to int and permeabilities to float, parses each sequence
+    string, a Python list literal, into a list of tokens, and reduces each
+    HELM string to its bare ring closure with ``parse_helm_connectivity``.
+    """
     return pd.DataFrame({
         "peptide_id":        [int(p) for p in ids],
-        "name":              [str(n) for n in names],
         "sequence":          [ast.literal_eval(s) for s in sequences],
         "helm_connectivity": [parse_helm_connectivity(h) for h in helms],
         "pampa_norm":        [float(y) for y in pampa_norm],
@@ -294,6 +475,14 @@ def _summary_log(
     n_topology_skip: int,
     n_over_thresh: int,
 ) -> str:
+    """Write the plain-text summary that ``write_pair_graph`` saves as the log.
+
+    Lists the provenance lines and threshold, then counts peptides, all
+    unordered pairs, pairs skipped for different ring closures, pairs
+    skipped for distance, and edges. Edges are then broken down by distance,
+    by number of changed positions, and, for single-position edges, by
+    distance again.
+    """
     title = f"{spec.source_label} peptide-pair graph"
     lines = [
         title,
@@ -325,6 +514,10 @@ def _summary_log(
 
 
 def _require_columns(table: pd.DataFrame, columns: tuple[str, ...], where: str) -> None:
+    """Raise ``KeyError`` naming every column of ``columns`` absent from ``table``.
+
+    ``where`` names the table in the error message.
+    """
     missing = [c for c in columns if c not in table.columns]
     if missing:
         raise KeyError(f"{where}: missing required column(s) {missing}")

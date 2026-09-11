@@ -54,28 +54,13 @@ from src.data_paths import SPLIT_CSV
 _BUILDERS_DIR = Path(__file__).resolve().parent.parent / "scripts" / "preprocessing"
 sys.path.insert(0, str(_BUILDERS_DIR))
 from pair_graph_builder import Residue  # noqa: E402
+from build_pair_graphs import SPECS  # noqa: E402  (the __main__ guard keeps it from building)
 
-SOURCES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
-FAMILIES = ("alpha_aa", "peptoid", "beta_aa", "capping")
+MAIN_CHAIN_IDS = ("alpha_aa", "peptoid", "beta_aa", "capping")
 RING_TO_N_TAG = "|ring-to-N"
 
-
-def load_builder_modules() -> dict[str, object]:
-    """Import each build_<source>_pair_graph.py; the __main__ guard keeps them from building."""
-    modules = {}
-    for source in SOURCES:
-        path = _BUILDERS_DIR / f"build_{source}_pair_graph.py"
-        spec = importlib.util.spec_from_file_location(path.stem, path)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[path.stem] = module
-        spec.loader.exec_module(module)
-        modules[source] = module
-    return modules
-
-
-BUILDERS = load_builder_modules()
-TABLES: dict[str, dict[str, Residue]] = {s: m.MONOMER_TABLE for s, m in BUILDERS.items()}
-SOURCE_OF_LABEL = {m.SPEC.source_label: s for s, m in BUILDERS.items()}
+TABLES: dict[str, dict[str, Residue]] = {name: spec.monomer_table for name, spec in SPECS.items()}
+SOURCE_OF_LABEL = {spec.source_label: name for name, spec in SPECS.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -101,10 +86,10 @@ def test_token_names_match_their_axes():
                 violations.append(f"{source}:{token} has a d prefix but stereo={r.stereo}")
             if (token.startswith("me") or token.startswith("Me_")) and r.n_methyl is not True:
                 violations.append(f"{source}:{token} has an N-methyl prefix but n_methyl={r.n_methyl}")
-            if (token.endswith("_Gly") or token == "Sar") and r.family != "peptoid":
-                violations.append(f"{source}:{token} is an N-substituted glycine but family={r.family}")
-            if token == "ac-" and r.family != "capping":
-                violations.append(f"{source}:{token} is a cap but family={r.family}")
+            if (token.endswith("_Gly") or token == "Sar") and r.main_chain_id != "peptoid":
+                violations.append(f"{source}:{token} is an N-substituted glycine but main_chain_id={r.main_chain_id}")
+            if token == "ac-" and r.main_chain_id != "capping":
+                violations.append(f"{source}:{token} is a cap but main_chain_id={r.main_chain_id}")
     assert violations == []
 
 
@@ -112,15 +97,15 @@ def test_axes_are_well_formed():
     violations = []
     for source, table in TABLES.items():
         for token, r in table.items():
-            if r.family not in FAMILIES:
-                violations.append(f"{source}:{token} family={r.family!r}")
+            if r.main_chain_id not in MAIN_CHAIN_IDS:
+                violations.append(f"{source}:{token} main_chain_id={r.main_chain_id!r}")
             if r.stereo not in ("L", "D", None):
                 violations.append(f"{source}:{token} stereo={r.stereo!r}")
             if r.n_methyl not in (True, False, None):
                 violations.append(f"{source}:{token} n_methyl={r.n_methyl!r}")
-            if r.family in ("peptoid", "capping") and (r.stereo is not None or r.n_methyl is not None):
-                violations.append(f"{source}:{token} is {r.family} but carries stereo/N-methyl axes")
-            if r.family == "alpha_aa" and r.n_methyl is None:
+            if r.main_chain_id in ("peptoid", "capping") and (r.stereo is not None or r.n_methyl is not None):
+                violations.append(f"{source}:{token} is {r.main_chain_id} but carries stereo/N-methyl axes")
+            if r.main_chain_id == "alpha_aa" and r.n_methyl is None:
                 violations.append(f"{source}:{token} is alpha_aa but the N-methyl axis is absent")
     assert violations == []
 
@@ -194,11 +179,11 @@ def test_tables_match_peptide_structures():
 
 @dataclass(frozen=True)
 class DerivedResidue:
-    family:     str
-    side_chain: str             # canonical SMILES of the side-chain atoms, rooted at the attachment atom; "" for glycine
-    n_methyl:   Optional[bool]  # None for peptoids and caps, where the axis does not apply
-    stereo:     Optional[str]   # L / D at the alpha carbon, None when it is not a stereocentre
-    cip:        Optional[str]   # the raw CIP label the stereo call was made from
+    main_chain_id: str
+    side_chain:    str             # canonical SMILES of the side-chain atoms, rooted at the attachment atom; "" for glycine
+    n_methyl:      Optional[bool]  # None for peptoids and caps, where the axis does not apply
+    stereo:        Optional[str]   # L / D at the alpha carbon, None when it is not a stereocentre
+    cip:           Optional[str]   # the raw CIP label the stereo call was made from
 
 
 def table_vs_derived(table: Residue, derived: DerivedResidue) -> list[str]:
@@ -206,18 +191,18 @@ def table_vs_derived(table: Residue, derived: DerivedResidue) -> list[str]:
 
     Side chains are compared at the table level (one-to-one with the ids).
     For beta residues the table treats stereo and N-methyl as absent axes,
-    so only the family is compared there.
+    so only the main chain is compared there.
     """
     problems = []
-    if table.family != derived.family:
-        problems.append(f"family table={table.family} derived={derived.family}")
-    if table.family == "alpha_aa":
+    if table.main_chain_id != derived.main_chain_id:
+        problems.append(f"main_chain_id table={table.main_chain_id} derived={derived.main_chain_id}")
+    if table.main_chain_id == "alpha_aa":
         if table.n_methyl != derived.n_methyl:
             problems.append(f"n_methyl table={table.n_methyl} derived={derived.n_methyl}")
         if table.stereo != derived.stereo:
             problems.append(f"stereo table={table.stereo} derived={derived.stereo} (CIP {derived.cip})")
-    if table.family in ("peptoid", "capping") and (derived.n_methyl is not None or derived.stereo is not None):
-        problems.append(f"{table.family} derived with n_methyl={derived.n_methyl} stereo={derived.stereo}")
+    if table.main_chain_id in ("peptoid", "capping") and (derived.n_methyl is not None or derived.stereo is not None):
+        problems.append(f"{table.main_chain_id} derived with n_methyl={derived.n_methyl} stereo={derived.stereo}")
     return problems
 
 
@@ -272,13 +257,13 @@ def _consistent(tokens: list[str], residues: list[DerivedResidue]) -> bool:
     for token, r in zip(tokens, residues):
         if by_token.setdefault(token, r) != r or by_residue.setdefault(r, token) != token:
             return False
-        if token == "ac-" and r.family != "capping":
+        if token == "ac-" and r.main_chain_id != "capping":
             return False
-        if (token.endswith("_Gly") or token == "Sar") and r.family != "peptoid":
+        if (token.endswith("_Gly") or token == "Sar") and r.main_chain_id != "peptoid":
             return False
-        if (token.startswith("me") or token.startswith("Me_")) and r.family == "alpha_aa" and r.n_methyl is not True:
+        if (token.startswith("me") or token.startswith("Me_")) and r.main_chain_id == "alpha_aa" and r.n_methyl is not True:
             return False
-        if (token.startswith("d") or token.startswith("Me_d")) and r.family == "alpha_aa" and r.stereo != "D":
+        if (token.startswith("d") or token.startswith("Me_d")) and r.main_chain_id == "alpha_aa" and r.stereo != "D":
             return False
         if token in ("P", "dP") and not r.side_chain.endswith(RING_TO_N_TAG):
             return False

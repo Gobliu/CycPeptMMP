@@ -95,12 +95,12 @@ axis**. Four axes are defined by the distance rule:
 - `D/L flip` — chirality flip on Calpha (the code field on `Residue`
   is named `stereo`; in prose we say "D/L flip").
 - `methyl` — N-methylation toggled.
-- `family_swap` — backbone family changed (alpha <-> peptoid, alpha <-> beta,
+- `main_chain` — main chain changed (alpha <-> peptoid, alpha <-> beta,
   beta <-> peptoid) **with side chains matching**, i.e. an isomeric
   cross-backbone swap. (Side-chain mismatch makes it a 2-event change at
   that position, so it lands at `dis = 2`, not `dis = 1`.)
 
-| source   | total | side_chain | D/L flip | methyl | family_swap |
+| source   | total | side_chain | D/L flip | methyl | main_chain |
 | -------- | ----: | ---------: | -------: | -----: | ----------: |
 | Kelly    | 3,307 |          0 |    2,208 |  1,099 |           0 |
 | Townsend | 7,832 |          0 |    4,570 |  2,967 |         295 |
@@ -130,7 +130,7 @@ Wang.
 | Townsend | methyl       | 2,967 | 0.3108 | 0.3186 |
 | Furukawa | methyl       |   144 | 0.2569 | 0.2212 |
 | Wang     | methyl       |    19 | 0.2111 | 0.2270 |
-| Townsend | family_swap  |   295 | 0.2669 | 0.3252 |
+| Townsend | main_chain  |   295 | 0.2669 | 0.3252 |
 
 Notes:
 
@@ -322,7 +322,7 @@ Per (source, modification):
 | Kelly    | methyl       | 1,099 |          12 |         21 |
 | Townsend | D/L flip     | 4,570 |         124 |        436 |
 | Townsend | methyl       | 2,967 |          62 |        301 |
-| Townsend | family_swap  |   295 |           4 |         53 |
+| Townsend | main_chain  |   295 |           4 |         53 |
 | Furukawa | side_chain   | 4,875 |          11 |        763 |
 | Furukawa | D/L flip     |   432 |           9 |         11 |
 | Furukawa | methyl       |   144 |           2 |          5 |
@@ -511,28 +511,28 @@ data alone.
 
 - **Kelly (1,396 peps -> 3,307 dist=1).** Library design fixes residue
   identity per position, so only D/L flip and N-methylation vary at any
-  one position. No `side_chain` (residues locked); no `family_swap`
+  one position. No `side_chain` (residues locked); no `main_chain`
   (vocabulary is alpha-AA only).
 - **Townsend (2,960 -> 7,832).** Same alpha-AA pattern as Kelly (D/L
-  flip + methyl) plus a single-axis beta <-> peptoid family swap that
-  fires 295 times — see "Family swap" below.
+  flip + methyl) plus a single-axis beta <-> peptoid main-chain change that
+  fires 295 times — see "Main-chain change" below.
 - **Furukawa (670 -> 5,451).** Only source with substantial alpha-AA
   side-chain substitution (89 % of dist=1). No beta-AA in vocabulary;
   the one peptoid `Sar` never co-occurs with an alpha-AA at any variable
-  position, so 0 family swaps.
+  position, so 0 main-chain changes.
 - **Naylor (54 -> 99).** Scaffold families fix D/L and methyl state per
   position. The only residual axis is residue identity, hence 100 %
   `side_chain`.
 - **Wang (62 -> 33).** Smallest set, but all three alpha-AA axes appear
   (methyl-dominant: 19 / side_chain 10 / D/L flip 4).
 
-## Family swap
+## Main-chain change
 
-`family_swap` at `dis=1` requires the side chains to match — otherwise
-the pair scores 2 (`family_swap + side_chain`) and lands at `dis=2`.
+`main_chain` at `dis=1` requires the side chains to match — otherwise
+the pair scores 2 (`main_chain + side_chain`) and lands at `dis=2`.
 
 Across the five sources combined, **only one chemistry pair fires
-`family_swap` at `dis=1`**: `bHph <-> Bn_Gly` (beta-AA <-> peptoid, both
+`main_chain` at `dis=1`**: `bHph <-> Bn_Gly` (beta-AA <-> peptoid, both
 with `side_chain_id = "benzyl"`), exclusively in Townsend, totalling
 **295 edges**. Same atoms (a benzyl group), rearranged onto a different
 backbone skeleton.
@@ -545,13 +545,13 @@ Why no other source contributes:
   position as any of them in the data.
 - Wang: `Sar` does land at positions where alpha-AAs appear, but the
   alpha residues there carry side chains `none` (Gly) or `isobutyl`
-  (Me_dL) — not `methyl` — so all 8 Wang `family_swap` events score
+  (Me_dL) — not `methyl` — so all 8 Wang `main_chain` events score
   `dis >= 2`.
 
-In Townsend, `family_swap` also occurs at `dis >= 2` with mismatched
+In Townsend, `main_chain` also occurs at `dis >= 2` with mismatched
 side chains:
 
-| family pair       | side chain | events | example tokens                                    |
+| main chains       | side chain | events | example tokens                                    |
 | ----------------- | ---------- | -----: | ------------------------------------------------- |
 | alpha <-> peptoid | mismatch   | 34,978 | `Bn_Gly <-> L`, `Pr_Gly <-> meA`                  |
 | alpha <-> beta    | mismatch   | 17,635 | `bHph <-> A`, `bHph <-> meL`                      |
@@ -570,7 +570,7 @@ CycPeptMPDB IDs for visual inspection:
 | -------- | ----------- | ---: | ---: | :------: | ------------------------- | ----------------------------------------- |
 | Kelly    | D/L flip    | 7067 | 7066 |    7     | `Me_dA` -> `meA`          | D->L on N-Me-Ala                          |
 | Kelly    | methyl      | 7060 | 7059 |    7     | `meA` -> `A`              | drop N-methyl on L-Ala                    |
-| Townsend | family_swap | 5595 | 5590 |    3     | `bHph` -> `Bn_Gly`        | beta-AA(benzyl) <-> peptoid(benzyl)       |
+| Townsend | main_chain | 5595 | 5590 |    3     | `bHph` -> `Bn_Gly`        | beta-AA(benzyl) <-> peptoid(benzyl)       |
 | Furukawa | side_chain  | 1821 | 1820 |    1     | `Mono38` -> `cHexCH2_Gly` | peptoid Nsub swap                         |
 | Naylor   | side_chain  | 2365 | 2363 |    1     | `Me_dA` -> `Me_dL`        | alpha-AA residue sub (methyl -> isobutyl) |
 | Wang     | D/L flip    | 1090 | 1086 |    3     | `meL` -> `Me_dL`          | L->D on N-Me-Leu                          |
@@ -580,7 +580,7 @@ CycPeptMPDB IDs for visual inspection:
 (Position is 0-indexed into the `Sequence` list as stored in the edge's
 `events` field.)
 
-### Anatomy of the family_swap pair (Townsend 5595 vs 5590)
+### Anatomy of the main_chain pair (Townsend 5595 vs 5590)
 
 Both are head-to-tail cyclic heptamers (HELM `1:R1-7:R2`). Six of seven
 positions are alpha-AAs; only position 4 (1-indexed in the residue
@@ -592,7 +592,7 @@ pos:   1     2      3      4         5     6       7
 5590:  P    meA    meL    Bn_Gly    dP    Me_dL    F     <- peptoid at pos 4
                           ^^^^^^
                           side chain stays "benzyl"
-                          backbone family flips beta -> peptoid
+                          main chain flips beta -> peptoid
 ```
 
 At position 4:
@@ -601,12 +601,12 @@ At position 4:
 - `Bn_Gly` = `–N(CH2C6H5)–CH2–CO–`        (peptoid: benzyl on the nitrogen)
 
 Same five heavy atoms in the side group (a benzyl), rearranged onto a
-different backbone skeleton — that's what `family_swap` with
+different backbone skeleton — that's what `main_chain` with
 side-chain match means.
 
 ## Cross-source observations
 
-- **`family_swap` at `dis=1` is exclusively a Townsend phenomenon**
+- **`main_chain` at `dis=1` is exclusively a Townsend phenomenon**
   (beta <-> peptoid, benzyl-matched).
 - **The peptoid <-> peptoid Nsub-swap axis is enumerated in the rule
   but never fires at `dis=1`** in any source: in Townsend the two

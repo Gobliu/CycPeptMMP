@@ -40,7 +40,7 @@ A curated bibliography supporting the cyclic peptide permeability benchmarking, 
 * **Journal / Year**: *Journal of Chemical Information and Modeling* (2010), 50(3), 339–348
 * **DOI**: [10.1021/ci100231t](https://doi.org/10.1021/ci100231t)
 * **Summary & Relevance**:
-  The foundational methodology for Matched Molecular Pair analysis in medicinal chemistry. Our 4-axis peptide distance rule ({sidechain, D/L flip, N-methyl, family-swap}) adapts the core MMP concept specifically for cyclic peptide SAR.
+  The foundational methodology for Matched Molecular Pair analysis in medicinal chemistry. Our 4-axis peptide distance rule ({sidechain, D/L flip, N-methyl, main-chain}) adapts the core MMP concept specifically for cyclic peptide SAR.
 
 ---
 

@@ -7,13 +7,13 @@ molecular pair the graphs contain. The axis that changed is the pair's type:
     stereo       D <-> L inversion at one position
     methyl       backbone N-methylation added or removed
     side_chain   the C-alpha substituent swapped
-    family_swap  alpha-amino acid <-> peptoid (N-substituted glycine)
+    main_chain   alpha-amino acid <-> peptoid (N-substituted glycine)
 
 The question the figure answers is how much of a fingerprint's view of the
 molecule each edit actually moves. A stereo flip changes no atoms and no bonds
 — only chirality tags — so it is invisible to a fingerprint built without
-``includeChirality``. Methylation adds one heavy atom. A side-chain or family
-swap rewrites a larger neighbourhood. If Tanimoto cannot separate these, it is
+``includeChirality``. Methylation adds one heavy atom. A side-chain or
+main-chain change rewrites a larger neighbourhood. If Tanimoto cannot separate these, it is
 not carrying the structural signal the pair model is being asked to learn.
 
 Fingerprint: Morgan, radius 3, ``includeChirality=True``, SPARSE COUNT
@@ -58,7 +58,7 @@ _TYPE_COLOR = {
     "stereo":      "#0072B2",   # blue
     "methyl":      "#D55E00",   # vermillion
     "side_chain":  "#009E73",   # bluish green
-    "family_swap": "#E69F00",   # orange
+    "main_chain": "#E69F00",    # orange
 }
 _GREY = "#666666"
 

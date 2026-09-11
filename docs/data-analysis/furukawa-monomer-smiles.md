@@ -87,7 +87,7 @@ Generator script: `scripts/data_analysis/extract_furukawa_monomer_smiles.py`
 
 ## Sanity checks (cross-token consistency)
 
-- `Bn_Gly` and `F` -- both `Cc1ccccc1` (benzyl). Confirms the family-swap
+- `Bn_Gly` and `F` -- both `Cc1ccccc1` (benzyl). Confirms the main-chain
   dist=1 rule (alpha-AA -> peptoid with conserved side chain).
 - `iBu_Gly` and `L` -- both `CC(C)C` (isobutyl). Same.
 - `meL` and `L` -- both `CC(C)C`. N-methyl modification is on backbone,
