@@ -8,10 +8,10 @@ and write ``per_pair_predictions.pkl`` into the same run dir.
 The output schema depends on the run's ``loss.kind`` (read from config.yaml):
 
   - ``censored_mse`` (default) — the model's antisymmetric score read as Delta_y:
-        regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, zone, type
+        regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, type
 
   - ``significance_bce`` — the score is read as a direction logit (confidence s = sigmoid(z)):
-        regime, source, dis, id_i, id_j, confidence, delta_y_true, pampa_i, pampa_j, zone, type
+        regime, source, dis, id_i, id_j, confidence, delta_y_true, pampa_i, pampa_j, type
 """
 
 from __future__ import annotations
@@ -147,9 +147,8 @@ def _infer_one_run(
             continue
 
         delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
-        zones = edges["zone"].tolist()
         types = [_extract_type(ev) for ev in edges["events"]]
-        sources = edges["library_i"].tolist()
+        sources = edges["source"].tolist()
         dists = edges["dis"].astype(int).tolist()
 
         if is_sig:
@@ -170,7 +169,6 @@ def _infer_one_run(
                     "delta_y_true": float(delta_true[k]),
                     "pampa_i": float(pampa_i[k]),
                     "pampa_j": float(pampa_j[k]),
-                    "zone": zones[k],
                     "type": types[k],
                 })
             continue
@@ -188,7 +186,6 @@ def _infer_one_run(
                 "id_j": int(edges.iloc[k]["id_j"]),
                 "delta_y_pred": float(delta_pred[k]),
                 "delta_y_true": float(delta_true[k]),
-                "zone": zones[k],
                 "type": types[k],
             })
 

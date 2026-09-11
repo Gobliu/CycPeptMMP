@@ -623,14 +623,14 @@ side-chain match means.
 | file                                                            | content                                                                |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `/home/liuw/GitHub/Data/CycPeptMPDB_4D/<source>_pair_graph.pkl` | per-source pair graph: pandas DataFrame of edges (`dis <= 3`)          |
-| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/<source>_pair_graph.log` | per-source totals (by-dis, by-n_pos_changed, by-zone, by-library-pair) |
+| `/home/liuw/GitHub/Data/CycPeptMPDB_4D/<source>_pair_graph.log` | per-source totals (by-dis, by-n_pos_changed, Hamming-1 subset)       |
 | `scripts/data_analysis/build_<source>_pair_graph.py`            | builds the graph from `CycPeptMPDB-4D.csv` per the distance rule       |
 | `docs/design/peptide-pair-distance.md`                          | the distance rule (residue classification, axis definitions, examples) |
 
 Edge schema (columns of `<source>_pair_graph.pkl`):
 
 `id_i, id_j, dis, n_pos_changed, events, pampa_i, pampa_j, pampa_diff,
-zone, helm_connectivity, library_i, library_j`. The `events` column is
+helm_connectivity`. The `events` column is
 a list of dicts `{"pos": i, "axes": [...], "from_token": ...,
 "to_token": ...}` giving the per-position breakdown of axes that
 changed (used to derive the `dis=1` axis tally above).

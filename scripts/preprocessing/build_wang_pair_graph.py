@@ -1,7 +1,7 @@
 """Build the Wang peptide-pair graph.
 
 Wang-specific facts: 29 sequence tokens, all 62 peptides are hexamers
-(HELM 1:R1-6:R2), and there is a single library, labelled "Wang". The
+(HELM 1:R1-6:R2). The
 distance rule and the build itself live in
 pair_graph_builder.py next to this script.
 
@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pair_graph_builder import (  # noqa: E402
     PairGraphSpec,
     Residue,
-    constant_library,
     load_split_csv_peptides,
     write_pair_graph,
 )
@@ -67,10 +66,8 @@ SPEC = PairGraphSpec(
     output_name="wang",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({6}),
-    library_of=constant_library("Wang"),
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

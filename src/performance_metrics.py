@@ -280,8 +280,8 @@ def delta_y_to_y(
 
     Args:
         predictions: DataFrame with columns ``id_i``, ``id_j``,
-            ``delta_y_pred``. Other columns (regime, delta_y_true, zone,
-            type) are ignored.
+            ``delta_y_pred``. Other columns (regime, delta_y_true, type)
+            are ignored.
         pampa_true:  per-peptide ground-truth y, indexed by peptide id.
             Must cover every train peptide that appears as a neighbor.
         train_pids:  peptides whose ``y_true`` is used as the anchor.

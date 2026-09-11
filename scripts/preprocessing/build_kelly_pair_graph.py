@@ -1,8 +1,7 @@
 """Build the Kelly peptide-pair graph.
 
 Kelly-specific facts: 12 sequence tokens (an N-acetyl cap plus 11
-amino-acid forms), every peptide is length 10 (cap + 9 residues), and the
-library is the L1..L4 prefix of the original name. The distance rule and
+amino-acid forms), every peptide is length 10 (cap + 9 residues). The distance rule and
 the build itself live in pair_graph_builder.py next to this script.
 
 Output: kelly_pair_graph.pkl + kelly_pair_graph.log under DATA_DIR.
@@ -43,23 +42,13 @@ MONOMER_TABLE: dict[str, Residue] = {
 }
 
 
-def kelly_library(name: str, length: int) -> str:
-    """Kelly library is the 'L1_'..'L4_' prefix of the original name."""
-    for library in ("L1", "L2", "L3", "L4"):
-        if name.startswith(library + "_"):
-            return library
-    raise ValueError(f"cannot parse Kelly library from name: {name!r}")
-
-
 SPEC = PairGraphSpec(
     source_label="2021_Kelly",
     output_name="kelly",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({10}),
-    library_of=kelly_library,
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

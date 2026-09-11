@@ -1,8 +1,7 @@
 """Build the Taechalertpaisarn peptide-pair graph.
 
 All Taechalertpaisarn length-6 PAMPA peptides are head-to-tail amide
-cyclic (HELM connectivity 1:R1-6:R2) and form a single library,
-"Taechalertpaisarn". The distance rule and the build itself live in
+cyclic (HELM connectivity 1:R1-6:R2). The distance rule and the build itself live in
 pair_graph_builder.py next to this script.
 
 Monomer chemistry sourced from Taechalertpaisarn et al., J. Med. Chem.
@@ -37,7 +36,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pair_graph_builder import (  # noqa: E402
     PairGraphSpec,
     Residue,
-    constant_library,
     load_split_csv_peptides,
     write_pair_graph,
 )
@@ -83,10 +81,8 @@ SPEC = PairGraphSpec(
     output_name="taechalertpaisarn",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({PEPTIDE_LENGTH}),
-    library_of=constant_library("Taechalertpaisarn"),
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

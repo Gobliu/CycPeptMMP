@@ -1,7 +1,7 @@
 """Build the Faris peptide-pair graph.
 
 All 234 Faris length-9 PAMPA peptides are head-to-tail amide cyclic
-(HELM connectivity 1:R1-9:R2) and form a single library, "Faris". The
+(HELM connectivity 1:R1-9:R2). The
 distance rule and the build itself live in
 pair_graph_builder.py next to this script.
 
@@ -45,7 +45,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pair_graph_builder import (  # noqa: E402
     PairGraphSpec,
     Residue,
-    constant_library,
     load_split_csv_peptides,
     write_pair_graph,
 )
@@ -87,10 +86,8 @@ SPEC = PairGraphSpec(
     output_name="faris",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({PEPTIDE_LENGTH}),
-    library_of=constant_library("Faris"),
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

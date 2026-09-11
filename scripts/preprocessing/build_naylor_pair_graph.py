@@ -1,8 +1,8 @@
 """Build the Naylor peptide-pair graph.
 
 Naylor-specific facts: 22 sequence tokens, all 54 peptides are hexamers
-(HELM 1:R1-6:R2), and the library is the N-methylation scaffold family
-named at the start of the original name (1NMe3 or 1NMe3perNH). The
+(HELM 1:R1-6:R2), spanning two N-methylation scaffold families
+(1NMe3 and 1NMe3perNH). The
 distance rule and the build itself live in
 pair_graph_builder.py next to this script.
 
@@ -19,7 +19,6 @@ from pair_graph_builder import (  # noqa: E402
     PairGraphSpec,
     Residue,
     load_split_csv_peptides,
-    regex_library,
     write_pair_graph,
 )
 
@@ -60,10 +59,8 @@ SPEC = PairGraphSpec(
     output_name="naylor",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({6}),
-    library_of=regex_library(r"^(1NMe3perNH|1NMe3)", "Naylor"),
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

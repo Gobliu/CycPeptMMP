@@ -1,8 +1,8 @@
 """Build the Townsend peptide-pair graph.
 
 Townsend-specific facts: 14 sequence tokens across alpha-amino acids,
-two peptoids and one beta-amino acid; peptides are hexamers ("hex") or
-heptamers ("hep"), and the library label is that length. The HELM ring
+two peptoids and one beta-amino acid; peptides are hexamers or
+heptamers. The HELM ring
 closure must agree with the length (1:R1-6:R2 or 1:R1-7:R2), which also
 guarantees every hex<->hep pair is rejected as a topology mismatch. The
 distance rule and the build itself live in
@@ -49,24 +49,13 @@ MONOMER_TABLE: dict[str, Residue] = {
 }
 
 
-def townsend_library(name: str, length: int) -> str:
-    """Townsend library is the ring size: 6 -> hex, 7 -> hep."""
-    if length == 6:
-        return "hex"
-    if length == 7:
-        return "hep"
-    raise ValueError(f"unexpected Townsend length: {length}")
-
-
 SPEC = PairGraphSpec(
     source_label="2020_Townsend",
     output_name="townsend",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({6, 7}),
-    library_of=townsend_library,
     helm_by_length={6: "1:R1-6:R2", 7: "1:R1-7:R2"},
     threshold=3,
-    tau=0.43,
 )
 
 

@@ -2,15 +2,13 @@
 
 Furukawa-specific facts: 32 sequence tokens (alpha-amino acids, named
 peptoids, and opaque CycPeptMPDB peptoid ids), every peptide is a hexamer
-(HELM 1:R1-6:R2, so the topology guard never fires), and the library is
-the leading digit of the `<library>.<sublib>-<cpd>[H|Me]` name. The
+(HELM 1:R1-6:R2, so the topology guard never fires). The
 distance rule and the build itself live in
 pair_graph_builder.py next to this script.
 
 Output: furukawa_pair_graph.pkl + furukawa_pair_graph.log under DATA_DIR.
 """
 
-import re
 import sys
 from pathlib import Path
 
@@ -74,26 +72,13 @@ MONOMER_TABLE: dict[str, Residue] = {
 }
 
 
-_NAME_RE = re.compile(r"^(\d+)\.(\d+)-(\d+)([HM]e?)?$")
-
-
-def furukawa_library(name: str, length: int) -> str:
-    """Furukawa library is the leading digit of `<library>.<sublib>-<cpd>[H|Me]`."""
-    m = _NAME_RE.match(name)
-    if m is None:
-        raise ValueError(f"cannot parse Furukawa library from name: {name!r}")
-    return f"L{m.group(1)}"
-
-
 SPEC = PairGraphSpec(
     source_label="2016_Furukawa",
     output_name="furukawa",
     monomer_table=MONOMER_TABLE,
     peptide_lengths=frozenset({6}),
-    library_of=furukawa_library,
     helm_by_length=None,
     threshold=3,
-    tau=0.43,
 )
 
 

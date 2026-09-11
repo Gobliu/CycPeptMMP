@@ -3,7 +3,7 @@
 Implements the distance rule documented in
 docs/design/peptide-pair-distance.md exactly once. Each
 ``scripts/preprocessing/build_<source>_pair_graph.py`` supplies only a
-``PairGraphSpec`` (monomer table, library rule, allowed lengths) plus the
+``PairGraphSpec`` (monomer table, allowed lengths, ring closure) plus the
 input CSV, and the engine does the rest. For every unordered pair (i, j)
 of one source's peptides it:
 
@@ -20,16 +20,15 @@ that ``build_pair_graph`` consumes.
 
 Edge schema, in column order:
     id_i, id_j, dis, n_pos_changed, events, pampa_i, pampa_j, pampa_diff,
-    zone, helm_connectivity, library_i, library_j
+    helm_connectivity
 """
 
 from __future__ import annotations
 
 import ast
-import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 import pandas as pd
 
@@ -50,16 +49,14 @@ class PairGraphSpec:
     output_name:     str                        # writes <output_name>_pair_graph.pkl and .log
     monomer_table:   dict[str, Residue]
     peptide_lengths: frozenset[int]             # the set of sequence lengths the source must have
-    library_of:      Callable[[str, int], str]  # (original name, sequence length) -> library label
     helm_by_length:  Optional[dict[int, str]]   # expected ring closure per length; None skips the check
     threshold:       int                        # keep edges with dis <= threshold
-    tau:             float                      # |pampa_diff| > tau separates POS / NEG from HARD
 
 
 PEPTIDE_COLUMNS = ("peptide_id", "name", "sequence", "helm_connectivity", "pampa_norm")
 EDGE_COLUMNS = (
     "id_i", "id_j", "dis", "n_pos_changed", "events", "pampa_i", "pampa_j",
-    "pampa_diff", "zone", "helm_connectivity", "library_i", "library_j",
+    "pampa_diff", "helm_connectivity",
 )
 
 
@@ -108,10 +105,6 @@ def build_pair_graph(
     helm_conns   = [str(h) for h in peptides["helm_connectivity"]]
     ids          = [int(p) for p in peptides["peptide_id"]]
     pampas       = [float(p) for p in peptides["pampa_norm"]]
-    libraries    = [
-        spec.library_of(str(name), len(seq))
-        for name, seq in zip(peptides["name"], sequences)
-    ]
 
     if spec.helm_by_length is not None:
         bad = [
@@ -125,7 +118,7 @@ def build_pair_graph(
             )
 
     edges, n_topology_skip, n_over_thresh = _enumerate_edges(
-        spec, ids, sequences, residue_seqs, helm_conns, pampas, libraries,
+        spec, ids, sequences, residue_seqs, helm_conns, pampas,
     )
     if not edges:
         raise ValueError(f"{spec.source_label}: no pair passed the dis <= {spec.threshold} filter")
@@ -166,28 +159,6 @@ def load_split_csv_peptides(
     )
     provenance = [f"PAMPA source:  PAMPA_norm read from {csv_path.name}"]
     return peptides, provenance
-
-
-# ---------------------------------------------------------------------------
-# Library-label rules shared by more than one source
-# ---------------------------------------------------------------------------
-def constant_library(label: str) -> Callable[[str, int], str]:
-    """Library rule for sources with a single library: every peptide gets ``label``."""
-    def library_of(name: str, length: int) -> str:
-        return label
-    return library_of
-
-
-def regex_library(pattern: str, source_label: str) -> Callable[[str, int], str]:
-    """Library rule that returns group 1 of ``pattern`` matched at the start of the name."""
-    name_re = re.compile(pattern)
-
-    def library_of(name: str, length: int) -> str:
-        m = name_re.match(name)
-        if m is None:
-            raise ValueError(f"cannot parse {source_label} library from name: {name!r}")
-        return m.group(1)
-    return library_of
 
 
 # ---------------------------------------------------------------------------
@@ -253,14 +224,6 @@ def parse_helm_connectivity(helm: str) -> str:
     return parts[1].split(",")[-1]
 
 
-def sign_zone(diff: float, tau: float) -> str:
-    if diff > tau:
-        return "POS"
-    if diff < -tau:
-        return "NEG"
-    return "HARD"
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -271,7 +234,6 @@ def _enumerate_edges(
     residue_seqs: list[list[Residue]],
     helm_conns: list[str],
     pampas: list[float],
-    libraries: list[str],
 ) -> tuple[list[dict], int, int]:
     """All unordered pairs i < j; returns (edges, n_topology_skip, n_over_thresh)."""
     edges: list[dict] = []
@@ -302,10 +264,7 @@ def _enumerate_edges(
                 "pampa_i":           pampas[i],
                 "pampa_j":           pampas[j],
                 "pampa_diff":        diff,
-                "zone":              sign_zone(diff, spec.tau),
                 "helm_connectivity": helm_conns[i],
-                "library_i":         libraries[i],
-                "library_j":         libraries[j],
             })
     return edges, n_topology_skip, n_over_thresh
 
@@ -342,7 +301,6 @@ def _summary_log(
         "Distance rule: docs/design/peptide-pair-distance.md",
         *provenance_lines,
         f"Threshold:     dis <= {spec.threshold}",
-        f"Zone tau:      |pampa_diff| > {spec.tau}",
         "",
         f"Peptides:                     {n_peptides}",
         f"All unordered pairs:          {n_peptides * (n_peptides - 1) // 2}",
@@ -358,17 +316,6 @@ def _summary_log(
     lines += ["", "By n_pos_changed:"]
     for n in sorted(df_edges["n_pos_changed"].unique()):
         lines.append(f"  n_pos_changed = {n}: {(df_edges['n_pos_changed'] == n).sum()}")
-
-    lines += ["", f"By zone (tau={spec.tau}):"]
-    for z, c in df_edges["zone"].value_counts().items():
-        lines.append(f"  {z}: {c}")
-
-    lines += ["", "By library pair:"]
-    lib_pairs = [
-        tuple(sorted((a, b))) for a, b in zip(df_edges["library_i"], df_edges["library_j"])
-    ]
-    for lp, c in pd.Series(lib_pairs).value_counts().items():
-        lines.append(f"  {lp[0]} <-> {lp[1]}: {c}")
 
     h1 = df_edges[df_edges["n_pos_changed"] == 1]
     lines += ["", f"Hamming-1 subset: {len(h1)} pairs", "  by dis:"]
