@@ -14,8 +14,8 @@ has exactly ONE output and ``loss.kind`` selects only what is done with it:
                          permeable than B). Soft-label BCE, one-sided for
                          clamp-vs-interior edges. Early-stops on R2_val/BCE.
 
-Both require ``data.clamp_min_absdiff``, which drops the both-clamped and
-near-floor one-clamped edges the pair graphs carry.
+Both require ``data.clamp_min_absdiff``, which keeps an edge with a clipped
+endpoint only when its observed difference clears the noise threshold.
 """
 
 import argparse

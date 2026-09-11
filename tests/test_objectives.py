@@ -96,26 +96,29 @@ def test_delta_bound_direction():
     # Case 1: i at lower floor (-1.0), j interior (-0.3) -> UPPER bound
     pi = torch.tensor([-1.0])
     pj = torch.tensor([-0.3])
-    up, lo = delta_bound_direction(pi, pj, assert_no_both_clamped=True)
+    up, lo = delta_bound_direction(pi, pj, assert_no_same_end_clamped=True)
     assert bool(up.item()) is True
     assert bool(lo.item()) is False
 
     # Case 2: j at lower floor (-1.0), i interior (-0.3) -> LOWER bound
-    up, lo = delta_bound_direction(pj, pi, assert_no_both_clamped=True)
+    up, lo = delta_bound_direction(pj, pi, assert_no_same_end_clamped=True)
     assert bool(up.item()) is False
     assert bool(lo.item()) is True
 
-    # Case 3: Both clamped -> raises error if assert_no_both_clamped=True
-    pi_c = torch.tensor([-1.0])
-    pj_c = torch.tensor([1.0])
-    with pytest.raises(ValueError, match="BOTH endpoints clamped"):
-        delta_bound_direction(pi_c, pj_c, assert_no_both_clamped=True)
+    # Case 3: clipped at opposite ends -> direction certain, one-sided like a
+    # single clipped endpoint (floor vs ceiling: Delta <= -2; ceiling vs floor: Delta >= +2)
+    up, lo = delta_bound_direction(torch.tensor([-1.0]), torch.tensor([1.0]), assert_no_same_end_clamped=True)
+    assert bool(up.item()) is True and bool(lo.item()) is False
+    up, lo = delta_bound_direction(torch.tensor([1.0]), torch.tensor([-1.0]), assert_no_same_end_clamped=True)
+    assert bool(up.item()) is False and bool(lo.item()) is True
 
-    # If assert_no_both_clamped=False, both should be False
-    up, lo = delta_bound_direction(pi_c, pj_c, assert_no_both_clamped=False)
-    assert bool(up.item()) is False
-    assert bool(lo.item()) is False
-
+    # Case 4: clipped at the same end -> no direction; raises, or neither mask when the guard is off
+    for end in (-1.0, 1.0):
+        pi_c, pj_c = torch.tensor([end]), torch.tensor([end])
+        with pytest.raises(ValueError, match="same end"):
+            delta_bound_direction(pi_c, pj_c, assert_no_same_end_clamped=True)
+        up, lo = delta_bound_direction(pi_c, pj_c, assert_no_same_end_clamped=False)
+        assert bool(up.item()) is False and bool(lo.item()) is False
 
 # ===========================================================================
 # 3. Significance BCE Math Tests

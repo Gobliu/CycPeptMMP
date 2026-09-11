@@ -86,7 +86,7 @@ class PairSignificanceBceObjective(BaseObjective):
         if is_upper is None or is_lower is None:
             if pampa_i is None or pampa_j is None:
                 raise ValueError("Either (is_upper, is_lower) or (pampa_i, pampa_j) must be provided.")
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_both_clamped=True)
+            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=True)
         return pair_significance_loss(
             pred, target, is_upper, is_lower, self.se_diff, self.label_eps,
         )

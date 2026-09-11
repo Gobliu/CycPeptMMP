@@ -39,7 +39,7 @@ feature the figure is about.
 Edges come from a single split's saved predictions, which carry one row per graph
 edge (the ``delta_y_true`` column). Only the measured difference is read; the
 model's own ``confidence`` column is ignored. Note the significance runs' loader
-already dropped both-clamped and near-floor one-clamped edges via
+already dropped clipped-endpoint edges inside the noise threshold via
 ``data.clamp_min_absdiff``, so this is the edge set training actually sees.
 """
 

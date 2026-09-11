@@ -144,12 +144,13 @@ def load_edge_pools(
         featurized_pids: optional set of pids present in the loader's peptide
                     table. Edges incident to a pid NOT in this set are dropped
                     before regime bucketing.
-        clamp_min_absdiff: optional out-range edge filter. ``None`` = no filter.
-                    When set, keep in-range edges (neither endpoint clipped) plus
-                    *significant* clamp-vs-interior edges (exactly one endpoint at
-                    ``|PAMPA_norm| == 1`` and ``|pampa_diff| > clamp_min_absdiff``);
-                    drop both-clamped (direction undetermined) and near-floor
-                    one-clamped (direction within noise).
+        clamp_min_absdiff: optional clipped-edge filter. ``None`` = no filter.
+                    When set, an edge with a clipped endpoint (``|PAMPA_norm| == 1``
+                    on either side) is kept only if ``|pampa_diff| > clamp_min_absdiff``;
+                    edges with neither endpoint clipped are always kept. This drops
+                    same-end pairs (observed difference 0, direction unknown) and
+                    clipped pairs whose difference sits inside measurement noise,
+                    and keeps opposite-end pairs (difference 2, direction certain).
 
     Returns:
         edge_pools     : {regime -> edge DataFrame} for the 5 usable regimes.
@@ -190,23 +191,21 @@ def load_edge_pools(
                 n_dropped_missing,
             )
 
-    # Out-range edge filter (opt-in; see clamp_min_absdiff in the docstring).
-    # Keep in-range + significant clamp-vs-interior edges; drop both-clamped and
-    # near-floor one-clamped. Requires pampa_i / pampa_j / pampa_diff columns
-    # (present in every pair-graph pkl).
+    # Clipped-edge filter (opt-in; see clamp_min_absdiff in the docstring).
+    # An edge touching a clipped endpoint is kept only when its observed
+    # difference clears the noise threshold. Requires pampa_i / pampa_j /
+    # pampa_diff columns (present in every pair-graph pkl).
     if clamp_min_absdiff is not None:
         ci = edges["pampa_i"].astype(float).abs() == 1.0
         cj = edges["pampa_j"].astype(float).abs() == 1.0
-        one_clamped  = ci ^ cj
-        both_clamped = ci & cj
-        significant  = edges["pampa_diff"].astype(float).abs() > clamp_min_absdiff
-        keep = (~ci & ~cj) | (one_clamped & significant)
+        clipped = ci | cj
+        significant = edges["pampa_diff"].astype(float).abs() > clamp_min_absdiff
+        keep = ~clipped | significant
         logging.info(
             "load_edge_pools: clamp_min_absdiff=%.3f -> keep %d/%d edges "
-            "(drop %d both-clamped, %d near-floor one-clamped; %d sig clamp-vs-interior kept)",
+            "(drop %d clipped edges with |pampa_diff| <= threshold; keep %d clipped edges above it)",
             clamp_min_absdiff, int(keep.sum()), len(edges),
-            int(both_clamped.sum()), int((one_clamped & ~significant).sum()),
-            int((one_clamped & significant).sum()),
+            int((clipped & ~significant).sum()), int((clipped & significant).sum()),
         )
         edges = edges[keep].reset_index(drop=True)
 

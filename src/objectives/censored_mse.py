@@ -87,22 +87,32 @@ def censored_mae(
 def delta_bound_direction(
     pampa_i: torch.Tensor,
     pampa_j: torch.Tensor,
-    assert_no_both_clamped: bool = True,
+    assert_no_same_end_clamped: bool = True,
     clamp_val: float = _CLAMP,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Derive (is_upper, is_lower) boolean masks for pair Delta_y = y_i - y_j."""
+    """Derive (is_upper, is_lower) boolean masks for pair Delta_y = y_i - y_j.
+
+    A clipped endpoint turns the observed difference into a one-sided bound:
+      * i at the floor or j at the ceiling  -> true Delta <= observed (upper bound)
+      * i at the ceiling or j at the floor  -> true Delta >= observed (lower bound)
+    Both endpoints clipped at opposite ends agree on the side, so they are
+    ordinary one-sided edges with a certain direction. Both clipped at the
+    same end give an observed difference of 0 with unknown sign; such edges
+    carry no direction, get neither mask, and raise unless
+    ``assert_no_same_end_clamped`` is False. The training filter
+    ``clamp_min_absdiff`` removes them upstream.
+    """
     ci = pampa_i.abs() >= clamp_val
     cj = pampa_j.abs() >= clamp_val
-    if assert_no_both_clamped:
-        both = ci & cj
-        if bool(both.any()):
-            raise ValueError(
-                f"delta_bound_direction: {int(both.sum())} edge(s) have BOTH "
-                "endpoints clamped. Check clamp_min_absdiff."
-            )
-    one_clamped = ci ^ cj
-    upper = one_clamped & ((ci & (pampa_i < 0)) | (cj & (pampa_j > 0)))
-    lower = one_clamped & ~upper
+    same_end = ci & cj & ((pampa_i < 0) == (pampa_j < 0))
+    if assert_no_same_end_clamped and bool(same_end.any()):
+        raise ValueError(
+            f"delta_bound_direction: {int(same_end.sum())} edge(s) have both "
+            "endpoints clamped at the same end. Check clamp_min_absdiff."
+        )
+    directional = (ci | cj) & ~same_end
+    upper = directional & ((ci & (pampa_i < 0)) | (cj & (pampa_j > 0)))
+    lower = directional & ~upper
     return upper, lower
 
 
@@ -205,7 +215,7 @@ class PairCensoredMseObjective(BaseObjective):
         if is_upper is None or is_lower is None:
             if pampa_i is None or pampa_j is None:
                 raise ValueError("Either (is_upper, is_lower) or (pampa_i, pampa_j) must be provided.")
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_both_clamped=True)
+            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=True)
         return censored_mse(pred, target, is_upper, is_lower, alpha=self.alpha)
 
     def train_metric(
@@ -220,7 +230,7 @@ class PairCensoredMseObjective(BaseObjective):
         if is_upper is None or is_lower is None:
             if pampa_i is None or pampa_j is None:
                 raise ValueError("Either (is_upper, is_lower) or (pampa_i, pampa_j) must be provided.")
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_both_clamped=True)
+            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=True)
         return censored_mae(pred, target, is_upper, is_lower, alpha=self.alpha).item()
 
     @torch.no_grad()
@@ -255,7 +265,7 @@ class PairCensoredMseObjective(BaseObjective):
             pampa_i = torch.tensor(rows["pampa_i"].values, dtype=torch.float32, device=device)
             pampa_j = torch.tensor(rows["pampa_j"].values, dtype=torch.float32, device=device)
 
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_both_clamped=False)
+            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=False)
             resid = censored_residual(pred, delta_y, is_upper, is_lower, alpha=self.alpha)
             resid_chunks.append(resid.cpu())
 
@@ -267,11 +277,11 @@ class PairCensoredMseObjective(BaseObjective):
         }
 
     def assert_sources_valid(self, data_cfg: dict) -> None:
-        """The pair graphs keep censored peptides, so the both-clamped filter is mandatory."""
+        """The pair graphs keep clipped peptides, so the clipped-edge filter is mandatory."""
         if data_cfg.get("clamp_min_absdiff") is None:
             raise ValueError(
                 "censored_mse in pair mode requires a non-null data.clamp_min_absdiff. "
-                "Without it, edges with BOTH endpoints clamped survive into training, "
-                "and their Delta carries no information at all (it is a difference "
-                "of two bounds)."
+                "Without it, edges with both endpoints clamped at the same end survive "
+                "into training, and their Delta carries no direction at all (it is a "
+                "difference of two bounds)."
             )

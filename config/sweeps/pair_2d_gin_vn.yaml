@@ -30,7 +30,7 @@ data:
     taechalertpaisarn:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
       pair_dist_cutoff: 3
-  clamp_min_absdiff: 0.21   # drop both-clamped and near-floor one-clamped edges (0.21 = noise threshold)
+  clamp_min_absdiff: 0.21   # keep edges with a clipped endpoint only if |pampa_diff| > 0.21 (noise threshold)
 
 backbone:
   kind: gin_vn

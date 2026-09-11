@@ -58,8 +58,8 @@ def test_objectives_declare_their_early_stop_metric():
     assert PairSignificanceBceObjective(_LOSS_CFG).val_metric_key == "R2_val/BCE"
 
 
-def test_pair_objectives_require_the_both_clamped_filter():
-    """The pair graphs keep censored peptides, so every pair objective needs clamp_min_absdiff."""
+def test_pair_objectives_require_the_clipped_edge_filter():
+    """The pair graphs keep clipped peptides, so every pair objective needs clamp_min_absdiff."""
     sources = {"sources": {"kelly": {"graph_pkl": "a/kelly_pair_graph.pkl"}}}
     for objective in (PairCensoredMseObjective(_LOSS_CFG), PairSignificanceBceObjective(_LOSS_CFG)):
         with pytest.raises(ValueError, match="clamp_min_absdiff"):
