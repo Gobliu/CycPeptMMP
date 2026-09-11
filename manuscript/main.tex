@@ -90,7 +90,7 @@ The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$).}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Each row is one disjoint subgraph; Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -98,7 +98,9 @@ The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to
 \midrule
 Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
-Kelly~\cite{kelly2021discovery} & 10 & Lariat & 1{,}396 & 58{,}949 & 42.2\\
+Kelly L1~\cite{kelly2021discovery} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
+Kelly L2, L3~\cite{kelly2021discovery} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
+Kelly L4~\cite{kelly2021discovery} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
 Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1\\
 Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9\\
 Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 & 2.7\\
@@ -120,7 +122,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts the modifications at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same ring topology and sequence length $L$; and (3) a total distance $d(i, j) = \sum_{k=1}^{L} d(r_i^k, r_j^k) \le 3$. This divides the dataset into 8 disjoint subgraphs across the 7 literature sources (Table~\ref{tab:dataset_summary}), yielding 323,883 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
+For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts the modifications at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) = \sum_{k=1}^{L} d(r_i^k, r_j^k) \le 3$; and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,883 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
