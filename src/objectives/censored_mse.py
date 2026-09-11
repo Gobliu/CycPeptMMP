@@ -16,7 +16,6 @@ from src.objectives.base import BaseObjective
 from src.pair_edge_sampler import collate_edges
 
 _CLAMP = 1.0
-_NOCLIP_MARKER = "_noclip_pair_graph.pkl"
 
 
 # ---------------------------------------------------------------------------
@@ -268,16 +267,11 @@ class PairCensoredMseObjective(BaseObjective):
         }
 
     def assert_sources_valid(self, data_cfg: dict) -> None:
-        """Both graph flavours are legal; clip graphs need the both-clamped filter."""
-        clip = [
-            f"  {n}: {s['graph_pkl']}" for n, s in data_cfg["sources"].items()
-            if _NOCLIP_MARKER not in s["graph_pkl"]
-        ]
-        if clip and data_cfg.get("clamp_min_absdiff") is None:
+        """The pair graphs keep censored peptides, so the both-clamped filter is mandatory."""
+        if data_cfg.get("clamp_min_absdiff") is None:
             raise ValueError(
-                "censored_mse on CLIP pair graphs requires a non-null "
-                "data.clamp_min_absdiff. Without it, edges with BOTH endpoints "
-                "clamped survive into training, and their Delta carries no "
-                "information at all (it is a difference of two bounds). "
-                "Offending data.sources:\n" + "\n".join(clip)
+                "censored_mse in pair mode requires a non-null data.clamp_min_absdiff. "
+                "Without it, edges with BOTH endpoints clamped survive into training, "
+                "and their Delta carries no information at all (it is a difference "
+                "of two bounds)."
             )

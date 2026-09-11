@@ -32,10 +32,10 @@ _RAW_TYPE_MAP = {
     "family_swap": "Peptoid swap",
 }
 
-def load_dist1_data(data_dir: pathlib.Path, unclamped: bool = True) -> pd.DataFrame:
+def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
     """Load single-step mutation pairs across 7 sources."""
     sources = ("kelly", "furukawa", "townsend", "naylor", "wang", "faris", "taechalertpaisarn")
-    suffix = "_noclip_pair_graph.pkl" if unclamped else "_pair_graph.pkl"
+    suffix = "_pair_graph.pkl"
     frames = []
     for name in sources:
         pkl_path = data_dir / f"{name}{suffix}"
@@ -112,8 +112,8 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
     ax.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
 
-def build_fig1b(out_path: pathlib.Path, dpi: int = 300, unclamped: bool = True) -> None:
-    df = load_dist1_data(_DATA_DIR, unclamped=unclamped)
+def build_fig1b(out_path: pathlib.Path, dpi: int = 300) -> None:
+    df = load_dist1_data(_DATA_DIR)
     fig, ax = plt.subplots(figsize=(8.5, 5.5), dpi=dpi)
     render_panel_b(ax, df)
     fig.tight_layout()
@@ -126,6 +126,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig1b.png"), help="Output path for Fig 1B")
     parser.add_argument("--dpi", type=int, default=300, help="Output DPI")
-    parser.add_argument("--clamped", action="store_true", help="Use clamped data")
     args = parser.parse_args()
-    build_fig1b(pathlib.Path(args.out), dpi=args.dpi, unclamped=not args.clamped)
+    build_fig1b(pathlib.Path(args.out), dpi=args.dpi)

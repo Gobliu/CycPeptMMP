@@ -42,7 +42,7 @@ from rdkit.Chem import rdDetermineBonds
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _DATA_DIR  = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 _PDB_DIR   = _DATA_DIR / "Water" / "Structures"
-_CSV_PATH  = _DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
+_CSV_PATH  = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 _OUT_JSON  = _REPO_ROOT / "experiments" / "furukawa_token_sidechain_smiles.json"
 
 # Atom names treated as backbone for both alpha-AAs and peptoids.

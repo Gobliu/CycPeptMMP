@@ -18,7 +18,7 @@ from typing import Dict, Any
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.data_paths import SPLIT_CSV, NOCLIP_SOURCES
+from src.data_paths import SPLIT_CSV, PAIR_GRAPH_SOURCES
 from src.pair_edge_sampler import load_edge_pools
 from src.performance_metrics import compute_hit_at_k
 
@@ -44,7 +44,7 @@ def main():
 
         for split_k in range(10):
             # Load edge pools for split k
-            edge_pools, _ = load_edge_pools(SPLIT_CSV, NOCLIP_SOURCES, split_k=split_k)
+            edge_pools, _ = load_edge_pools(SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k)
             r2_edges = edge_pools["R2_test"]
             
             # Load Single predictions

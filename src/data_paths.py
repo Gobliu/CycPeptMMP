@@ -11,37 +11,16 @@ DATA_DIR = Path(os.environ.get("ENSEMFORMER_DATA_DIR", "/home/liuw/GitHub/Data/C
 if not DATA_DIR.exists():
     DATA_DIR = _REPO_ROOT / "data"
 
-# 7-source dataset CSV
-SPLIT_CSV = DATA_DIR / "CycPeptMPDB-4D_7sources.csv"
-if not SPLIT_CSV.exists():
-    SPLIT_CSV = DATA_DIR / "CycPeptMPDB-4D_postWuXi.csv"
-if not SPLIT_CSV.exists():
-    SPLIT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
+# Canonical seven-source peptide table, tracked in the repo.
+SPLIT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 
 SOURCE_NAMES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
 
-
-def _get_graph_path(source_name: str, noclip: bool = True) -> str:
-    """Resolve graph PKL path supporting standard naming variants."""
-    if noclip:
-        p = DATA_DIR / f"{source_name}_noclip_pair_graph.pkl"
-        if p.exists():
-            return str(p)
-    p = DATA_DIR / f"{source_name}_pair_graph.pkl"
-    return str(p)
-
-
-NOCLIP_SOURCES = {
+# The per-source pair graphs written by scripts/preprocessing/build_<source>_pair_graph.py.
+# Censored peptides are kept at the clamp value, so their edges are present.
+PAIR_GRAPH_SOURCES = {
     name: {
-        "graph_pkl": _get_graph_path(name, noclip=True),
-        "pair_dist_cutoff": 3,
-    }
-    for name in SOURCE_NAMES
-}
-
-CLIP_SOURCES = {
-    name: {
-        "graph_pkl": _get_graph_path(name, noclip=False),
+        "graph_pkl": str(DATA_DIR / f"{name}_pair_graph.pkl"),
         "pair_dist_cutoff": 3,
     }
     for name in SOURCE_NAMES

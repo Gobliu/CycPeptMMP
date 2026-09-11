@@ -21,7 +21,7 @@ import pandas as pd
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.data_paths import SPLIT_CSV, SOURCE_NAMES, NOCLIP_SOURCES
+from src.data_paths import SPLIT_CSV, SOURCE_NAMES, PAIR_GRAPH_SOURCES
 from src.pair_edge_sampler import load_edge_pools
 from src.evaluation import (
     compute_mae,
@@ -118,9 +118,9 @@ def _collect_one_split(
     val_pids = {pid for pid, r in roles.items() if r == "val"}
     test_pids = {pid for pid, r in roles.items() if r == "test"}
 
-    # Load canonical noclip evaluation graph universe
+    # Load the pair-graph evaluation universe
     edge_pools, peptide_source = load_edge_pools(
-        SPLIT_CSV, NOCLIP_SOURCES, split_k=split_k,
+        SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k,
     )
 
     # Reconstruct Delta table (for Pair predictions or Single-derived Deltas)

@@ -18,8 +18,8 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT_BASELINE = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv")
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+DEFAULT_BASELINE = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 DEFAULT_OUT_DIR = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D/interlab_shifts")
 
 SOURCE_MAP = {

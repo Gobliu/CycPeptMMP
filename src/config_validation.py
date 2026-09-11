@@ -178,7 +178,7 @@ def _validate_loss(l: dict) -> None:
         raise ValueError(
             "loss.kind 'mse' was removed. Use 'censored_mse', which treats the "
             "PAMPA_norm clip bounds as one-sided constraints and is identical "
-            "to plain MSE whenever nothing is censored (any noclip pool). "
+            "to plain MSE whenever nothing is censored. "
             "Saved run configs from before the change were migrated; if you "
             "are reading an old one from elsewhere, change kind to censored_mse."
         )

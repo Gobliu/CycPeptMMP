@@ -5,26 +5,26 @@ experiments_dir: experiments/pilot_pair_gin_vn_split0
 splits: [0]
 
 paths:
-  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_postWuXi.csv
+  split_csv: data/CycPeptMPDB-4D_7sources.csv
 
 data:
   sources:
     kelly:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_noclip_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
       pair_dist_cutoff: 3
     townsend:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_noclip_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
       pair_dist_cutoff: 3
     furukawa:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_noclip_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
       pair_dist_cutoff: 3
     naylor:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_noclip_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
       pair_dist_cutoff: 3
     wang:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_noclip_pair_graph.pkl
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
       pair_dist_cutoff: 3
-  clamp_min_absdiff: null
+  clamp_min_absdiff: 0.21        # drop both-clamped and near-floor one-clamped edges (0.21 = noise threshold)
 
 backbone:
   kind: gin_vn

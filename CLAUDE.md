@@ -64,6 +64,8 @@ config/sweeps/*.yaml -> scripts/run_sweep.py
 ## Commands
 
 ```bash
+# Every command below runs in the mmp-unified conda env (training, inference, analysis, tests).
+
 # Run full test suite
 pytest tests/ -v
 
@@ -75,6 +77,6 @@ python scripts/main_train_pair.py --config config/train.yaml
 python scripts/run_sweep.py --config config/sweeps/pair_2d_chemprop.yaml --splits 0 1 2
 
 # Run post-training inference and performance evaluation
-python scripts/main_infer_pair.py --baseline-dir experiments/pair_chemprop2d_censored_noclip
-python scripts/main_perf.py --mode pair --baseline-dir experiments/pair_chemprop2d_censored_noclip
+python scripts/main_infer_pair.py --baseline-dir experiments/pair_chemprop2d_7sources
+python scripts/main_perf.py --mode pair --baseline-dir experiments/pair_chemprop2d_7sources
 ```

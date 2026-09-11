@@ -21,7 +21,7 @@ import subprocess
 import sys
 import yaml
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 SUBSETS = ['Taechalertpaisarn', 'Naylor', 'Wang', 'Faris']
@@ -35,7 +35,7 @@ def delta_to_tag(d):
 
 def get_csv_path(subset, delta):
     if delta == 0.0:
-        return '/home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv'
+        return str(_REPO_ROOT / 'data' / 'CycPeptMPDB-4D_7sources.csv')
     tag = delta_to_tag(delta)
     return f'/home/liuw/GitHub/Data/CycPeptMPDB_4D/interlab_shifts/CycPeptMPDB-4D_shift_{subset}_{tag}.csv'
 
@@ -89,11 +89,6 @@ def main():
                 base_cfg['experiments_dir'] = str(exp_dir.relative_to(_REPO_ROOT))
                 base_cfg['splits'] = args.splits
                 base_cfg['paths']['split_csv'] = csv_path
-
-                # Ensure noclip graphs are used uniformly
-                for src_name, src_entry in base_cfg['data']['sources'].items():
-                    if 'noclip' not in src_entry['graph_pkl']:
-                        src_entry['graph_pkl'] = f'/home/liuw/GitHub/Data/CycPeptMPDB_4D/{src_name}_noclip_pair_graph.pkl'
 
                 tmp_yaml = results_dir / f'config_{run_tag}.yaml'
                 with open(tmp_yaml, 'w') as f:

@@ -60,13 +60,13 @@ def pair_tanimoto_build(
     *,
     graph_dir: pathlib.Path,
     sources: tuple[str, ...],
-    master_csv: pathlib.Path,
+    peptide_csv: pathlib.Path,
     radius: int,
     fp_size: int,
     fold_check_n: int,
 ) -> None:
     """Write ``<source>_pair_tanimoto.pkl`` + ``.log`` for each source."""
-    smiles = _smiles_by_id(master_csv)
+    smiles = _smiles_by_id(peptide_csv)
     gen = rdFingerprintGenerator.GetMorganGenerator(
         radius=radius, fpSize=fp_size, includeChirality=True
     )
@@ -108,7 +108,7 @@ def _fingerprints(pids, smiles: dict[int, str], gen) -> dict:
     if missing:
         raise KeyError(
             f"{len(missing)} peptide ids in the graph have no SMILES in the "
-            f"master table, e.g. {missing[:5]}"
+            f"peptide table, e.g. {missing[:5]}"
         )
     fps = {}
     for p in pids:
@@ -141,9 +141,13 @@ def _folding_drift(edges, pids, smiles, sparse_gen, folded_sim, n_check) -> dict
     return {"n": k, "mean_abs": float(d.mean()), "max_abs": float(d.max())}
 
 
-def _smiles_by_id(master_csv: pathlib.Path) -> dict[int, str]:
-    m = pd.read_csv(master_csv, low_memory=False)
-    return dict(zip(m["ID"].astype(int), m["SMILES"]))
+def _smiles_by_id(peptide_csv: pathlib.Path) -> dict[int, str]:
+    """SMILES per peptide id from the canonical seven-source CSV."""
+    table = pd.read_csv(peptide_csv)
+    missing = [c for c in ("CycPeptMPDB_ID", "SMILES") if c not in table.columns]
+    if missing:
+        raise KeyError(f"{peptide_csv.name}: missing required column(s) {missing}")
+    return dict(zip(table["CycPeptMPDB_ID"].astype(int), table["SMILES"]))
 
 
 # ---------------------------------------------------------------------------
@@ -188,7 +192,7 @@ if __name__ == "__main__":
     GRAPH_DIR    = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
     SOURCES      = ("kelly", "townsend", "furukawa", "naylor", "wang",
                     "faris", "taechalertpaisarn")
-    MASTER_CSV   = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
+    PEPTIDE_CSV  = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
     RADIUS       = 3
     FP_SIZE      = 8192
     FOLD_CHECK_N = 2000
@@ -196,7 +200,7 @@ if __name__ == "__main__":
     pair_tanimoto_build(
         graph_dir=GRAPH_DIR,
         sources=SOURCES,
-        master_csv=MASTER_CSV,
+        peptide_csv=PEPTIDE_CSV,
         radius=RADIUS,
         fp_size=FP_SIZE,
         fold_check_n=FOLD_CHECK_N,

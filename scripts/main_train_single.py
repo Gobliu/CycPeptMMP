@@ -47,7 +47,7 @@ def main(config_path: pathlib.Path) -> None:
     # 2. Objective & Loss Setup
     # -------------------------------------------------------------------------
     # Instantiate the single-mode objective (e.g. SingleCensoredMseObjective)
-    # and verify that the data sources conform to requirements (e.g. noclip vs clip)
+    # and verify that the data sources conform to its requirements
     objective = build_objective(cfg, mode="single")
     objective.assert_sources_valid(cfg["data"])
 

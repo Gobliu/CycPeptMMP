@@ -96,9 +96,8 @@ def _load_and_filter_source(
 
 # ---------------------------------------------------------------------------
 # Pair-graph peptide-id union — used by Single loaders to filter the training
-# peptide pool to those that participate in some Pair pair. Toggling clip
-# vs noclip on ``data.sources.*.graph_pkl`` automatically changes which
-# peptides Single sees.
+# peptide pool to those that participate in some Pair pair, so Single and
+# Pair see the same peptide universe.
 # ---------------------------------------------------------------------------
 def load_pair_graph_pids(
     sources: dict[str, dict],
@@ -145,13 +144,12 @@ def load_edge_pools(
         featurized_pids: optional set of pids present in the loader's peptide
                     table. Edges incident to a pid NOT in this set are dropped
                     before regime bucketing.
-        clamp_min_absdiff: optional out-range edge filter (used with CLIP graphs
-                    to keep censored edges). ``None`` (default) = no filter.
+        clamp_min_absdiff: optional out-range edge filter. ``None`` = no filter.
                     When set, keep in-range edges (neither endpoint clipped) plus
                     *significant* clamp-vs-interior edges (exactly one endpoint at
                     ``|PAMPA_norm| == 1`` and ``|pampa_diff| > clamp_min_absdiff``);
                     drop both-clamped (direction undetermined) and near-floor
-                    one-clamped (direction within noise). No-op on noclip graphs.
+                    one-clamped (direction within noise).
 
     Returns:
         edge_pools     : {regime -> edge DataFrame} for the 5 usable regimes.
@@ -195,7 +193,7 @@ def load_edge_pools(
     # Out-range edge filter (opt-in; see clamp_min_absdiff in the docstring).
     # Keep in-range + significant clamp-vs-interior edges; drop both-clamped and
     # near-floor one-clamped. Requires pampa_i / pampa_j / pampa_diff columns
-    # (present in every pair-graph pkl). No-op on noclip graphs (no clamped edges).
+    # (present in every pair-graph pkl).
     if clamp_min_absdiff is not None:
         ci = edges["pampa_i"].astype(float).abs() == 1.0
         cj = edges["pampa_j"].astype(float).abs() == 1.0

@@ -184,10 +184,10 @@ def make_transparent(img: Image.Image, threshold: int) -> Image.Image:
     return Image.fromarray(data)
 
 
-def load_dist1_data(data_dir: pathlib.Path, unclamped: bool) -> pd.DataFrame:
+def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
     """Load single-step mutation pairs across all 7 sources. Raises if any is missing."""
     sources = ("kelly", "furukawa", "townsend", "naylor", "wang", "faris", "taechalertpaisarn")
-    suffix = "_noclip_pair_graph.pkl" if unclamped else "_pair_graph.pkl"
+    suffix = "_pair_graph.pkl"
 
     missing = [n for n in sources if not (data_dir / f"{n}{suffix}").exists()]
     if missing:
@@ -326,7 +326,6 @@ def build_master_fig1(
     alpha_threshold: int,
     bitmap_dpi: int,
     companion_png_dpi: int,
-    unclamped: bool,
 ) -> None:
     """Build Figure 1 at final published size and save it as vector PDF plus a PNG companion."""
     check_font_sizes()
@@ -337,7 +336,7 @@ def build_master_fig1(
         )
     resolved_family = apply_style(font_family)
 
-    df = load_dist1_data(data_dir, unclamped=unclamped)
+    df = load_dist1_data(data_dir)
 
     width_in = _TWO_COLUMN_WIDTH_MM / _MM_PER_INCH
     height_in = height_mm / _MM_PER_INCH
@@ -416,7 +415,6 @@ if __name__ == "__main__":
     parser.add_argument("--alpha-threshold", type=int, default=240, help="Whiteness cutoff for making molecule PNGs transparent")
     parser.add_argument("--bitmap-dpi", type=int, default=500, help="Resolution of the embedded molecule bitmaps in the PDF (native is ~477 dpi)")
     parser.add_argument("--companion-png-dpi", type=int, default=600, help="DPI of the PNG companion written next to the PDF")
-    parser.add_argument("--clamped", action="store_true", help="Use clamped data")
     args = parser.parse_args()
     build_master_fig1(
         pathlib.Path(args.out),
@@ -426,5 +424,4 @@ if __name__ == "__main__":
         alpha_threshold=args.alpha_threshold,
         bitmap_dpi=args.bitmap_dpi,
         companion_png_dpi=args.companion_png_dpi,
-        unclamped=not args.clamped,
     )

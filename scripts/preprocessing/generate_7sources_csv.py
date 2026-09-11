@@ -20,7 +20,7 @@ Pristine PAMPA:
 - All raw PAMPA values taken directly from master CycPeptMPDB_Peptide_All.csv without manual edits.
 - PAMPA_norm = clip(0.5 * PAMPA + 3.0, -1.0, 1.0).
 
-Output: /home/liuw/GitHub/Data/CycPeptMPDB_4D/CycPeptMPDB-4D_7sources.csv
+Output: data/CycPeptMPDB-4D_7sources.csv (repo copy read by every consumer)
 """
 
 from pathlib import Path
@@ -31,7 +31,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MASTER_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
 DATA_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 BASE_4D_CSV = DATA_DIR / "CycPeptMPDB-4D.csv"
-OUTPUT_CSV = DATA_DIR / "CycPeptMPDB-4D_7sources.csv"
+OUTPUT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 
 N_SPLITS = 10
 TRAIN_FRAC = 0.8

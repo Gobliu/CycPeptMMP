@@ -12,8 +12,6 @@ from src.objectives.censored_mse import delta_bound_direction
 from src.pair_edge_sampler import collate_edges
 
 _SQRT2 = math.sqrt(2.0)
-_NOCLIP_MARKER = "_noclip_pair_graph.pkl"
-_CLIP_MARKER = "_pair_graph.pkl"
 
 
 def soft_significance_label(
@@ -162,18 +160,7 @@ class PairSignificanceBceObjective(BaseObjective):
         }
 
     def assert_sources_valid(self, data_cfg: dict) -> None:
-        """CLIP graphs only, plus the out-range filter the loss depends on."""
-        bad = [
-            f"  {n}: {s['graph_pkl']}" for n, s in data_cfg["sources"].items()
-            if _NOCLIP_MARKER in s["graph_pkl"] or _CLIP_MARKER not in s["graph_pkl"]
-        ]
-        if bad:
-            raise ValueError(
-                "loss.kind == significance_bce requires CLIP pair graphs "
-                f"(*{_CLIP_MARKER}, NOT *{_NOCLIP_MARKER}); the censored edges the "
-                "loss uses are absent from noclip graphs. Offending data.sources:\n"
-                + "\n".join(bad)
-            )
+        """The out-range filter the loss depends on must be configured."""
         if data_cfg.get("clamp_min_absdiff") is None:
             raise ValueError(
                 "loss.kind == significance_bce requires a non-null "

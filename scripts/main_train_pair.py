@@ -8,13 +8,14 @@ which is antisymmetric by construction (see src/pair_model.py), so the model
 has exactly ONE output and ``loss.kind`` selects only what is done with it:
 
   - ``censored_mse``     pred is Delta_y; MSE on the censored residual, which
-                         is one-sided for edges with a clamped endpoint. On
-                         noclip graphs nothing is censored and this is plain
-                         MSE. Early-stops on R2_val/MAE.
+                         is one-sided for edges with a clamped endpoint.
+                         Early-stops on R2_val/MAE.
   - ``significance_bce`` pred is a direction logit; sigmoid(pred) = P(A more
                          permeable than B). Soft-label BCE, one-sided for
-                         clamp-vs-interior edges. Requires CLIP pair graphs +
-                         data.clamp_min_absdiff. Early-stops on R2_val/BCE.
+                         clamp-vs-interior edges. Early-stops on R2_val/BCE.
+
+Both require ``data.clamp_min_absdiff``, which drops the both-clamped and
+near-floor one-clamped edges the pair graphs carry.
 """
 
 import argparse
@@ -56,7 +57,7 @@ def main(config_path: pathlib.Path) -> None:
     # 2. Objective & Loss Setup
     # -------------------------------------------------------------------------
     # Instantiate the pair-mode objective (PairCensoredMseObjective or PairSignificanceBceObjective)
-    # and verify edge-pool compatibility (e.g. CLIP vs NOCLIP graphs)
+    # and verify the edge-pool setting it depends on (data.clamp_min_absdiff)
     objective = build_objective(cfg, mode="pair")
     objective.assert_sources_valid(cfg["data"])
 

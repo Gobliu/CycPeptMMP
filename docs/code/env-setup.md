@@ -1,129 +1,98 @@
 # Environment Setup (Conda)
 
-Tested on: RTX 5090, driver 590.48, CUDA 12.8 host, Ubuntu, miniforge3.
+Tested on: RTX 5090, driver 590.48, Ubuntu, miniforge3. CUDA 12.8 comes
+with the PyTorch wheels; no system CUDA toolkit is needed.
 
-EnsemFormer needs **two conda envs**, picked at runtime by which
-backbone you train:
+One conda env, `mmp-unified`, runs everything: training, inference,
+performance evaluation, preprocessing, figure scripts and the test suite.
+The sweep launchers under `scripts/sweeps/` call its interpreter directly,
+`/home/liuw/miniforge3/envs/mmp-unified/bin/python`.
 
-| Env            | Used by `backbone.kind` ==                  | Reason                               |
-| -------------- | ------------------------------------------- | ------------------------------------ |
-| `chemprop`     | `chemprop2d`                                | chemprop 2.x (+ its torch)           |
-| `ensemformer`  | `attentivefp`, `gin_vn`, `graphgps`         | torch + torch_geometric + ogb     |
-
-`ensemformer` is also the env used for analysis (notebooks, pytest).
+| Package         | Version         | Used by                                    |
+| --------------- | --------------- | ------------------------------------------ |
+| python          | 3.11            |                                            |
+| torch           | 2.10.0+cu128    | every model                                |
+| chemprop        | 2.2.3           | `backbone.kind: chemprop2d`                |
+| torch_geometric | 2.7.0           | `attentivefp`, `gin_vn`, `graphgps`        |
+| ogb             | 1.3.6           | atom/bond featurization for the PyG backbones |
+| rdkit           | 2026.03.1       | SMILES parsing, Tanimoto, monomer-table test |
+| numpy / pandas  | 2.4 / 3.0       | everywhere                                 |
+| scikit-learn, scipy | 1.8 / 1.17  | metrics                                    |
+| pyyaml, tqdm, matplotlib |        | configs, progress, figures                 |
+| pytest          | 9.1             | `pytest tests/`                            |
 
 ---
 
-## `ensemformer` env
+## Create the env
+
+Recipe reconstructed from the installed package list. Python comes from
+conda, everything else from pip. The PyG extension wheels (`pyg_lib`,
+`torch_scatter`, ...) are not installed and not needed: the three PyG
+backbones run on `torch_geometric` alone.
 
 ```bash
-# 1. Create env
-conda create -n ensemformer python=3.10 -y
-conda activate ensemformer
+# 1. Env with Python 3.11
+conda create -n mmp-unified python=3.11 -y
+conda activate mmp-unified
 
-# 2. PyTorch with CUDA 12.8 (supports RTX 5090 / Blackwell sm_120)
+# 2. PyTorch with the CUDA 12.8 runtime (RTX 5090 / Blackwell needs torch >= 2.7)
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
-# 3. PyG + extensions (matches the torch + cuda from step 2)
-pip install torch_geometric
-pip install pyg_lib torch_scatter torch_sparse torch_cluster torch_spline_conv \
-    -f https://data.pyg.org/whl/torch-2.10.0+cu128.html
+# 3. Graph libraries and chemistry
+pip install torch_geometric ogb chemprop rdkit
 
-# 4. OGB (for attentivefp / gin_vn / graphgps featurization)
-pip install ogb
-
-# 5. RDKit (via conda-forge — most reliable binary)
-conda install -n ensemformer -c conda-forge rdkit -y
-
-# 6. Scientific + test deps
-pip install scikit-learn scipy pandas pyyaml tqdm pytest
+# 4. Scientific stack and tests
+pip install pandas scikit-learn scipy pyyaml tqdm matplotlib pytest
 ```
+
+`chemprop` pins its own torch and lightning versions. Install torch from
+the cu128 index first, as above, and check afterwards that
+`torch.__version__` still ends in `+cu128`; if pip replaced it with a CPU
+build, rerun step 2.
 
 ### Verify
 
 ```bash
 python -c "
-import warnings; warnings.filterwarnings('ignore')
-import torch
-print('PyTorch:', torch.__version__)
-print('CUDA available:', torch.cuda.is_available())
+import torch, torch_geometric, ogb, chemprop
+from rdkit import Chem
+print('PyTorch:', torch.__version__, '| CUDA available:', torch.cuda.is_available())
 if torch.cuda.is_available():
     print('GPU:', torch.cuda.get_device_name(0))
-import torch_geometric; print('PyG:', torch_geometric.__version__)
-import ogb; print('OGB:', ogb.__version__)
-from rdkit import Chem; print('RDKit OK')
-import sklearn, scipy, pandas
-print('All OK')
+print('PyG:', torch_geometric.__version__, '| OGB:', ogb.__version__, '| chemprop:', chemprop.__version__)
 "
 ```
 
-Expected output on a GPU machine:
+Expected on the GPU machine:
 ```
-PyTorch: 2.10.0+cu128
-CUDA available: True
+PyTorch: 2.10.0+cu128 | CUDA available: True
 GPU: NVIDIA GeForce RTX 5090
-PyG: 2.x
-OGB: 1.x
-RDKit OK
-All OK
+PyG: 2.7.0 | OGB: 1.3.6 | chemprop: 2.2.3
 ```
 
----
-
-## `chemprop` env
-
-Required only when training/inferring with `backbone.kind: chemprop2d`.
-chemprop pins its own torch version, so it gets its own env.
+Then, from the repo root, the two checks that exercise the code itself:
 
 ```bash
-conda create -n chemprop python=3.11 -y
-conda activate chemprop
-pip install chemprop                     # pulls torch + RDKit transitively
-pip install scikit-learn scipy pandas pyyaml tqdm
-```
-
-### Verify
-
-```bash
+# validates config/train.yaml against the schema in src/config_validation.py
 python -c "
-import torch; print('PyTorch:', torch.__version__)
-print('CUDA available:', torch.cuda.is_available())
-import chemprop; print('chemprop:', chemprop.__version__)
-from rdkit import Chem; print('RDKit OK')
-"
-```
-
----
-
-## Quick smoke test (either env)
-
-The validator + backbone-registry imports don't pull heavy backbone
-deps, so they work in either env:
-
-```bash
-cd /path/to/EnsemFormer
-python -c "
-import sys; sys.path.insert(0, '.')
-from src.networks.backbones import _BACKBONE_REGISTRY
-import yaml
+import sys, yaml; sys.path.insert(0, '.')
 from src.config_validation import validate_config
 validate_config(yaml.safe_load(open('config/train.yaml')))
-print('backbone registry:', sorted(_BACKBONE_REGISTRY))
 print('config/train.yaml validates OK')
 "
+
+# full test suite; the slow monomer-table test needs data/CycPeptMPDB-4D_7sources.csv
+pytest tests/ -q
 ```
 
-To exercise a specific backbone, run in the matching env:
+---
 
-```bash
-# chemprop2d
-conda activate chemprop
-python -c "from src.networks.backbones import _ChempropBackbone; print('chemprop OK')"
+## Retired envs
 
-# attentivefp / gin_vn / graphgps
-conda activate ensemformer
-python -c "from src.networks.backbones import _AttentiveFPBackbone, _GINVNBackbone, _GraphGPSBackbone; print('all 3 OK')"
-```
+`chemprop` and `ensemformer` still exist under `~/miniforge3/envs/` from
+the earlier two-env setup. Nothing uses them. Do not run analysis in
+`ensemformer`: it is on NumPy 1.26 and cannot open pickles written under
+NumPy 2, which is every pickle `mmp-unified` writes (see pitfall 5).
 
 ---
 
@@ -131,11 +100,10 @@ python -c "from src.networks.backbones import _AttentiveFPBackbone, _GINVNBackbo
 
 ### 1. PyTorch 2.5.1 does not support RTX 5090 (Blackwell / sm_120)
 
-The project's original target (PyTorch 2.5.1) predates Blackwell support.
-Running it on an RTX 5090 gives:
+Running an older torch on an RTX 5090 gives
 `RuntimeError: CUDA error: no kernel image is available for execution on the device`.
 
-**Fix:** use PyTorch 2.7+ with `--index-url https://download.pytorch.org/whl/cu128`.
+**Fix:** use PyTorch 2.7+ from `--index-url https://download.pytorch.org/whl/cu128`.
 On first run PyTorch may JIT-compile PTX for sm_120 (~30 s); it caches the result afterward.
 
 ### 2. `conda run pip install ...` uses system pip, not env pip
@@ -145,19 +113,23 @@ externally-managed error).
 
 **Fix:** call the env's pip directly:
 ```bash
-/home/liuw/miniforge3/envs/ensemformer/bin/pip install ...
+/home/liuw/miniforge3/envs/mmp-unified/bin/pip install ...
 ```
 
-### 3. No `nvcc` on PATH — not a problem
+### 3. No `nvcc` on PATH is not a problem
 
-The system `nvcc` is absent but unneeded. The pip PyTorch and PyG wheels bundle
-their own CUDA runtime libraries.
+The pip PyTorch wheels bundle their own CUDA runtime libraries.
 
-### 4. PyG extension wheels must match torch + CUDA exactly
+### 4. Do not install PyG extension wheels unless a new backbone needs them
 
-`pyg_lib`, `torch_scatter`, etc. are compiled per (torch_version, cuda_version)
-combo. Using the wrong wheel produces:
-`undefined symbol: _ZN3c10...` or `module compiled with CUDA X.Y but ...`.
+`pyg_lib`, `torch_scatter` and friends are compiled per (torch, CUDA)
+combination and break with `undefined symbol: ...` when they drift from the
+installed torch. The current backbones do not use them.
 
-**Fix:** install from the matching index URL — see step 3 above. Update the
-URL to match your installed torch version (`torch-X.Y.Z+cuXY`).
+### 5. Pickles written under NumPy 2 do not open under NumPy 1
+
+Every pickle this env writes, pair graphs, `per_pair_predictions.pkl`,
+Tanimoto side tables, carries NumPy 2 object paths. Loading one in a NumPy 1
+env fails with `ModuleNotFoundError: No module named 'numpy._core.numeric'`.
+The other direction works. Keep everything in `mmp-unified` and the
+problem never appears.
