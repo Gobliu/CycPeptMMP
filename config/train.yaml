@@ -75,14 +75,11 @@ head:
 
 loss:
   # Loss objective:
-  #   censored_mse     — Valid for both Single (y) and Pair (Delta_y). One-sided margin at clip bounds.
-  #   significance_bce — Pair only. Predicts directional confidence s = sigmoid(z).
+  #   censored_mse — Valid for both Single (y) and Pair (Delta_y). One-sided margin at clip bounds.
   kind: censored_mse
-  censor_lo: -1.0      # single censored_mse only
-  censor_hi: 1.0       # single censored_mse only
+  censor_lo: -1.0      # both modes; pair requires censor_lo == -censor_hi
+  censor_hi: 1.0       # both modes; pair derives its clamp from this
   alpha: 0.1           # 0.0 = hard censoring, >0.0 = leaky censoring
-  se_diff: 0.13        # significance_bce only
-  label_eps: 0.02      # significance_bce only
 
 training:
   seed: 42

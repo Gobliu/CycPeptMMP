@@ -9,12 +9,12 @@ import logging
 from typing import Any
 import torch
 
-_EVAL_BATCH_SIZE = 256
+_DEFAULT_EVAL_BATCH_SIZE = 256
 
 
 def run_training(
     model: torch.nn.Module,
-    sampler: Any,
+    train_loader: Any,
     loader: Any,
     objective: Any,
     optimizer: torch.optim.Optimizer,
@@ -24,14 +24,16 @@ def run_training(
     device: torch.device,
     max_epochs: int,
     eval_pools: dict[str, Any] | None = None,
+    eval_batch_size: int = _DEFAULT_EVAL_BATCH_SIZE,
 ) -> float:
     """Train until ``max_epochs`` or early stopping; return the best metric.
 
     Args:
         model: SingleModel or PairModel.
-        sampler: SinglePeptideSampler or PairEdgeSampler yielding training batches.
+        train_loader: DataLoader over SinglePeptideDataset or PairEdgeDataset,
+                 yielding one training batch per step.
         loader: ChempropLoader or PyGLoader instance.
-        objective: BaseObjective subclass instance (censored_mse or significance_bce).
+        objective: BaseObjective subclass instance (censored_mse).
         optimizer: PyTorch optimizer (AdamW).
         scheduler: Learning rate scheduler.
         csv_log: MetricsCsvLogger instance.
@@ -40,6 +42,14 @@ def run_training(
         max_epochs: Maximum epochs to run.
         eval_pools: Optional custom dict of validation pools to evaluate.
                     If None, auto-detected from loader.
+        eval_batch_size: Batch size for validation only, independent of the
+                    training batch size. In Pair mode one eval batch featurizes
+                    2x this many peptide graphs, so the default of 256 edges is
+                    512 graphs -- several times a typical training batch, and
+                    the usual cause of an out-of-memory crash at the end of
+                    epoch 0 on a smaller GPU. Metrics are batch-size invariant
+                    (residuals are concatenated, then averaged once), so
+                    lowering it changes memory use and nothing else.
     """
     if eval_pools is None:
         edge_pools = getattr(loader, "edge_pools", None)
@@ -55,14 +65,14 @@ def run_training(
 
     for epoch in range(max_epochs):
         train_metrics = train_one_epoch(
-            model, sampler, loader, objective, optimizer, device,
+            model, train_loader, loader, objective, optimizer, device,
         )
 
         val_metrics = {}
         for regime, pool in eval_pools.items():
             val_metrics.update(objective.evaluate(
                 model, pool, loader, device,
-                regime_name=regime, batch_size=_EVAL_BATCH_SIZE,
+                regime_name=regime, batch_size=eval_batch_size,
             ))
 
         metrics = {**train_metrics, **val_metrics, "epoch": epoch}
@@ -83,17 +93,17 @@ def run_training(
 
 def train_one_epoch(
     model: torch.nn.Module,
-    sampler: Any,
+    train_loader: Any,
     loader: Any,
     objective: Any,
     optimizer: torch.optim.Optimizer,
     device: torch.device,
 ) -> dict[str, float]:
-    """Execute one training epoch across batches yielded by ``sampler``."""
+    """Execute one training epoch across batches yielded by ``train_loader``."""
     model.train()
     sum_loss, sum_metric, n_total = 0.0, 0.0, 0
 
-    for batch_data in sampler:
+    for batch_data in train_loader:
         optimizer.zero_grad()
 
         if len(batch_data) == 6:
@@ -135,7 +145,10 @@ def train_one_epoch(
         n_total += bs
 
     if n_total == 0:
-        raise RuntimeError("train_one_epoch: the sampler yielded no batches.")
+        raise RuntimeError(
+            "train_one_epoch: the train_loader yielded no batches "
+            "(with drop_last=True this means the pool is smaller than one batch)."
+        )
 
     metrics = {"train/loss": sum_loss / n_total, "train/n": n_total}
     if objective.train_metric_name is not None:

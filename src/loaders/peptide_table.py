@@ -1,4 +1,15 @@
-"""Peptide table: single source of truth for peptide metadata, roles, and targets."""
+"""Peptide table: single source of truth for peptide metadata, roles, and targets.
+
+A pandas table plus the split bookkeeping every loader needs -- deliberately
+not a ``torch.utils.data.Dataset``. The datasets that feed ``DataLoader`` are
+``single_dataset.py`` and ``pair_dataset.py``; this module sits underneath
+both and knows nothing about batching or featurization.
+
+``PeptideLoader`` owns one of these and delegates its ``*_pids`` properties
+straight through; ``ChempropLoader`` and ``PyGLoader`` each build one before
+featurizing, so the CSV reading, filtering and role partition happen in exactly
+one place regardless of modality.
+"""
 
 from __future__ import annotations
 
@@ -23,6 +34,15 @@ class PeptideTable:
         test_pids: List of CycPeptMPDB_IDs in the 'test' role.
     """
 
+    # -----------------------------------------------------------------------
+    # Construction: read -> drop -> restrict -> partition
+    #
+    # The order of those four steps is load-bearing. Roles are read only after
+    # both filters have run, so ``train_pids`` / ``val_pids`` / ``test_pids``
+    # can never name a peptide that was dropped for a missing SMILES or
+    # excluded by ``allowed_pids`` -- i.e. never a peptide the loader will not
+    # go on to featurize.
+    # -----------------------------------------------------------------------
     def __init__(
         self,
         split_csv: Path,
@@ -37,6 +57,10 @@ class PeptideTable:
         if "SMILES" not in peptides.columns or "CycPeptMPDB_ID" not in peptides.columns:
             raise KeyError("split csv missing 'SMILES' or 'CycPeptMPDB_ID'")
 
+        # A target column is required by Single mode and absent in Pair mode:
+        # a pair's label is the edge table's ``pampa_diff``, not a per-peptide
+        # value, so ``build_pair_loader`` constructs the table without one. Its
+        # absence is what leaves ``_pid_to_y`` empty and ``y_tensor`` unusable.
         if target_col is not None:
             if target_col not in peptides.columns:
                 raise KeyError(f"split csv missing target column {target_col!r}")
@@ -44,6 +68,9 @@ class PeptideTable:
         else:
             peptides = peptides.dropna(subset=["SMILES"]).reset_index(drop=True)
 
+        # Restrict to the pair-graph peptide universe. Single mode passes the
+        # union of pair-graph endpoints here so both modes train and evaluate
+        # over the same peptides; Pair mode leaves it None.
         if allowed_pids is not None:
             n_before = len(peptides)
             peptides = peptides[
@@ -51,6 +78,10 @@ class PeptideTable:
             ].reset_index(drop=True)
             logging.info("PeptideTable: allowed_pids filter %d -> %d peptides", n_before, len(peptides))
 
+        # One column per split, so switching folds is a column change rather
+        # than a re-partition. Roles are validated up front: an unexpected
+        # value would otherwise vanish silently, since the partition below
+        # matches on equality and simply omits anything it does not recognise.
         split_col = f"strat_split_{split_k}"
         if split_col not in peptides.columns:
             raise KeyError(f"split csv missing column {split_col!r}")
@@ -65,6 +96,10 @@ class PeptideTable:
         self.split_col = split_col
         self.peptides = peptides
 
+        # ``meta`` is the materialized form everything downstream reads: the
+        # pid lists and ``_pid_to_y`` are both views over it, which is why
+        # ``filter_pids`` only has to rebuild them from a trimmed ``meta``
+        # rather than re-read the CSV.
         self.meta: List[Dict[str, Any]] = [
             {
                 "CycPeptMPDB_ID": int(row["CycPeptMPDB_ID"]),
@@ -84,8 +119,17 @@ class PeptideTable:
         if target_col is not None:
             self._pid_to_y = {m["CycPeptMPDB_ID"]: m["y"] for m in self.meta}
 
+    # -----------------------------------------------------------------------
+    # Post-construction narrowing
+    # -----------------------------------------------------------------------
     def filter_pids(self, keep_pids: Set[int]) -> None:
-        """Filter metadata and role lists to a subset of peptide IDs (e.g. after cache check)."""
+        """Filter metadata and role lists to a subset of peptide IDs.
+
+        Intended for narrowing the table after construction, e.g. when a
+        featurization cache turns out to cover fewer peptides than the CSV.
+        No production code currently calls it -- only ``tests/test_loaders.py``
+        -- so treat it as an available hook rather than part of the live path.
+        """
         self.meta = [m for m in self.meta if m["CycPeptMPDB_ID"] in keep_pids]
         self.all_pids = [m["CycPeptMPDB_ID"] for m in self.meta]
         self.train_pids = [m["CycPeptMPDB_ID"] for m in self.meta if m["role"] == "train"]
@@ -94,12 +138,21 @@ class PeptideTable:
         if self.target_col is not None:
             self._pid_to_y = {m["CycPeptMPDB_ID"]: m["y"] for m in self.meta}
 
+    # -----------------------------------------------------------------------
+    # Accessors -- the surface PeptideLoader re-exports to the training code
+    # -----------------------------------------------------------------------
     def y_tensor(self, pids: List[int]) -> torch.Tensor:
-        """Return target tensor for a given list of peptide IDs."""
-        if not self._pid_to_y:
-            raise RuntimeError("PeptideTable: target_col was not set; y_tensor unavailable")
-        return torch.tensor([self._pid_to_y[int(p)] for p in pids], dtype=torch.float32)
+        """Return target tensor for a given list of peptide IDs.
 
-    def smiles_lookup(self) -> Dict[int, str]:
-        """Return mapping from CycPeptMPDB_ID -> SMILES string."""
-        return {m["CycPeptMPDB_ID"]: m["SMILES"] for m in self.meta}
+        Order follows ``pids``, not table order, so callers can pair the result
+        with a shuffled batch (``SinglePeptideDataset.collate`` relies on this).
+        """
+        if self.target_col is None:
+            raise RuntimeError("PeptideTable: target_col was not set; y_tensor unavailable")
+        if not self.meta:
+            raise RuntimeError("PeptideTable: peptide table is empty after filtering; y_tensor unavailable")
+        try:
+            return torch.tensor([self._pid_to_y[int(p)] for p in pids], dtype=torch.float32)
+        except KeyError as exc:
+            raise KeyError(f"PeptideTable: peptide ID {exc.args[0]} not found in target table") from exc
+

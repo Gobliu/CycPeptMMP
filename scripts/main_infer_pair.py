@@ -5,13 +5,9 @@ Pure inference, no metrics: for each ``split<k>/run_<v>`` under
 loader, run the model over every edge in ``loader.edge_pools[regime]``,
 and write ``per_pair_predictions.pkl`` into the same run dir.
 
-The output schema depends on the run's ``loss.kind`` (read from config.yaml):
+Output schema — the model's antisymmetric score read as Delta_y:
 
-  - ``censored_mse`` (default) — the model's antisymmetric score read as Delta_y:
-        regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, type
-
-  - ``significance_bce`` — the score is read as a direction logit (confidence s = sigmoid(z)):
-        regime, source, dis, id_i, id_j, confidence, delta_y_true, pampa_i, pampa_j, type
+    regime, source, dis, id_i, id_j, delta_y_pred, delta_y_true, type
 """
 
 from __future__ import annotations
@@ -29,12 +25,8 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.loader_factory import build_pair_loader            # noqa: E402
-from src.pair_edge_sampler import REGIMES                   # noqa: E402
-from src.pair_inference import (                            # noqa: E402
-    predict_edges,
-    predict_edges_significance,
-)
+from src.loaders import REGIMES, build_pair_loader          # noqa: E402
+from src.pair_inference import predict_edges                # noqa: E402
 from src.pair_model import PairModel                        # noqa: E402
 from src.training.checkpoint import load_checkpoint          # noqa: E402
 
@@ -115,7 +107,6 @@ def _infer_one_run(
     # -------------------------------------------------------------------------
     cfg = yaml.safe_load(cfg_path.read_text())
     kind = cfg["backbone"]["kind"]
-    is_sig = cfg["loss"]["kind"] == "significance_bce"
 
     # -------------------------------------------------------------------------
     # B. Model Reconstitution & Weights Loading
@@ -123,7 +114,7 @@ def _infer_one_run(
     model = PairModel(backbone_cfg=cfg["backbone"], head_cfg=cfg["head"]).to(device)
     state = load_checkpoint(ckpt_path, device=device)
     model.load_state_dict(state["model_state_dict"])
-    val_metric_key = "R2_val/BCE" if is_sig else "R2_val/MAE"
+    val_metric_key = "R2_val/MAE"
     metric_val = state.get("metrics", {}).get(val_metric_key, float("nan"))
     logging.info(
         "split run %s (%s, loss=%s): loaded ckpt from epoch %s (%s=%.4f)",
@@ -150,28 +141,6 @@ def _infer_one_run(
         types = [_extract_type(ev) for ev in edges["events"]]
         sources = edges["source"].tolist()
         dists = edges["dis"].astype(int).tolist()
-
-        if is_sig:
-            # Predict directional confidence P(A > B) = sigmoid(logit)
-            confidence = predict_edges_significance(
-                model, edges, loader, device, batch_size=batch_size,
-            )
-            pampa_i = edges["pampa_i"].to_numpy(dtype=np.float64)
-            pampa_j = edges["pampa_j"].to_numpy(dtype=np.float64)
-            for k in range(len(edges)):
-                records.append({
-                    "regime": regime,
-                    "source": sources[k],
-                    "dis": dists[k],
-                    "id_i": int(edges.iloc[k]["id_i"]),
-                    "id_j": int(edges.iloc[k]["id_j"]),
-                    "confidence": float(confidence[k]),
-                    "delta_y_true": float(delta_true[k]),
-                    "pampa_i": float(pampa_i[k]),
-                    "pampa_j": float(pampa_j[k]),
-                    "type": types[k],
-                })
-            continue
 
         delta_pred = predict_edges(
             model, edges, loader, device, batch_size=batch_size,

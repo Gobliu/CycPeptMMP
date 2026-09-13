@@ -1,4 +1,4 @@
-"""Validate the seven monomer tables behind scripts/preprocessing/build_*_pair_graph.py.
+"""Validate the seven monomer tables in scripts/preprocessing/build_pair_graphs.py.
 
 Fast tests need no data: the tables must agree with each other on every
 shared token, follow the token naming convention, and have well-formed axes.
@@ -6,8 +6,9 @@ shared token, follow the token naming convention, and have well-formed axes.
 The slow test derives every token's chemistry from the peptides' own SMILES
 in the seven-source CSV and checks it against the tables, per token and per
 source. It catches a wrong table entry and a token that means different
-chemistry in different sources. It fails, rather than skips, when the CSV
-is missing, the same way conftest.py treats a missing GPU.
+chemistry in different sources. Nothing here skips: a missing CSV or a
+missing rdkit fails the run, because either one means the tables stopped
+being checked rather than that they passed.
 
 How the derivation reads one cyclic peptide:
   * the backbone is the largest ring, oriented N-to-C by which neighbour
@@ -46,6 +47,9 @@ from typing import Optional, Union
 
 import pandas as pd
 import pytest
+# Imported plainly, not via importorskip: rdkit is a hard requirement of the
+# mmp-unified env, so its absence is a broken environment, not a reason to
+# quietly stop validating the monomer tables.
 from rdkit import Chem
 from rdkit.Chem import rdCIPLabeler
 

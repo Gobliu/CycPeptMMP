@@ -12,8 +12,8 @@ import pandas as pd
 import pytest
 import torch
 
-from src.objectives.censored_mse import delta_bound_direction
-from src.pair_edge_sampler import load_edge_pools
+from src.loss.censored import delta_bound_direction
+from src.loaders import load_edge_pools
 
 NOISE_THRESHOLD = 0.21
 
@@ -76,6 +76,39 @@ def test_filter_removes_exactly_what_the_loss_guard_rejects(toy_graph):
     edge_pools, _ = load_edge_pools(split_csv, sources, split_k=0, clamp_min_absdiff=NOISE_THRESHOLD)
     kept = pd.concat(edge_pools.values(), ignore_index=True)
     upper, lower = delta_bound_direction(torch.tensor(kept["pampa_i"].values), torch.tensor(kept["pampa_j"].values))
-    clipped = (kept["pampa_i"].abs() == 1.0) | (kept["pampa_j"].abs() == 1.0)
+    clipped = (kept["pampa_i"].abs() >= 1.0 - 1e-5) | (kept["pampa_j"].abs() >= 1.0 - 1e-5)
     assert (upper | lower).numpy().tolist() == clipped.tolist(), "every kept clipped edge gets a one-sided mask"
     assert not (upper & lower).any()
+
+
+def test_clipped_edge_tolerance_absorbs_float_roundoff(tmp_path: pathlib.Path):
+    """Test that float representations like 0.9999999999999999 and 1.0000000000000002 are treated as clipped."""
+    pkl = tmp_path / "imprecise_pair_graph.pkl"
+    # (10, 20): both endpoints at floor with float roundoff noise (gap 0 -> inside noise, must be dropped)
+    # (10, 30): floor with float roundoff vs interior (gap 1.5 -> significant, must be kept)
+    df = pd.DataFrame([
+        {
+            "id_i": 10, "id_j": 20, "dis": 1,
+            "pampa_i": -0.9999999999999999, "pampa_j": -1.0000000000000002,
+            "pampa_diff": 0.0,
+        },
+        {
+            "id_i": 10, "id_j": 30, "dis": 1,
+            "pampa_i": -0.9999999999999999, "pampa_j": 0.5,
+            "pampa_diff": -1.5,
+        }
+    ])
+    df.to_pickle(pkl)
+    split_csv = tmp_path / "imprecise_split.csv"
+    pd.DataFrame({"CycPeptMPDB_ID": [10, 20, 30], "strat_split_0": "train"}).to_csv(split_csv, index=False)
+    sources = {"imp": {"graph_pkl": str(pkl), "pair_dist_cutoff": 3}}
+
+    edge_pools, _ = load_edge_pools(split_csv, sources, split_k=0, clamp_min_absdiff=0.21)
+    r1 = edge_pools["R1"]
+    assert len(r1) == 1
+    assert int(r1.iloc[0]["id_i"]) == 10 and int(r1.iloc[0]["id_j"]) == 30
+
+    # delta_bound_direction should recognize the clamped floor and assign upper bound
+    upper, lower = delta_bound_direction(torch.tensor(r1["pampa_i"].values), torch.tensor(r1["pampa_j"].values))
+    assert bool(upper[0]) is True
+    assert bool(lower[0]) is False

@@ -17,16 +17,19 @@ against the peptides' own SMILES.
 Sections, in the order the sources joined the dataset:
 Kelly, Townsend, Furukawa, Naylor, Wang, Faris, Taechalertpaisarn.
 
-Adding a source: add a section with its table and spec, list the spec in
-``SPECS``, and add its name to ``SOURCES`` under ``__main__``.
+Adding a source: add a section with its table and spec, and list the spec in
+``SPECS``.
 """
 
+import argparse
 import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(_REPO_ROOT))
 
+from src.data_paths import DATA_DIR, SPLIT_CSV
 from pair_graph_builder import (  # noqa: E402
     PairGraphSpec,
     Residue,
@@ -34,8 +37,7 @@ from pair_graph_builder import (  # noqa: E402
     write_pair_graph,
 )
 
-DATA_DIR    = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
-PEPTIDE_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
+PEPTIDE_CSV = SPLIT_CSV
 THRESHOLD   = 3   # largest pair distance kept as an edge, for every source
 
 
@@ -300,12 +302,13 @@ WANG_SPEC = PairGraphSpec(
 # Mono115 is the CycPeptMPDB id of the ring-closing unit: N-methyl-L-cysteine
 # as its ethyl ester, with the sulfur alkylated by the acetyl bridge that
 # acylates residue 1 (read from the SMILES by tests/test_monomer_tables.py).
-# Its entry never moves an edge: the token sits at position 8 in all 234
-# peptides and appears exactly once each, so it only ever compares against
-# itself and contributes 0 to every pair distance.
+# Because its side chain forms the ring closure and its exocyclic ester anchors
+# the sequence numbering, it sets anchors_ring=True, which switches cyclic
+# rotation off for this source. Its entry only ever compares against itself at
+# position 8 and contributes 0 to every pair distance.
 #
 # 37 of the 234 peptides sit at the -1 PAMPA_norm floor; those censored edges
-# are what loss.kind: significance_bce consumes.
+# are what censored_mse's one-sided residual consumes.
 # ===========================================================================
 FARIS_MONOMER_TABLE: dict[str, Residue] = {
     # alpha-amino acids: stereo and N-methyl are the scanned axes
@@ -328,7 +331,7 @@ FARIS_MONOMER_TABLE: dict[str, Residue] = {
     "Pr_Gly":  Residue("peptoid", "n_propyl", None, None),
     "iBu_Gly": Residue("peptoid", "isobutyl", None, None),
     # the ring-closing unit; constant at position 8 in every peptide, see above
-    "Mono115": Residue("alpha_aa", "cys_thioether_bridge", "L", True),
+    "Mono115": Residue("alpha_aa", "cys_thioether_bridge", "L", True, anchors_ring=True),
 }
 
 FARIS_SPEC = PairGraphSpec(
@@ -414,5 +417,26 @@ SPECS: dict[str, PairGraphSpec] = {
 
 
 if __name__ == "__main__":
-    SOURCES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
-    build_pair_graphs(SOURCES, PEPTIDE_CSV, DATA_DIR)
+    parser = argparse.ArgumentParser(description="Build peptide-pair graphs for the 7 sources.")
+    parser.add_argument(
+        "--sources",
+        nargs="+",
+        choices=sorted(SPECS.keys()),
+        default=list(SPECS.keys()),
+        help="Sources to build (default: all seven)",
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DATA_DIR,
+        help=f"Output directory for graph PKL/log files (default: {DATA_DIR})",
+    )
+    parser.add_argument(
+        "--peptide-csv",
+        type=Path,
+        default=PEPTIDE_CSV,
+        help=f"Input 7-sources CSV (default: {PEPTIDE_CSV})",
+    )
+    args = parser.parse_args()
+    build_pair_graphs(tuple(args.sources), args.peptide_csv, args.out_dir)
+

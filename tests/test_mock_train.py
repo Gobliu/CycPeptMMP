@@ -5,7 +5,7 @@ import pytest
 import torch
 from torch import nn
 
-from src.objectives import build_objective
+from src.loss import build_objective
 from src.training.early_stopping import EarlyStopping
 from src.training.epoch_loop import run_training
 from src.training.lr_schedule import build_lr_schedule
@@ -81,7 +81,7 @@ class DummyPairModel(nn.Module):
 def test_unified_training_single_mode(tmp_path: pathlib.Path):
     device = torch.device("cpu")
     model = DummySingleModel()
-    sampler = DummySingleSampler(n_batches=2, batch_size=4)
+    train_loader = DummySingleSampler(n_batches=2, batch_size=4)
     loader = DummyLoader(is_pair=False)
     objective = build_objective({"loss": {"kind": "censored_mse", "censor_lo": -1.0, "censor_hi": 1.0}}, mode="single")
 
@@ -92,7 +92,7 @@ def test_unified_training_single_mode(tmp_path: pathlib.Path):
 
     best = run_training(
         model=model,
-        sampler=sampler,
+        train_loader=train_loader,
         loader=loader,
         objective=objective,
         optimizer=optimizer,
@@ -110,7 +110,7 @@ def test_unified_training_single_mode(tmp_path: pathlib.Path):
 def test_unified_training_pair_mode(tmp_path: pathlib.Path):
     device = torch.device("cpu")
     model = DummyPairModel()
-    sampler = DummyPairSampler(n_batches=2, batch_size=4)
+    train_loader = DummyPairSampler(n_batches=2, batch_size=4)
     loader = DummyLoader(is_pair=True)
     objective = build_objective({"loss": {"kind": "censored_mse"}}, mode="pair")
 
@@ -121,7 +121,7 @@ def test_unified_training_pair_mode(tmp_path: pathlib.Path):
 
     best = run_training(
         model=model,
-        sampler=sampler,
+        train_loader=train_loader,
         loader=loader,
         objective=objective,
         optimizer=optimizer,

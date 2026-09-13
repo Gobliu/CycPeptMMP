@@ -13,8 +13,8 @@ from chemprop.data.molgraph import MolGraph
 from chemprop.featurizers import SimpleMoleculeMolGraphFeaturizer
 from rdkit import Chem
 
-from src.base_loader import PeptideLoader
-from src.peptide_table import PeptideTable
+from src.loaders.base_loader import PeptideLoader
+from src.loaders.peptide_table import PeptideTable
 
 # Featurizer is state-free; share one module-level instance.
 _FEATURIZER = SimpleMoleculeMolGraphFeaturizer()

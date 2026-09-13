@@ -25,8 +25,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config
-from src.loader_factory import build_single_loader
-from src.pair_edge_sampler import load_pair_graph_pids
+from src.loaders import build_single_loader, load_pair_graph_pids
 from src.single_model import SingleModel
 from src.training.checkpoint import load_checkpoint
 from src.utils import seed_everything
@@ -141,7 +140,7 @@ def _write_predictions(
 
     # Iterate over all peptides deterministically
     for batch_in, _ in loader.iter_peptide_batches(
-        loader.all_pids, batch_size=batch_size, shuffle=False, seed=0,
+        loader.all_pids, batch_size=batch_size,
     ):
         batch_in = loader.to_device(batch_in, device)
         preds.append(model(batch_in).cpu().numpy())

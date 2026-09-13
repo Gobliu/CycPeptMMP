@@ -168,9 +168,8 @@ def test_head_is_not_antisymmetric_on_its_own(kind, features):
 def test_pair_score_is_exactly_antisymmetric(kind, features):
     """The model output is odd under swap for any head and any weights.
 
-    This is the invariant both loss modes now rely on: `mse` reads the score
-    as Delta_y, `significance_bce` reads it as a logit whose sigmoid is
-    order-consistent. Neither loss has to teach it.
+    This is the invariant censored_mse relies on: it reads the score as
+    Delta_y and never has to teach the antisymmetry.
     """
     f_A, f_B = features
     head = build_pair_head({"kind": kind, "dropout": 0.2}, feature_dim=_FEATURE_DIM)
@@ -211,7 +210,12 @@ def test_pair_score_returns_one_scalar_per_pair(kind, features):
 
 
 def test_significance_confidence_is_order_consistent(features):
-    """sigmoid(score) satisfies P(A>B) + P(B>A) == 1 exactly, with no averaging."""
+    """sigmoid(score) satisfies P(A>B) + P(B>A) == 1 exactly, with no averaging.
+
+    A corollary of the antisymmetry above rather than a live requirement: the
+    only consumer of sigmoid(score) was the archived significance_bce
+    objective. Kept because the property is what would make reviving it cheap.
+    """
     f_A, f_B = features
     head = build_pair_head({"kind": "concat", "dropout": 0.0}, feature_dim=_FEATURE_DIM)
     head.eval()

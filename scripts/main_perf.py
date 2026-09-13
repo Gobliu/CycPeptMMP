@@ -22,7 +22,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV, SOURCE_NAMES, PAIR_GRAPH_SOURCES
-from src.pair_edge_sampler import load_edge_pools
+from src.loaders import load_edge_pools
 from src.evaluation import (
     compute_mae,
     compute_pr_auc,

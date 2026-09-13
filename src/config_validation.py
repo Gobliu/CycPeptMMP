@@ -17,10 +17,10 @@ _BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
 # Single mode has one head (ScalarHead) and ignores this key.
 _HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadamard")
 
-# Loss kinds. `censored_mse` is valid in both modes; `significance_bce` is
-# Pair-only and mirrors _PAIR_OBJECTIVE_REGISTRY in src/pair_objective.py.
-# The former `mse` was removed — censored_mse subsumes it (see _validate_loss).
-_LOSS_KINDS = ("censored_mse", "significance_bce")
+# Loss kinds, mirroring the registries in src/loss/__init__.py.
+# `mse` was removed — censored_mse subsumes it (see _validate_loss).
+# `significance_bce` was retired to archive/ — see that README.
+_LOSS_KINDS = ("censored_mse",)
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ def _validate_data_common(d: dict) -> None:
                 f"data.sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; "
                 f"got {cfg['pair_dist_cutoff']}"
             )
-    # Optional out-range edge filter (Pair significance_bce). null/absent == off.
+    # Optional out-range edge filter for Pair training. null/absent == off.
     if d.get("clamp_min_absdiff") is not None:
         v = d["clamp_min_absdiff"]
         if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
@@ -185,7 +185,8 @@ def _validate_loss(l: dict) -> None:
     if kind not in _LOSS_KINDS:
         raise ValueError(
             f"loss.kind must be one of {list(_LOSS_KINDS)}; got {kind!r} "
-            "(censored_mse is Single+Pair, significance_bce is Pair-only)"
+            "(censored_mse serves both Single and Pair; significance_bce was "
+            "retired to archive/)"
         )
     if kind == "censored_mse":
         lo = float(l.get("censor_lo", -1.0))
@@ -197,13 +198,14 @@ def _validate_loss(l: dict) -> None:
         alpha = float(l.get("alpha", 0.0))
         if alpha < 0.0:
             raise ValueError(f"loss.alpha must be >= 0; got {alpha}")
-    if kind == "significance_bce":
-        se = _require(l, "se_diff", "loss", (int, float))
-        if se <= 0:
-            raise ValueError(f"loss.se_diff must be > 0; got {se}")
-        eps = _require(l, "label_eps", "loss", (int, float))
-        if not 0.0 < eps < 0.5:
-            raise ValueError(f"loss.label_eps must be in (0, 0.5); got {eps}")
+        # `leaky_alpha` used to be read as a silent synonym for `alpha` by the
+        # objectives while only `alpha` was validated here. The fallback is
+        # gone; reject the key rather than ignoring a config that means to set
+        # the leak weight and now silently gets 0.
+        if "leaky_alpha" in l:
+            raise ValueError(
+                "loss.leaky_alpha was removed; rename it to loss.alpha."
+            )
 
 
 def _validate_head(h: dict) -> None:
@@ -235,6 +237,13 @@ def _validate_training(t: dict) -> None:
     _require(t, "patience",      "training", int)
     if "balance_censored_sides" in t:
         _require(t, "balance_censored_sides", "training", bool)
+    # Optional: validation batch size, independent of batch_size. Absent => 256.
+    # Lower it when validation runs out of GPU memory; Pair mode featurizes 2x
+    # this many graphs per eval batch. Metrics are batch-size invariant.
+    if "eval_batch_size" in t:
+        ebs = _require(t, "eval_batch_size", "training", int)
+        if ebs <= 0:
+            raise ValueError(f"training.eval_batch_size must be > 0; got {ebs}")
     # Optional: LR cosine decay horizon, decoupled from max_epochs (the early-stop
     # cap). Absent => equals max_epochs (plain warmup+cosine). When present it must
     # be a positive int <= max_epochs (cosine over lr_cosine_epochs, then hold

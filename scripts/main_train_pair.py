@@ -10,11 +10,8 @@ has exactly ONE output and ``loss.kind`` selects only what is done with it:
   - ``censored_mse``     pred is Delta_y; MSE on the censored residual, which
                          is one-sided for edges with a clamped endpoint.
                          Early-stops on R2_val/MAE.
-  - ``significance_bce`` pred is a direction logit; sigmoid(pred) = P(A more
-                         permeable than B). Soft-label BCE, one-sided for
-                         clamp-vs-interior edges. Early-stops on R2_val/BCE.
 
-Both require ``data.clamp_min_absdiff``, which keeps an edge with a clipped
+``censored_mse`` requires ``data.clamp_min_absdiff``, which keeps an edge with a clipped
 endpoint only when its observed difference clears the noise threshold.
 """
 
@@ -30,10 +27,9 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config
-from src.loader_factory import build_pair_loader
-from src.pair_edge_sampler import PairEdgeSampler
+from src.loaders import build_pair_dataloader, build_pair_loader
 from src.pair_model import PairModel
-from src.objectives import build_objective
+from src.loss import build_objective
 from src.training.early_stopping import EarlyStopping
 from src.training.epoch_loop import run_training
 from src.training.logging_setup import setup_run_logging
@@ -56,7 +52,7 @@ def main(config_path: pathlib.Path) -> None:
     # -------------------------------------------------------------------------
     # 2. Objective & Loss Setup
     # -------------------------------------------------------------------------
-    # Instantiate the pair-mode objective (PairCensoredMseObjective or PairSignificanceBceObjective)
+    # Instantiate the pair-mode objective (PairCensoredMseObjective)
     # and verify the edge-pool setting it depends on (data.clamp_min_absdiff)
     objective = build_objective(cfg, mode="pair")
     objective.assert_sources_valid(cfg["data"])
@@ -82,13 +78,20 @@ def main(config_path: pathlib.Path) -> None:
         {k: len(v) for k, v in loader.edge_pools.items()},
     )
 
-    # R1 edges (both endpoints in train) form the training pool.
-    # PairEdgeSampler uniformly samples node-degree balanced batches of edges.
-    sampler = PairEdgeSampler(
+    # Same-end clamped edges carry no direction. Prove their absence once per
+    # pool here rather than re-checking inside every training batch.
+    for _pool_name, _pool in loader.edge_pools.items():
+        objective.assert_edges_valid(_pool, _pool_name)
+
+    # R1 edges (both endpoints in train) form the training pool. One epoch is
+    # one shuffled pass over the anchor peptides, each contributing one of its
+    # incident edges, so peptide exposure is balanced across degrees.
+    # Sampling seeds come from seed_everything above, so training.seed is the
+    # only place a seed is set.
+    train_loader = build_pair_dataloader(
         edges=loader.edge_pools["R1"],
         collate_fn=loader.collate,
         batch_size=cfg["training"]["batch_size"],
-        seed=cfg["training"]["seed"],
     )
 
     # -------------------------------------------------------------------------
@@ -121,7 +124,7 @@ def main(config_path: pathlib.Path) -> None:
     # -------------------------------------------------------------------------
     best = run_training(
         model=model,
-        sampler=sampler,
+        train_loader=train_loader,
         loader=loader,
         objective=objective,
         optimizer=optimizer,
@@ -130,6 +133,7 @@ def main(config_path: pathlib.Path) -> None:
         stopper=stopper,
         device=device,
         max_epochs=cfg["training"]["max_epochs"],
+        eval_batch_size=cfg["training"].get("eval_batch_size", 256),
     )
     logging.info("Done. Best %s: %.4f (epoch %d)",
                  objective.val_metric_key, best, stopper.best_epoch)

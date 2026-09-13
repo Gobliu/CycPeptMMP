@@ -27,19 +27,19 @@ MODEL, not by the head and not by the loss: ``PairModel`` scores every pair as
     pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
 
 which is an odd projection, so every even thing a head computes is discarded
-at the output. This holds in BOTH loss modes and is the model's only output —
-``loss.kind`` selects the loss function applied to ``pred``, nothing more
-(see ``PairModel.pair_score``). The projection is exact at eval; with
+at the output. It is the model's only output — ``loss.kind`` selects the loss
+function applied to ``pred``, nothing more (see ``PairModel.pair_score``).
+The projection is exact at eval; with
 ``head.dropout > 0`` it is odd only in expectation during training, because
 the two head calls draw independent masks.
 
 Two consequences worth knowing, because they used to be handled by the loss
 and no longer need to be:
 
-  * Swapping the inputs negates the output exactly, so under
-    ``significance_bce`` the confidence ``sigmoid(pred)`` is already
-    order-consistent: ``P(B > A) = 1 - P(A > B)`` identically. No
-    probability-scale averaging is needed.
+  * Swapping the inputs negates the output exactly, so ``sigmoid(pred)`` is
+    order-consistent for free: ``P(B > A) = 1 - P(A > B)`` identically, with no
+    probability-scale averaging. (Relevant to the archived significance_bce
+    objective; ``censored_mse`` does not take a sigmoid.)
   * The even component is invisible to the output, so nothing pushes it
     anywhere. It is unconstrained rather than penalized — the earlier
     swap-augmented losses carried an implicit ``mean(even^2)`` term that this
@@ -173,7 +173,7 @@ class ConcatDiffHadamardPairHead(nn.Module):
     Provenance. The block comes from natural-language inference, where the two
     inputs have fixed asymmetric roles (premise, hypothesis) and order carries
     meaning. Here every caller runs both orderings and combines them, so the
-    even terms are cancelled (``mse``) or suppressed (``significance_bce``).
+    even terms are cancelled by the odd projection.
     That does not make them inert — the MLP is nonlinear, so an even input can
     still modulate the odd output — but the block is doing something different
     from what it does in the setting it was designed for.
@@ -198,10 +198,9 @@ class PairModel(nn.Module):
 
         pred = 0.5 * (head(f_A, f_B) - head(f_B, f_A))
 
-    read as ``Delta_y`` under ``loss.kind == mse`` and as a direction logit
-    (``sigmoid(pred) = P(A more permeable than B)``) under
-    ``significance_bce``. The loss mode changes the loss function only; it
-    does not change what the model outputs.
+    read as ``Delta_y`` by ``censored_mse``, the one live objective. The
+    output is the model's alone -- ``loss.kind`` selects what is done with it,
+    never what it is.
 
     ``forward`` takes the combined 2*B-peptide batch and the A/B index tensors
     so the backbone runs ONCE over all 2*B peptides. Only the head runs twice

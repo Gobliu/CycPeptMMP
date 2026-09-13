@@ -11,8 +11,8 @@ import torch
 from ogb.utils.mol import smiles2graph
 from torch_geometric.data import Batch, Data
 
-from src.base_loader import PeptideLoader
-from src.peptide_table import PeptideTable
+from src.loaders.base_loader import PeptideLoader
+from src.loaders.peptide_table import PeptideTable
 
 
 def smiles_to_pyg_data(smi: str) -> Data:

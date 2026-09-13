@@ -1,7 +1,7 @@
-"""Pair edge pool loader + edge sampler.
+"""Pair edge pools + the Pair-mode training dataset.
 
-Featurization-agnostic — works with either ``src.chemprop_loader`` or
-``src.pyg_loader`` because the sampler takes a
+Featurization-agnostic — works with either ``src.loaders.chemprop_loader``
+or ``src.loaders.pyg_loader`` because the dataset takes a
 ``collate_fn(pids) -> batch`` callable rather than knowing about the
 underlying featurization.
 
@@ -12,11 +12,11 @@ Public surface
   PKLs, bucket edges by regime, return ``(edge_pools, peptide_source)``.
 * ``collate_edges(loader, rows)`` — featurize a slice of edges into one
   combined batch + A/B index tensors (the eval-side counterpart of the
-  sampler's batch layout).
-* ``PairEdgeSampler(edges, collate_fn, batch_size, seed)`` — iterates
-  R1 training-pool edges in node-uniform mode (each batch slot rotates
-  through peptides in shuffled order; an incident edge is then sampled
-  uniformly from that peptide's neighbours).
+  training batch layout).
+* ``PairEdgeDataset(edges, collate_fn)`` — map-style over *anchor
+  peptides*; each item is one edge drawn uniformly from that anchor's
+  neighbours.
+* ``build_pair_dataloader(...)`` — that dataset wired to a ``DataLoader``.
 """
 
 from __future__ import annotations
@@ -24,10 +24,11 @@ from __future__ import annotations
 import logging
 import random
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, List, Sequence
 
 import pandas as pd
 import torch
+from torch.utils.data import DataLoader, Dataset
 
 
 # ---------------------------------------------------------------------------
@@ -196,8 +197,9 @@ def load_edge_pools(
     # difference clears the noise threshold. Requires pampa_i / pampa_j /
     # pampa_diff columns (present in every pair-graph pkl).
     if clamp_min_absdiff is not None:
-        ci = edges["pampa_i"].astype(float).abs() == 1.0
-        cj = edges["pampa_j"].astype(float).abs() == 1.0
+        _CLAMP_ATOL = 1e-5
+        ci = edges["pampa_i"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
+        cj = edges["pampa_j"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
         clipped = ci | cj
         significant = edges["pampa_diff"].astype(float).abs() > clamp_min_absdiff
         keep = ~clipped | significant
@@ -211,9 +213,10 @@ def load_edge_pools(
 
     regimes_per_edge: list[str | None] = []
     for u, v in zip(edges["id_i"], edges["id_j"]):
-        if u not in roles or v not in roles:
+        u_int, v_int = int(u), int(v)
+        if u_int not in roles or v_int not in roles:
             raise KeyError(f"edge ({u}, {v}) has endpoint not in peptide table")
-        regimes_per_edge.append(_REGIME[(roles[int(u)], roles[int(v)])])
+        regimes_per_edge.append(_REGIME[(roles[u_int], roles[v_int])])
     edges = edges.assign(regime=regimes_per_edge)
 
     edge_pools: dict[str, pd.DataFrame] = {
@@ -238,7 +241,7 @@ def load_edge_pools(
 
 
 # ---------------------------------------------------------------------------
-# Eval-side edge collation (the sampler's batch layout, without the sampling)
+# Eval-side edge collation (the training batch layout, without the sampling)
 # ---------------------------------------------------------------------------
 def collate_edges(loader, rows) -> tuple[object, torch.Tensor, torch.Tensor]:
     """Featurize a slice of edges into one combined batch + A/B index tensors.
@@ -246,116 +249,154 @@ def collate_edges(loader, rows) -> tuple[object, torch.Tensor, torch.Tensor]:
     ``rows`` is a DataFrame slice with ``id_i`` / ``id_j``. A peptides are
     packed at positions ``[0, n)`` and B peptides at ``[n, 2n)`` so the
     backbone runs once over all 2n peptides and the head picks A vs B via
-    the returned index tensors — the same layout ``PairEdgeSampler`` yields,
-    minus the sampling. Used by every eval and inference path.
+    the returned index tensors — the same layout ``PairEdgeDataset.collate``
+    builds, minus the sampling. Used by every eval and inference path.
     """
     pids = [int(p) for p in rows["id_i"]] + [int(p) for p in rows["id_j"]]
     n = len(rows)
-    return loader.collate(pids), torch.arange(0, n), torch.arange(n, 2 * n)
+    return (
+        loader.collate(pids),
+        torch.arange(0, n, dtype=torch.long),
+        torch.arange(n, 2 * n, dtype=torch.long),
+    )
 
 
 # ---------------------------------------------------------------------------
-# Pair edge sampler (node-uniform; single sampling strategy)
+# Pair training dataset (anchor-indexed; node-uniform exposure)
 # ---------------------------------------------------------------------------
-class PairEdgeSampler:
-    """Iterate R1 training-pool edges in batches; yields pair-style batches.
+class PairEdgeDataset(Dataset):
+    """One item = one *anchor peptide*, mapped to one of its incident edges.
 
-    Per yielded batch:
-        (batch, idx_A, idx_B, delta_y, pampa_i, pampa_j)
+    Indexing by anchor rather than by edge is what balances peptide exposure.
+    A peptide with 200 neighbours and one with 2 each contribute exactly one
+    edge per epoch, so the backbone sees them equally often despite the degree
+    imbalance across sources. An epoch is therefore one pass over the R1-pool
+    peptides, matching the Single-mode convention. Each peptide is visited
+    once as an anchor and ~1 more time as the partner of someone else's
+    anchor, giving ~2 backbone exposures per epoch.
 
-    where ``batch`` is the result of ``collate_fn(pids)`` over the 2*B
-    peptides in this batch — A peptides at positions ``[0, B)`` and B
-    peptides at ``[B, 2*B)``. ``idx_A`` / ``idx_B`` index into the
-    per-peptide feature tensor produced by the backbone over those 2*B
-    peptides. ``delta_y`` is a 1-d float tensor of ``pampa_diff`` values.
-    ``pampa_i`` / ``pampa_j`` are the two endpoints' ``PAMPA_norm`` values
-    (so an out-range/censored loss can tell which endpoint is clamped and
-    on which side); plain MSE consumers just ignore them.
+    ``__getitem__`` returns the edge's **row index**, never an
+    ``(anchor, partner)`` pair. ``collate`` reads A from ``id_i`` and B from
+    ``id_j``, and ``delta_y`` is ``pampa_diff = pampa_i - pampa_j``.
+    Re-orienting an edge so the anchor always landed in A would invert
+    ``delta_y``'s sign on every edge whose anchor is ``id_j`` — and because
+    the head is antisymmetric, training would absorb that by learning a
+    flipped sign rather than by failing.
 
-    Sampling: **node-uniform**. Each batch slot deterministically cycles
-    through R1-pool peptides in shuffled order (no replacement at peptide
-    level — the cycler reshuffles when the list is exhausted), then draws
-    one edge uniformly from that peptide's incident edges (with replacement
-    at edge level). Effect: every peptide gets equal per-epoch backbone
-    exposure regardless of degree, which corrects for multi-source degree
-    imbalance.
+    The featurization step is fully decoupled: ``collate_fn`` is any callable
+    taking a list of pids and returning a batch (chemprop ``BatchMolGraph`` or
+    PyG ``Batch``), so the same class serves both backends.
 
-    Epoch length: ``ceil(n_peptides / batch_size)`` — one pass through the
-    peptide list per epoch. Each peptide is therefore visited by the cycler
-    exactly once per epoch (as the batch's "anchor"), and ~1 additional
-    time as the partner of someone else's anchor (varies with degree),
-    giving ~2 backbone exposures per peptide per epoch. This matches the
-    Single-mode convention where one epoch = one pass through train peptides.
-
-    The featurization step is fully decoupled: ``collate_fn`` is any
-    callable that takes a list of pids and returns a batch (chemprop
-    BatchMolGraph or PyG Batch). Same sampler class works for both
-    backends.
+    Reproducibility holds over a whole run: ``seed`` fixes this dataset's edge
+    draws and the ``DataLoader``'s generator fixes the anchor order, so a run
+    started from the same seed replays batch for batch. Both streams advance
+    continuously rather than being indexed by epoch, which is enough because
+    training always starts at epoch 0 -- ``load_checkpoint`` is only used by the
+    inference scripts. Adding mid-training resume would mean reseeding *both*
+    this RNG and the ``DataLoader`` generator per epoch; reseeding one alone
+    silently produces a third, untested ordering.
     """
 
     def __init__(
         self,
         edges: pd.DataFrame,
-        collate_fn: Callable[[list[int]], object],
-        batch_size: int,
-        seed: int,
+        collate_fn: Callable[[List[int]], object],
     ) -> None:
         if len(edges) == 0:
-            raise ValueError("PairEdgeSampler: empty training-pool edges")
-        if batch_size <= 0:
-            raise ValueError(f"batch_size must be > 0, got {batch_size}")
+            raise ValueError("PairEdgeDataset: empty training-pool edges")
 
-        self._edges = edges.reset_index(drop=True)
+        self.edges = edges.reset_index(drop=True)
         self._collate_fn = collate_fn
-        self._batch_size = batch_size
-        self._seed = seed
-        self._rng = random.Random(seed)
+        # Seeded from whatever seed_everything installed, so the run has a
+        # single seed knob; an own Random instance rather than the module-level
+        # one keeps the draws independent of anything else using ``random``.
+        self._rng = random.Random(torch.initial_seed())
 
-        # peptide -> list of incident edge row indices
+        # anchor peptide -> row indices of its incident edges. Built off numpy
+        # columns rather than iterrows(), which is minutes-slow at Townsend's
+        # ~150k edges.
+        ids_i = self.edges["id_i"].astype(int).to_numpy()
+        ids_j = self.edges["id_j"].astype(int).to_numpy()
         pep_to_edges: dict[int, list[int]] = {}
-        for idx, row in self._edges.iterrows():
-            for pid in (int(row["id_i"]), int(row["id_j"])):
-                pep_to_edges.setdefault(pid, []).append(idx)
+        for row_idx in range(len(self.edges)):
+            for pid in (ids_i[row_idx], ids_j[row_idx]):
+                pep_to_edges.setdefault(int(pid), []).append(row_idx)
         self._pep_to_edges = pep_to_edges
-        self._peptides = list(pep_to_edges.keys())
-        # One pass through the peptide list per epoch (matches Single convention
-        # where one epoch = one pass through train peptides). Each peptide
-        # gets ~1 anchor visit + ~1 partner visit = ~2 backbone exposures.
-        self._n_batches = (len(self._peptides) + batch_size - 1) // batch_size
-
-    def __iter__(self) -> Iterator:
-        pep_cycle = self._cycle(self._peptides)
-        for _ in range(self._n_batches):
-            batch_idx: list[int] = []
-            for _ in range(self._batch_size):
-                p = next(pep_cycle)
-                e = self._rng.choice(self._pep_to_edges[p])
-                batch_idx.append(e)
-            yield self._build_batch(batch_idx)
+        self.anchors = list(pep_to_edges)
 
     def __len__(self) -> int:
-        return self._n_batches
+        return len(self.anchors)
 
-    def _cycle(self, idx_list: list[int]) -> Iterator[int]:
-        """Infinite stream over ``idx_list``, reshuffled each cycle."""
-        local_rng = random.Random(self._rng.random())
-        while True:
-            order = list(idx_list)
-            local_rng.shuffle(order)
-            yield from order
+    def __getitem__(self, i: int) -> int:
+        """Row index of one edge drawn uniformly from anchor ``i``'s neighbours.
 
-    def _build_batch(self, batch_idx: list[int]):
-        rows = self._edges.loc[batch_idx]
-        # A peptides at positions [0, n); B peptides at [n, 2n).
-        pids = (
-            [int(p) for p in rows["id_i"]]
-            + [int(p) for p in rows["id_j"]]
-        )
-        batch = self._collate_fn(pids)
+        Deliberately *not* a pure function of ``i``: the draw resamples, so the
+        same anchor contributes a different neighbour on each epoch, which is
+        the point of edge-level sampling with replacement. Do not "fix" this by
+        caching, and do not raise ``num_workers`` without a ``worker_init_fn``
+        -- forked workers would each hold a copy of ``self._rng`` and redraw
+        the same edges.
+        """
+        return self._rng.choice(self._pep_to_edges[self.anchors[i]])
+
+    def collate(self, edge_idx: Sequence[int]) -> tuple:
+        """Pack sampled edges into ``(batch, idx_A, idx_B, delta_y, pampa_i, pampa_j)``.
+
+        ``batch`` holds 2n peptides — A at positions ``[0, n)`` and B at
+        ``[n, 2n)`` — so the backbone runs once over all of them and the head
+        picks A vs B through the index tensors. ``pampa_i`` / ``pampa_j`` let a
+        censored loss tell which endpoint is clamped and on which side; plain
+        MSE consumers ignore them.
+        """
+        rows = self.edges.iloc[list(edge_idx)]
         n = len(rows)
-        idx_A = torch.arange(0, n,     dtype=torch.long)
-        idx_B = torch.arange(n, 2 * n, dtype=torch.long)
-        delta_y = torch.tensor(rows["pampa_diff"].values, dtype=torch.float32)
-        pampa_i = torch.tensor(rows["pampa_i"].values, dtype=torch.float32)
-        pampa_j = torch.tensor(rows["pampa_j"].values, dtype=torch.float32)
-        return batch, idx_A, idx_B, delta_y, pampa_i, pampa_j
+        pids = [int(p) for p in rows["id_i"]] + [int(p) for p in rows["id_j"]]
+        return (
+            self._collate_fn(pids),
+            torch.arange(0, n, dtype=torch.long),
+            torch.arange(n, 2 * n, dtype=torch.long),
+            torch.tensor(rows["pampa_diff"].values, dtype=torch.float32),
+            torch.tensor(rows["pampa_i"].values, dtype=torch.float32),
+            torch.tensor(rows["pampa_j"].values, dtype=torch.float32),
+        )
+
+
+def build_pair_dataloader(
+    edges: pd.DataFrame,
+    collate_fn: Callable[[List[int]], object],
+    batch_size: int,
+) -> DataLoader:
+    """Shuffled, reproducible epoch iterator over the R1 edge pool.
+
+    There is no seed argument by design: both the anchor shuffle and the edge
+    draws are seeded from ``torch.initial_seed()``, i.e. whatever
+    ``seed_everything`` installed, so ``training.seed`` is the single knob
+    governing the run. To vary the stream, call ``seed_everything`` first.
+
+    The anchor shuffle runs off a dedicated ``generator`` rather than the global
+    RNG: without one, ``DataLoader`` reseeds from torch's global stream at every
+    ``__iter__``, so batch order would shift whenever anything upstream consumed
+    a different number of draws, and a run would stop replaying after an
+    unrelated edit.
+
+    ``drop_last`` matches Single mode. A one-edge batch is two graphs, so Pair
+    mode does not hit the ``BatchNorm1d`` failure that motivates it there, but
+    keeping both modes on one rule is easier to reason about and stays safe if
+    a norm layer ever lands in the head, where features are per edge.
+
+    ``num_workers`` stays 0: peptides are already featurized in memory, and a
+    forked worker would carry a copy of ``PairEdgeDataset._rng`` and redraw the
+    same edges without a ``worker_init_fn``.
+    """
+    dataset = PairEdgeDataset(edges, collate_fn)
+    generator = torch.Generator()
+    generator.manual_seed(torch.initial_seed())
+    return DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        collate_fn=dataset.collate,
+        generator=generator,
+        num_workers=0,
+        drop_last=True,
+    )

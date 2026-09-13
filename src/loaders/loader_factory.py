@@ -42,7 +42,7 @@ def build_pair_loader(cfg: dict, repo_root: Path):
     clamp_min_absdiff = cfg["data"].get("clamp_min_absdiff")
 
     if modality == "chemprop":
-        from src.chemprop_loader import ChempropLoader
+        from src.loaders.chemprop_loader import ChempropLoader
         return ChempropLoader(
             split_csv=split_csv,
             split_k=cfg["data"]["split_k"],
@@ -50,7 +50,7 @@ def build_pair_loader(cfg: dict, repo_root: Path):
             clamp_min_absdiff=clamp_min_absdiff,
         )
     if modality == "pyg":
-        from src.pyg_loader import PyGLoader
+        from src.loaders.pyg_loader import PyGLoader
         return PyGLoader(
             split_csv=split_csv,
             split_k=cfg["data"]["split_k"],
@@ -61,7 +61,11 @@ def build_pair_loader(cfg: dict, repo_root: Path):
     raise ValueError(f"no pair loader registered for modality {modality!r}")
 
 
-def build_single_loader(cfg: dict, allowed_pids: set[int], repo_root: Path):
+def build_single_loader(
+    cfg: dict,
+    allowed_pids: set[int] | None,
+    repo_root: Path,
+):
     """Loader for Single training/inference: featurization + ``PAMPA_norm`` targets.
 
     ``allowed_pids`` restricts the peptide pool to those appearing in at least
@@ -71,7 +75,7 @@ def build_single_loader(cfg: dict, allowed_pids: set[int], repo_root: Path):
     split_csv = _resolve_split_csv(cfg, repo_root)
 
     if modality == "chemprop":
-        from src.chemprop_loader import ChempropLoader
+        from src.loaders.chemprop_loader import ChempropLoader
         return ChempropLoader(
             split_csv=split_csv,
             split_k=cfg["data"]["split_k"],
@@ -79,7 +83,7 @@ def build_single_loader(cfg: dict, allowed_pids: set[int], repo_root: Path):
             allowed_pids=allowed_pids,
         )
     if modality == "pyg":
-        from src.pyg_loader import PyGLoader
+        from src.loaders.pyg_loader import PyGLoader
         return PyGLoader(
             split_csv=split_csv,
             split_k=cfg["data"]["split_k"],

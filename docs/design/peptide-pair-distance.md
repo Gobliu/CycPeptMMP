@@ -36,20 +36,25 @@ has chirality only if the data shows it varying.
 
 4. Different ring topology (different HELM connectivity, e.g. lariat
    vs head-to-tail, or different ring length) -> no edge.
-5. Same topology -> `dis(A, B) = sum_i d(rA[i], rB[i])`.
+5. Same topology:
+   - Plain head-to-tail rings (`1:R1-L:R2` without anchors): `dis(A, B) = min_{0 <= r < L} sum_i d(rA[i], rB[(i+r) % L])`
+     over all $L$ circular rotations of B (no chemical first residue).
+   - Lariats, capped peptides, and bridged macrocycles: `dis(A, B) = sum_i d(rA[i], rB[i])`
+     (fixed positional alignment anchored by the exocyclic tail/branch, cap, or bridge).
 
 ---
 
 ## Residue classification
 
-Every residue is a record with up to four fields:
+Every residue is a record with up to five fields:
 
-| field           | meaning                                              | when present                                  |
-| --------------- | ---------------------------------------------------- | --------------------------------------------- |
-| `main_chain_id` | main chain ∈ {alpha-AA, peptoid, beta-AA}            | always                                        |
-| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`) | always (Gly carries `none`)                   |
-| `stereo`        | L or D                                               | alpha-AA only, except achiral alpha-AAs (Gly) |
-| `n_methyl`      | True / False                                         | alpha-AA and beta-AA; peptoid never           |
+| field           | meaning                                                | when present                                  |
+| --------------- | ------------------------------------------------------ | --------------------------------------------- |
+| `main_chain_id` | main chain ∈ {alpha-AA, peptoid, beta-AA, capping}     | always                                        |
+| `side_chain_id` | canonical side-chain key (e.g. `isobutyl`, `benzyl`)   | always (Gly carries `none`)                   |
+| `stereo`        | L or D                                                 | alpha-AA only, except achiral alpha-AAs (Gly) |
+| `n_methyl`      | True / False                                           | alpha-AA and beta-AA; peptoid never           |
+| `anchors_ring`  | True / False (default `False`)                         | bridge units anchoring numbering (Mono115)    |
 
 (The code field is named `stereo`; in prose we use "D/L flip" for the
 distance-axis event.)
@@ -151,10 +156,27 @@ computed. Different topologies in our data:
 - Townsend's hexamer `1:R1-6:R2` vs heptamer `1:R1-7:R2`.
 - Cross-source pairs in general (different scaffold families).
 
-### Sum over positions
+### Sum over positions and circular symmetry
 
-For two same-topology peptides A and B of length N, walk through the N
-positions, apply the per-position rule at each, and sum.
+For two same-topology peptides A and B of length L:
+
+- **Plain head-to-tail rings (`1:R1-L:R2` without anchors):** A circular
+  peptide consisting of a closed chain of identical backbone junctions has
+  no chemical "first" residue: databases store it starting from whichever
+  monomer the original paper selected. To make distance invariant to
+  starting residue choices, B is evaluated across all $L$ circular
+  rotations, taking the minimum distance:
+  $$\text{dis}(A, B) = \min_{0 \le r < L} \sum_{i=0}^{L-1} d(r_A[i], r_B[(i + r) \bmod L])$$
+  Ties break in favor of the smallest rotation (keeping $r=0$ whenever
+  stored alignment is optimal). No sequence reversal is permitted:
+  reversing sequence direction yields the retro peptide (inverted amide
+  bonds $-\text{CO-NH}- \to -\text{NH-CO}-$), which is a different chemical
+  entity.
+- **Lariats, capped peptides, and bridged macrocycles:** Numbering is physically
+  anchored by an exocyclic tail, branch point, terminal cap (e.g. `ac-` in
+  Kelly), or sidechain bridge unit (e.g. `Mono115` in Faris, where
+  `anchors_ring=True`), so peptides are compared strictly position by
+  position ($r=0$).
 
 **Worked example — Townsend hex pair:**
 

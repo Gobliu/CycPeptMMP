@@ -16,7 +16,7 @@ SPLIT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 
 SOURCE_NAMES = ("kelly", "townsend", "furukawa", "naylor", "wang", "faris", "taechalertpaisarn")
 
-# The per-source pair graphs written by scripts/preprocessing/build_<source>_pair_graph.py.
+# The per-source pair graphs written by scripts/preprocessing/build_pair_graphs.py.
 # Censored peptides are kept at the clamp value, so their edges are present.
 PAIR_GRAPH_SOURCES = {
     name: {

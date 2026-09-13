@@ -10,17 +10,15 @@ import pytest
 import torch
 from torch import nn
 
-from src.objectives import (
+from src.loss import (
     PairCensoredMseObjective,
-    PairSignificanceBceObjective,
     build_objective,
 )
 from src.training.early_stopping import EarlyStopping
 from src.training.lr_schedule import build_lr_schedule
 from src.training.metrics_csv import MetricsCsvLogger
 
-_LOSS_CFG = {"kind": "censored_mse", "censor_lo": -1.0, "censor_hi": 1.0,
-             "se_diff": 0.13, "label_eps": 0.02}
+_LOSS_CFG = {"kind": "censored_mse", "censor_lo": -1.0, "censor_hi": 1.0}
 
 
 def _optimizer(lr):
@@ -43,8 +41,6 @@ def _lr_trace(optimizer, scheduler, epochs):
 def test_build_pair_objective_dispatches_on_kind():
     cfg = {"loss": dict(_LOSS_CFG)}
     assert isinstance(build_objective(cfg, mode="pair"), PairCensoredMseObjective)
-    cfg["loss"]["kind"] = "significance_bce"
-    assert isinstance(build_objective(cfg, mode="pair"), PairSignificanceBceObjective)
 
 
 def test_build_pair_objective_rejects_unknown_kind():
@@ -55,13 +51,12 @@ def test_build_pair_objective_rejects_unknown_kind():
 def test_objectives_declare_their_early_stop_metric():
     """main binds EarlyStopping to this key, so it must exist per objective."""
     assert PairCensoredMseObjective(_LOSS_CFG).val_metric_key == "R2_val/MAE"
-    assert PairSignificanceBceObjective(_LOSS_CFG).val_metric_key == "R2_val/BCE"
 
 
 def test_pair_objectives_require_the_clipped_edge_filter():
     """The pair graphs keep clipped peptides, so every pair objective needs clamp_min_absdiff."""
     sources = {"sources": {"kelly": {"graph_pkl": "a/kelly_pair_graph.pkl"}}}
-    for objective in (PairCensoredMseObjective(_LOSS_CFG), PairSignificanceBceObjective(_LOSS_CFG)):
+    for objective in (PairCensoredMseObjective(_LOSS_CFG),):
         with pytest.raises(ValueError, match="clamp_min_absdiff"):
             objective.assert_sources_valid({**sources, "clamp_min_absdiff": None})
         objective.assert_sources_valid({**sources, "clamp_min_absdiff": 0.21})

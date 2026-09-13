@@ -103,11 +103,11 @@ Kelly L2, L3~\cite{kelly2021discovery} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
 Kelly L4~\cite{kelly2021discovery} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
 Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1\\
 Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9\\
-Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 169 & 2.7\\
+Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 173 & 2.8\\
 Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1\\
 Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7\\
 \midrule
-\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}883} & 59.7 \\
+\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}887} & 59.7 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -122,7 +122,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts the modifications at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) = \sum_{k=1}^{L} d(r_i^k, r_j^k) \le 3$; and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,883 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
+For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many modifications occur at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) \le 3$, evaluated as the minimum over all $L$ cyclic rotations for circular head-to-tail peptides without an anchoring bridge unit, and by fixed positional alignment for lariats and bridged peptides; and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,887 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering

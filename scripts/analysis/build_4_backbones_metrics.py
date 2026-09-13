@@ -19,7 +19,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV, PAIR_GRAPH_SOURCES
-from src.pair_edge_sampler import load_edge_pools
+from src.loaders import load_edge_pools
 from src.performance_metrics import compute_hit_at_k
 
 _BACKBONES = [

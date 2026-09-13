@@ -18,7 +18,7 @@ jobsub.sh
 
 # Experiment outputs — generated artifacts
 experiments/
-archive/
+*.log
 
 # Lock files
 data/.~lock.*

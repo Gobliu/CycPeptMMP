@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-import random
 from typing import Any, Dict, Iterator, List
 import torch
 
-from src.peptide_table import PeptideTable
+from src.loaders.peptide_table import PeptideTable
 
 
 class PeptideLoader(ABC):
@@ -21,11 +20,12 @@ class PeptideLoader(ABC):
     ) -> None:
         self.table = table
         self.edge_pools: Dict[str, Any] = {}
-        self.peptide_source: Dict[int, str] = {}
 
         if sources is not None:
-            from src.pair_edge_sampler import load_edge_pools
-            self.edge_pools, self.peptide_source = load_edge_pools(
+            from src.loaders.pair_dataset import load_edge_pools
+            # load_edge_pools also returns a {pid -> source} map; main_perf.py
+            # calls it directly for that, so the loader does not hold a copy.
+            self.edge_pools, _ = load_edge_pools(
                 split_csv=table.split_csv,
                 sources=sources,
                 split_k=table.split_k,
@@ -57,10 +57,6 @@ class PeptideLoader(ABC):
     def test_pids(self) -> List[int]:
         return self.table.test_pids
 
-    @property
-    def smiles_lookup(self) -> Dict[int, str]:
-        return self.table.smiles_lookup()
-
     def y_tensor(self, pids: List[int]) -> torch.Tensor:
         """Get target tensor for a list of peptide IDs."""
         return self.table.y_tensor(pids)
@@ -69,23 +65,23 @@ class PeptideLoader(ABC):
         self,
         pids: List[int],
         batch_size: int,
-        shuffle: bool,
-        seed: int,
     ) -> Iterator[tuple[Any, torch.Tensor]]:
-        """Yield (batch, y) tuples for Single-style training or evaluation."""
-        if not pids:
-            return
+        """Yield ``(batch, y)`` over ``pids`` in order, for evaluation and inference.
 
+        Deterministic and unshuffled by design. Shuffled training iteration
+        goes through ``src.loaders.single_dataset.build_single_dataloader``
+        instead, so there is exactly one place that draws random numbers.
+
+        ``y_tensor`` is called unconditionally rather than yielding ``None``
+        for a table built without ``target_col``. Asking a target-less table
+        for targets is a construction mistake, and raising here names it --
+        yielding ``None`` would defer it to an ``AttributeError`` on
+        ``None.to(device)`` inside whichever consumer happened to read ``y``.
+        """
         pids_list = list(pids)
-        if shuffle:
-            rng = random.Random(seed)
-            rng.shuffle(pids_list)
-
         for start in range(0, len(pids_list), batch_size):
             chunk = pids_list[start : start + batch_size]
-            batch = self.collate(chunk)
-            y = self.y_tensor(chunk)
-            yield batch, y
+            yield self.collate(chunk), self.y_tensor(chunk)
 
     @abstractmethod
     def collate(self, pids: List[int]) -> Any:

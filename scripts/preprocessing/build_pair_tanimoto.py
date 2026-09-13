@@ -40,7 +40,9 @@ Fingerprint settings
                         stays checkable rather than assumed.
 """
 
+import argparse
 import pathlib
+import sys
 
 import numpy as np
 import pandas as pd
@@ -51,6 +53,9 @@ from rdkit.Chem import rdFingerprintGenerator
 RDLogger.DisableLog("rdApp.*")
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
+
+from src.data_paths import DATA_DIR, SOURCE_NAMES, SPLIT_CSV
 
 
 # ---------------------------------------------------------------------------
@@ -189,19 +194,53 @@ def _build_log(source, graph_pkl, edges, pids, sim, radius, fp_size, drift) -> s
 
 
 if __name__ == "__main__":
-    GRAPH_DIR    = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
-    SOURCES      = ("kelly", "townsend", "furukawa", "naylor", "wang",
-                    "faris", "taechalertpaisarn")
-    PEPTIDE_CSV  = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
-    RADIUS       = 3
-    FP_SIZE      = 8192
-    FOLD_CHECK_N = 2000
+    parser = argparse.ArgumentParser(
+        description="Compute Morgan-count Tanimoto similarity for pair graphs."
+    )
+    parser.add_argument(
+        "--sources",
+        nargs="+",
+        choices=SOURCE_NAMES,
+        default=list(SOURCE_NAMES),
+        help="Sources to compute (default: all seven)",
+    )
+    parser.add_argument(
+        "--graph-dir",
+        type=pathlib.Path,
+        default=DATA_DIR,
+        help=f"Directory containing graph PKLs and to save tanimoto PKLs (default: {DATA_DIR})",
+    )
+    parser.add_argument(
+        "--peptide-csv",
+        type=pathlib.Path,
+        default=SPLIT_CSV,
+        help=f"Input 7-sources CSV (default: {SPLIT_CSV})",
+    )
+    parser.add_argument(
+        "--radius",
+        type=int,
+        default=3,
+        help="Morgan fingerprint radius (default: 3)",
+    )
+    parser.add_argument(
+        "--fp-size",
+        type=int,
+        default=8192,
+        help="Count fingerprint size (default: 8192)",
+    )
+    parser.add_argument(
+        "--fold-check-n",
+        type=int,
+        default=2000,
+        help="Number of edges to check folding drift on (default: 2000)",
+    )
+    args = parser.parse_args()
 
     pair_tanimoto_build(
-        graph_dir=GRAPH_DIR,
-        sources=SOURCES,
-        peptide_csv=PEPTIDE_CSV,
-        radius=RADIUS,
-        fp_size=FP_SIZE,
-        fold_check_n=FOLD_CHECK_N,
+        graph_dir=args.graph_dir,
+        sources=tuple(args.sources),
+        peptide_csv=args.peptide_csv,
+        radius=args.radius,
+        fp_size=args.fp_size,
+        fold_check_n=args.fold_check_n,
     )

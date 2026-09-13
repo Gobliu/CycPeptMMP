@@ -5,8 +5,7 @@ import pytest
 import pandas as pd
 import torch
 
-from src.peptide_table import PeptideTable
-from src.base_loader import PeptideLoader
+from src.loaders import PeptideLoader, PeptideTable
 
 
 class DummyCustomLoader(PeptideLoader):
@@ -64,7 +63,7 @@ def test_custom_loader_collate_and_iter(dummy_split_csv: pathlib.Path):
     assert len(loader.val_pids) == 1
     assert len(loader.test_pids) == 1
 
-    batches = list(loader.iter_peptide_batches(loader.train_pids, batch_size=2, shuffle=False, seed=42))
+    batches = list(loader.iter_peptide_batches(loader.train_pids, batch_size=2))
     assert len(batches) == 1
     b, y = batches[0]
     assert b["pids"] == [101, 102]
@@ -73,8 +72,47 @@ def test_custom_loader_collate_and_iter(dummy_split_csv: pathlib.Path):
 
 def test_chemprop_loader_collate_and_iter(dummy_split_csv: pathlib.Path):
     pytest.importorskip("chemprop")
-    from src.chemprop_loader import ChempropLoader
+    from src.loaders import ChempropLoader
     loader = ChempropLoader(dummy_split_csv, split_k=0, target_col="PAMPA_norm")
     assert len(loader.train_pids) == 2
     bmg = loader.collate([101, 102])
     assert bmg is not None
+
+
+def test_peptide_table_y_tensor_error_reporting(dummy_split_csv: pathlib.Path):
+    # 1. target_col not set
+    table_no_target = PeptideTable(dummy_split_csv, split_k=0, target_col=None)
+    with pytest.raises(RuntimeError, match="target_col was not set"):
+        table_no_target.y_tensor([101])
+
+    # 2. empty table after filtering
+    table_empty = PeptideTable(dummy_split_csv, split_k=0, target_col="PAMPA_norm", allowed_pids={9999})
+    assert len(table_empty.meta) == 0
+    with pytest.raises(RuntimeError, match="peptide table is empty after filtering"):
+        table_empty.y_tensor([9999])
+
+    # 3. missing pid from populated table
+    table_valid = PeptideTable(dummy_split_csv, split_k=0, target_col="PAMPA_norm")
+    with pytest.raises(KeyError, match="peptide ID 9999 not found in target table"):
+        table_valid.y_tensor([9999])
+
+
+def test_iter_peptide_batches_without_target_col_raises(dummy_split_csv: pathlib.Path):
+    """A target-less table must fail here, not yield None for a consumer to trip over."""
+    table = PeptideTable(dummy_split_csv, split_k=0, target_col=None)
+    loader = DummyCustomLoader(table)
+    with pytest.raises(RuntimeError, match="target_col was not set"):
+        list(loader.iter_peptide_batches(loader.train_pids, batch_size=2))
+
+
+def test_loader_factory_validation(dummy_split_csv: pathlib.Path, tmp_path: pathlib.Path):
+    from src.loaders.loader_factory import build_pair_loader, build_single_loader
+    bad_cfg = {
+        "backbone": {"kind": "unknown_backbone"},
+        "paths": {"split_csv": str(dummy_split_csv)},
+        "data": {"split_k": 0},
+    }
+    with pytest.raises(KeyError, match="unknown backbone.kind"):
+        build_pair_loader(bad_cfg, tmp_path)
+    with pytest.raises(KeyError, match="unknown backbone.kind"):
+        build_single_loader(bad_cfg, {101}, tmp_path)

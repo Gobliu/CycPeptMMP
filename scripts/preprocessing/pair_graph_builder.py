@@ -1,7 +1,7 @@
 """Shared engine that builds one peptide-pair graph per literature source.
 
-Each ``scripts/preprocessing/build_<source>_pair_graph.py`` defines a
-``PairGraphSpec`` (monomer table, expected lengths, ring closures, distance
+``scripts/preprocessing/build_pair_graphs.py`` defines one ``PairGraphSpec``
+per source (monomer table, expected lengths, ring closures, distance
 threshold) and calls ``load_source_peptides`` then ``write_pair_graph``.
 Everything else lives here, so the distance rule in
 docs/design/peptide-pair-distance.md is implemented exactly once.
@@ -11,7 +11,9 @@ For every unordered pair of one source's peptides, the engine:
   1. Skips the pair if the two rings close differently (their HELM
      connectivity differs).
   2. Scores the pair as the sum of per-position distances over the four
-     mutation axes (``per_pos_dis``).
+     mutation axes (``per_pos_dis``). A head-to-tail ring has no first
+     residue, so for those the score is the smallest over every rotation
+     of one peptide against the other (``ring_pair_dis``).
   3. Keeps the pair as an edge if that score is at most ``spec.threshold``.
      A score of 0 means the two peptides are the same and stops the build.
 
@@ -58,11 +60,15 @@ class Residue:
             where the axis does not exist: peptoids, whose nitrogen always
             carries the side chain, caps, and the one beta amino acid in the
             current tables (Townsend's bHph). A change is a ``methyl`` event.
+        anchors_ring: Whether this residue physically anchors sequence numbering
+            (e.g. Faris's Mono115 sidechain thioether bridge unit). Peptides
+            containing an anchored residue are not rotated during pair comparisons.
     """
     main_chain_id: str
     side_chain_id: str
     stereo:        Optional[str]
     n_methyl:      Optional[bool]
+    anchors_ring:  bool = False
 
 
 @dataclass(frozen=True)
@@ -105,14 +111,17 @@ PEPTIDE_COLUMNS = ("peptide_id", "sequence", "helm_connectivity", "pampa_norm")
 # order of the input table, so which peptide is i carries no meaning.
 #   id_i, id_j         CycPeptMPDB_IDs of the two peptides
 #   dis                pair distance: the sum of per-position distances
+#   rotation           offset aligning j's numbering with i's (see ring_pair_dis);
+#                      0 unless both are head-to-tail rings stored from different starts
 #   n_pos_changed      number of positions that differ at all
-#   events             per-position breakdown, a list of dicts (see pair_dis)
+#   events             per-position breakdown, a list of dicts (see pair_dis);
+#                      "pos" counts i's positions
 #   pampa_i, pampa_j   normalized permeability of each peptide
 #   pampa_diff         pampa_i - pampa_j
 #   helm_connectivity  the ring closure both peptides share
 EDGE_COLUMNS = (
-    "id_i", "id_j", "dis", "n_pos_changed", "events", "pampa_i", "pampa_j",
-    "pampa_diff", "helm_connectivity",
+    "id_i", "id_j", "dis", "rotation", "n_pos_changed", "events", "pampa_i",
+    "pampa_j", "pampa_diff", "helm_connectivity",
 )
 
 
@@ -354,6 +363,69 @@ def pair_dis(
     return total, breakdown
 
 
+def is_head_to_tail(helm_connectivity: str, residues: list[Residue]) -> bool:
+    """Whether a peptide is a plain, unanchored head-to-tail ring.
+
+    True when:
+      1. The HELM closure joins N-terminus 1 to C-terminus L (``1:R1-L:R2``).
+      2. The sequence contains no capping group (e.g. ``ac-`` in Kelly) and
+         no anchoring residue (``r.anchors_ring``, e.g. ``Mono115`` in Faris),
+         which physically anchor the macrocycle's numbering.
+    """
+    length = len(residues)
+    if helm_connectivity != f"1:R1-{length}:R2":
+        return False
+    return not any(r.main_chain_id == "capping" or r.anchors_ring for r in residues)
+
+
+def ring_pair_dis(
+    tokens_A: list[str], tokens_B: list[str],
+    seq_A: list[Residue], seq_B: list[Residue],
+    head_to_tail: bool,
+) -> tuple[int, int, list[dict]]:
+    """Pair distance that respects the symmetry of the ring.
+
+    A head-to-tail ring has no first residue: CycPeptMPDB numbers it from
+    wherever the source paper started, so the same ring can be written from
+    any of its L residues. For such pairs, B is rotated through all L
+    starting points and the smallest ``pair_dis`` is kept. Other peptides
+    are compared as stored, because an exocyclic tail, capping group, or
+    sidechain bridge fixes its numbering. No reversal is tried for either:
+    B read backwards is the retro peptide, with every amide bond flipped,
+    which is a different molecule.
+
+    Ties go to the smallest rotation, so a pair already best aligned as
+    stored keeps rotation 0.
+
+    Args:
+        tokens_A: Peptide A as token strings.
+        tokens_B: Peptide B as token strings.
+        seq_A: Peptide A as ``Residue`` objects, aligned with ``tokens_A``.
+        seq_B: Peptide B as ``Residue`` objects, aligned with ``tokens_B``.
+        head_to_tail: Whether both peptides are head-to-tail rings (see
+            ``is_head_to_tail``).
+
+    Returns:
+        ``(total, rotation, breakdown)``. Position i of A is compared with
+        position ``(i + rotation) % L`` of B. ``breakdown`` is as in
+        ``pair_dis``, with ``"pos"`` counting A's positions.
+
+    Raises:
+        ValueError: The two peptides differ in length.
+    """
+    total, breakdown = pair_dis(tokens_A, tokens_B, seq_A, seq_B)
+    best = (total, 0, breakdown)
+    if not head_to_tail:
+        return best
+    for r in range(1, len(seq_B)):
+        total, breakdown = pair_dis(
+            tokens_A, tokens_B[r:] + tokens_B[:r], seq_A, seq_B[r:] + seq_B[:r],
+        )
+        if total < best[0]:
+            best = (total, r, breakdown)
+    return best
+
+
 def parse_helm_connectivity(helm: str) -> str:
     """Extract the bare ring closure from a HELM string.
 
@@ -392,9 +464,10 @@ def _enumerate_edges(
     """Compare every unordered pair of peptides and collect the edges.
 
     Pairs are visited as i < j in input-table order. A pair is skipped if
-    the ring closures differ or its distance exceeds ``spec.threshold``;
-    otherwise it becomes an edge dict with the keys of ``EDGE_COLUMNS``.
-    The work grows with the square of the number of peptides.
+    the ring closures differ or its distance (``ring_pair_dis``) exceeds
+    ``spec.threshold``; otherwise it becomes an edge dict with the keys of
+    ``EDGE_COLUMNS``. The work grows with the square of the number of
+    peptides, times the ring length for head-to-tail rings.
 
     Args:
         spec: The source's build settings; supplies the threshold and label.
@@ -412,31 +485,40 @@ def _enumerate_edges(
 
     Raises:
         ValueError: Two peptides score distance 0, meaning they are the same
-            peptide under the monomer table.
+            peptide under the monomer table, possibly written from different
+            starting residues.
     """
     edges: list[dict] = []
     n_topology_skip = 0
     n_over_thresh = 0
     n_pep = len(ids)
+    head_to_tail = [
+        is_head_to_tail(h, r)
+        for h, r in zip(helm_conns, residue_seqs)
+    ]
     for i in range(n_pep):
         for j in range(i + 1, n_pep):
             if helm_conns[i] != helm_conns[j]:
                 n_topology_skip += 1
                 continue
-            d, breakdown = pair_dis(sequences[i], sequences[j], residue_seqs[i], residue_seqs[j])
+            d, rotation, breakdown = ring_pair_dis(
+                sequences[i], sequences[j], residue_seqs[i], residue_seqs[j],
+                head_to_tail[i] and head_to_tail[j],
+            )
             if d > spec.threshold:
                 n_over_thresh += 1
                 continue
             if d == 0:
                 raise ValueError(
-                    f"{spec.source_label}: duplicate sequence at indices {i}, {j} "
-                    f"(ids {ids[i]}, {ids[j]})"
+                    f"{spec.source_label}: duplicate peptide at indices {i}, {j} "
+                    f"(ids {ids[i]}, {ids[j]}, rotation {rotation})"
                 )
             diff = pampas[i] - pampas[j]
             edges.append({
                 "id_i":              ids[i],
                 "id_j":              ids[j],
                 "dis":               d,
+                "rotation":          rotation,
                 "n_pos_changed":     len(breakdown),
                 "events":            breakdown,
                 "pampa_i":           pampas[i],
@@ -479,7 +561,8 @@ def _summary_log(
 
     Lists the provenance lines and threshold, then counts peptides, all
     unordered pairs, pairs skipped for different ring closures, pairs
-    skipped for distance, and edges. Edges are then broken down by distance,
+    skipped for distance, edges, and edges that needed a ring rotation to
+    align. Edges are then broken down by distance,
     by number of changed positions, and, for single-position edges, by
     distance again.
     """
@@ -496,6 +579,7 @@ def _summary_log(
         f"Skipped (different topology): {n_topology_skip}",
         f"Skipped (dis > {spec.threshold}):           {n_over_thresh}",
         f"Edges (dis <= {spec.threshold}):            {len(df_edges)}",
+        f"  aligned by ring rotation:   {(df_edges['rotation'] != 0).sum()}",
         "",
         "By dis:",
     ]

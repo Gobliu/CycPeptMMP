@@ -6,7 +6,7 @@ EnsemFormer trains macrocyclic peptide membrane-permeability models on multi-sou
 
 Two training modes:
 - **Single**: backbone $\to$ per-peptide feature $\to$ `ScalarHead` $\to$ predicted scalar $y$ (`PAMPA_norm`).
-- **Pair**: backbone runs on both peptides $\to$ pair head (`head.kind`: `concat` / `diff_mean_cos` / `concat_hadamard` / `concat_diff_hadamard`) $\to$ model scores the pair antisymmetrically as $0.5 \times (\text{head}(f_A, f_B) - \text{head}(f_B, f_A))$. The score is read as $\Delta y$ (`censored_mse`) or as directional logit (`significance_bce`).
+- **Pair**: backbone runs on both peptides $\to$ pair head (`head.kind`: `concat` / `diff_mean_cos` / `concat_hadamard` / `concat_diff_hadamard`) $\to$ model scores the pair antisymmetrically as $0.5 \times (\text{head}(f_A, f_B) - \text{head}(f_B, f_A))$. The score is read as $\Delta y$ (`censored_mse`).
 
 Backbones (4 options, all 2D graph encoders): `chemprop2d`, `gin_vn`, `attentivefp`, `graphgps`.
 
@@ -25,28 +25,31 @@ config/sweeps/*.yaml -> scripts/run_sweep.py
 
 ## Source-of-Truth Modules
 
-### 1. Objectives & Loss (`src/objectives/`)
-- `src/objectives/base.py`: Abstract `BaseObjective` interface (`training_loss`, `train_metric`, `evaluate`, `val_metric_key`).
-- `src/objectives/censored_mse.py`: Universal Censored MSE math (`censored_residual`, `censored_mse`, `censored_mae`) supporting hard ($\alpha=0$) and leaky ($\alpha>0$) censoring + `SingleCensoredMseObjective` & `PairCensoredMseObjective`.
-- `src/objectives/significance_bce.py`: Soft-label directional BCE (`soft_significance_label`, `pair_significance_loss`) + `PairSignificanceBceObjective`.
-- `src/objectives/__init__.py`: Factory `build_objective(cfg, mode="single" | "pair")`.
+### 1. Loss Objectives (`src/loss/`)
+- `src/loss/base.py`: Abstract `BaseObjective` interface (`training_loss`, `train_metric`, `evaluate`, `val_metric_key`).
+- `src/loss/censored.py`: Universal Censored MSE math (`censored_residual`, `censored_mse`, `censored_mae`) supporting hard ($\alpha=0$) and leaky ($\alpha>0$) censoring + `SingleCensoredMseObjective` & `PairCensoredMseObjective`.
+- `src/loss/__init__.py`: Factory `build_objective(cfg, mode="single" | "pair")`.
 
-### 2. Data Loading (`src/`)
-- `src/peptide_table.py`: `PeptideTable` managing CSV loading, split resolution (`train_pids`, `val_pids`, `test_pids`), target tensors, and allowed pid filtering.
-- `src/base_loader.py`: `PeptideLoader` abstract base class providing unified batch iteration, properties, and edge-pool loading.
-- `src/chemprop_loader.py` / `src/pyg_loader.py`: Modality-specific loaders subclassing `PeptideLoader`.
-- `src/loader_factory.py`: `build_single_loader()` and `build_pair_loader()`.
+### 2. Data Loading & Featurization (`src/loaders/`)
+- `src/loaders/peptide_table.py`: `PeptideTable` managing CSV loading, split resolution (`train_pids`, `val_pids`, `test_pids`), target tensors, and allowed pid filtering.
+- `src/loaders/base_loader.py`: `PeptideLoader` abstract base class providing unified batch iteration, properties, and edge-pool loading.
+- `src/loaders/chemprop_loader.py`: Chemprop 2D molecular graph featurizer & collator.
+- `src/loaders/pyg_loader.py`: PyG/OGB molecular graph featurizer (with RWSE support) & collator.
+- `src/loaders/pair_dataset.py`: `PairEdgeDataset` (map-style over anchor peptides) + `build_pair_dataloader`, plus `load_edge_pools` and pair edge collation.
+- `src/loaders/single_dataset.py`: `SinglePeptideDataset` + `build_single_dataloader`.
+- `src/loaders/loader_factory.py`: `build_single_loader()` and `build_pair_loader()`.
 
 ### 3. Training Engine (`src/training/`)
 - `src/training/epoch_loop.py`: Mode-agnostic `run_training()` and `train_one_epoch()` executing both Single and Pair training.
 - `src/training/checkpoint.py`: Unified `save_checkpoint()` and `load_checkpoint()`.
 - `src/training/early_stopping.py`: Early stopping with patience tracking.
 - `src/training/lr_schedule.py`: Warmup + Cosine LR scheduler.
-- `src/single_sampler.py`: `SinglePeptideSampler`.
-- `src/pair_edge_sampler.py`: `PairEdgeSampler` and pair edge collation.
+
+### Archived (`archive/`)
+Retired code kept for provenance; imported by nothing. See `archive/README.md`.
 
 ### 4. Inference & Evaluation (`src/evaluation/` & `src/`)
-- `src/pair_inference.py`: Consolidated edge prediction routines (`predict_edges`, `predict_edges_significance`).
+- `src/pair_inference.py`: Edge prediction routine (`predict_edges`).
 - `src/performance_metrics.py`: Ranking & accuracy metrics (`compute_directional_accuracy`, `compute_brier_score`, `compute_hit_at_k`, `compute_mae`, `compute_spearman`, `compute_pr_auc`, `y_to_delta_y`, `delta_y_to_y`).
 - `src/evaluation/change_types.py`: Subgroup stratification for lead optimization (D/L stereo-flips, methylations, sidechains).
 - `src/data_paths.py`: Central dataset paths and source constants.

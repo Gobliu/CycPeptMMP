@@ -17,11 +17,13 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config
-from src.loader_factory import build_single_loader
-from src.objectives import build_objective
-from src.pair_edge_sampler import load_pair_graph_pids
+from src.loaders import (
+    build_single_dataloader,
+    build_single_loader,
+    load_pair_graph_pids,
+)
+from src.loss import build_objective
 from src.single_model import SingleModel
-from src.single_sampler import SinglePeptideSampler
 from src.training.early_stopping import EarlyStopping
 from src.training.epoch_loop import run_training
 from src.training.logging_setup import setup_run_logging
@@ -70,16 +72,21 @@ def main(config_path: pathlib.Path) -> None:
     allowed_pids = load_pair_graph_pids(cfg["data"]["sources"], _REPO_ROOT)
     loader = build_single_loader(cfg, allowed_pids, _REPO_ROOT)
 
+    # censored_mse is only meaningful if some peptide actually reaches a bound.
+    # Config alone cannot tell, so the check waits until the peptide pool exists.
+    objective.assert_targets_censored(loader.y_tensor(loader.train_pids))
+
     # Optional: Balance upper-censored peptides if training on skewed censored bounds
     if cfg["training"].get("balance_censored_sides", False):
         _balance_censored_sides(loader, cfg)
 
-    # Create the single peptide batch sampler for training iteration
-    sampler = SinglePeptideSampler(
+    # One epoch = one shuffled pass over the train peptides. The shuffle seed
+    # is picked up from seed_everything above, so training.seed is the only
+    # place a seed is set.
+    train_loader = build_single_dataloader(
         loader=loader,
         pids=loader.train_pids,
         batch_size=cfg["training"]["batch_size"],
-        seed=cfg["training"]["seed"],
     )
 
     # -------------------------------------------------------------------------
@@ -111,7 +118,7 @@ def main(config_path: pathlib.Path) -> None:
     # Run the unified training loop (evaluating validation/test sets each epoch)
     best = run_training(
         model=model,
-        sampler=sampler,
+        train_loader=train_loader,
         loader=loader,
         objective=objective,
         optimizer=optimizer,
@@ -120,6 +127,7 @@ def main(config_path: pathlib.Path) -> None:
         stopper=stopper,
         device=device,
         max_epochs=cfg["training"]["max_epochs"],
+        eval_batch_size=cfg["training"].get("eval_batch_size", 256),
     )
     logging.info("Done. Best %s: %.4f (epoch %d)", objective.val_metric_key, best, stopper.best_epoch)
 

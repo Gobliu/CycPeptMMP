@@ -24,6 +24,7 @@ specific backbone is actually constructed.
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 
 # ---------------------------------------------------------------------------
@@ -39,8 +40,6 @@ class _ChempropBackbone(nn.Module):
 
     forward(bmg) -> (n_peptides, hidden_dim).
     """
-
-    _AGG_NAMES = ("mean", "sum", "norm")
 
     def __init__(self, cfg: dict):
         super().__init__()
@@ -62,7 +61,7 @@ class _ChempropBackbone(nn.Module):
         agg_name = cfg["aggregation"]
         if agg_name not in agg_classes:
             raise ValueError(
-                f"backbone.chemprop2d.aggregation must be one of {self._AGG_NAMES}; "
+                f"backbone.chemprop2d.aggregation must be one of {tuple(agg_classes)}; "
                 f"got {agg_name!r}"
             )
 
@@ -82,6 +81,13 @@ class _ChempropBackbone(nn.Module):
             predictor=placeholder_predictor,
             batch_norm=cfg["batch_norm"],
         )
+        # Freeze the unused predictor. Its weights stay in the state_dict, so
+        # existing checkpoints still load, but they drop out of
+        # ``print_parameters_count`` (which filters on requires_grad) instead of
+        # inflating the reported size of every chemprop2d model. They already
+        # received no gradient -- fingerprint() never reaches them.
+        for p in self.mpnn.predictor.parameters():
+            p.requires_grad_(False)
         self.out_dim: int = int(cfg["hidden_dim"])
 
     def forward(self, bmg) -> torch.Tensor:
@@ -96,7 +102,7 @@ class _AttentiveFPBackbone(nn.Module):
 
     Replaces chemprop's D-MPNN with PyG's AttentiveFP for the 2D
     pair-graph siamese-F architecture. Inputs are PyG ``Batch`` objects
-    produced by ``src.pyg_loader``:
+    produced by ``src.loaders.pyg_loader``:
 
         batch.x          (sum_atoms, 9)   long   — OGB atom feats (incl. chirality)
         batch.edge_index (2, sum_edges)   long
@@ -157,7 +163,6 @@ class _GINVNBackbone(nn.Module):
 
     def __init__(self, cfg: dict):
         super().__init__()
-        from torch.nn import functional as F  # noqa: F401  (used by forward via self)
         from torch_geometric.nn import GINEConv, global_add_pool, global_mean_pool
         from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
         num_layers = int(cfg["num_layers"])
@@ -196,16 +201,25 @@ class _GINVNBackbone(nn.Module):
                 )
             )
         graph_pool = cfg["graph_pool"]
-        self._graph_pool = global_mean_pool if graph_pool == "mean" else global_add_pool
+        if graph_pool == "mean":
+            self._graph_pool = global_mean_pool
+        elif graph_pool == "sum":
+            self._graph_pool = global_add_pool
+        else:
+            raise ValueError(
+                f"backbone.gin_vn.graph_pool must be 'mean' or 'sum'; got {graph_pool!r}"
+            )
+        # The virtual node always aggregates by sum regardless of graph_pool:
+        # it accumulates the whole graph, it does not read out a mean feature.
         self._global_add_pool = global_add_pool
         self.out_dim: int = emb_dim
 
     def forward(self, batch) -> torch.Tensor:
-        from torch.nn import functional as F
         h = self.atom_encoder(batch.x)
-        n_graphs = int(batch.batch.max().item()) + 1
+        # batch.num_graphs, not batch.batch.max().item(): the latter forces a
+        # GPU->CPU sync on every forward pass to recover a count PyG already has.
         vn = self.virtual_node_emb(
-            torch.zeros(n_graphs, dtype=torch.long, device=h.device)
+            torch.zeros(batch.num_graphs, dtype=torch.long, device=h.device)
         )
         for layer in range(self.num_layers):
             h = h + vn[batch.batch]
@@ -215,12 +229,12 @@ class _GINVNBackbone(nn.Module):
             if layer < self.num_layers - 1:
                 h = F.relu(h)
                 h = F.dropout(h, p=self.dropout, training=self.training)
-                vn_in = self._global_add_pool(h, batch.batch) + vn
+                vn_in = self._global_add_pool(h, batch.batch, size=batch.num_graphs) + vn
                 vn = self.virtual_node_mlps[layer](vn_in)
                 vn = F.dropout(vn, p=self.dropout, training=self.training)
             else:
                 h = F.dropout(h, p=self.dropout, training=self.training)
-        return self._graph_pool(h, batch.batch)
+        return self._graph_pool(h, batch.batch, size=batch.num_graphs)
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +251,7 @@ class _GraphGPSBackbone(nn.Module):
     consumed by the inner GINEConv inside each ``GPSConv`` layer.
 
     Inputs are PyG ``Batch`` objects from
-    ``src.pyg_loader.PyGLoader``
+    ``src.loaders.pyg_loader.PyGLoader``
     built with ``rwse_walk_length`` set; the loader attaches
     ``batch.random_walk_pe`` of shape ``(sum_atoms, walk_length)``.
 
@@ -305,14 +319,15 @@ class _GraphGPSBackbone(nn.Module):
         edge_attr = self.bond_encoder(batch.edge_attr)
         for conv in self.convs:
             x = conv(x, batch.edge_index, batch.batch, edge_attr=edge_attr)
-        return self._graph_pool(x, batch.batch)
+        return self._graph_pool(x, batch.batch, size=batch.num_graphs)
 
 
 # ---------------------------------------------------------------------------
 # Backbone registry — single source of truth for backbone selection.
 # Adding a new backbone: write the class with `out_dim` + `forward(batch) ->
-# (n_peptides, out_dim)`, then add one entry below. Train-script dispatch
-# (loader / sampler / collate) is registered separately in the train script.
+# (n_peptides, out_dim)`, then add one entry below. The matching data side
+# (which loader and featurization the kind needs) is registered separately in
+# `src/loaders/loader_factory.py`.
 # ---------------------------------------------------------------------------
 _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
     "chemprop2d":  _ChempropBackbone,
@@ -337,9 +352,13 @@ def build_backbone(backbone_cfg: dict) -> nn.Module:
     ignored (they're allowed to be present so a single YAML can carry both
     sets of hyperparameters).
     """
+    if "kind" not in backbone_cfg:
+        raise KeyError("backbone_cfg missing required key 'kind'")
     kind = backbone_cfg["kind"]
     if kind not in _BACKBONE_REGISTRY:
         raise ValueError(
             f"backbone.kind must be one of {sorted(_BACKBONE_REGISTRY)}; got {kind!r}"
         )
+    if kind not in backbone_cfg:
+        raise KeyError(f"backbone_cfg missing block for kind {kind!r}")
     return _BACKBONE_REGISTRY[kind](backbone_cfg[kind])

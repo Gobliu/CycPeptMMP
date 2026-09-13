@@ -1,9 +1,11 @@
 """Unified Censored MSE for Single and Pair modes.
 
 Treats assay detection bounds (PAMPA_norm in [-1, 1]) as one-sided constraints:
-  - upper bound (true <= target): predicting below target is consistent with truth (loss = 0 or alpha * resid^2)
-  - lower bound (true >= target): predicting above target is consistent with truth (loss = 0 or alpha * resid^2)
+  - upper bound (true <= target): predicting below target is consistent with truth (resid = 0 or alpha * resid)
+  - lower bound (true >= target): predicting above target is consistent with truth (resid = 0 or alpha * resid)
   - uncensored: standard residual pred - target.
+Leaky censoring scales the residual by alpha, penalizing bound-consistent
+predictions by alpha * |resid| in MAE and alpha^2 * resid^2 in MSE.
 """
 
 from __future__ import annotations
@@ -12,10 +14,11 @@ import logging
 from typing import Any
 import torch
 
-from src.objectives.base import BaseObjective
-from src.pair_edge_sampler import collate_edges
+from src.loss.base import BaseObjective
+from src.loaders.pair_dataset import collate_edges
 
 _CLAMP = 1.0
+_CLAMP_ATOL = 1e-5
 
 
 # ---------------------------------------------------------------------------
@@ -102,8 +105,8 @@ def delta_bound_direction(
     ``assert_no_same_end_clamped`` is False. The training filter
     ``clamp_min_absdiff`` removes them upstream.
     """
-    ci = pampa_i.abs() >= clamp_val
-    cj = pampa_j.abs() >= clamp_val
+    ci = pampa_i.abs() >= (clamp_val - _CLAMP_ATOL)
+    cj = pampa_j.abs() >= (clamp_val - _CLAMP_ATOL)
     same_end = ci & cj & ((pampa_i < 0) == (pampa_j < 0))
     if assert_no_same_end_clamped and bool(same_end.any()):
         raise ValueError(
@@ -116,6 +119,60 @@ def delta_bound_direction(
     return upper, lower
 
 
+def _require_alpha(loss_cfg: dict) -> float:
+    """Read the leak weight, rejecting a negative one at construction.
+
+    ``validate_config`` also bounds it, but only on the YAML path; an objective
+    built directly in a test or notebook would otherwise take any value.
+    """
+    alpha = float(loss_cfg.get("alpha", 0.0))
+    if alpha < 0.0:
+        raise ValueError(f"loss.alpha must be >= 0; got {alpha}")
+    return alpha
+
+
+def _empty_metrics(regime_name: str) -> dict[str, float]:
+    """Metrics for a pool with no samples -- the same keys a full pool emits.
+
+    MetricsCsvLogger fixes the CSV header from the first row it writes and
+    drops unknown keys from later rows. An empty pool at epoch 0 that returned
+    a shorter dict would therefore delete these columns from the whole run.
+    """
+    return {
+        f"{regime_name}/n": 0,
+        f"{regime_name}/MAE": float("nan"),
+        f"{regime_name}/RMSE": float("nan"),
+        f"{regime_name}/uncensored_n": 0,
+        f"{regime_name}/uncensored_MAE": float("nan"),
+    }
+
+
+def _uncensored_metrics(
+    all_resid: torch.Tensor,
+    censored: torch.Tensor,
+    regime_name: str,
+) -> dict[str, float]:
+    """MAE restricted to samples with no censored bound, as a diagnostic.
+
+    The headline ``MAE`` is a *censored* residual: a prediction that runs past
+    a bound in the free direction scores 0, so the number rewards compliance
+    with the bounds as well as accuracy, and a model can lower it by pushing
+    censored samples further out. That effect is bounded by ``alpha`` when
+    leaky censoring is on and unbounded when ``alpha == 0``.
+
+    This splits the part that is a plain error -- samples where nothing was
+    censored, so the residual is just ``pred - target``. Early stopping still
+    watches the censored ``MAE`` (see ``val_metric_key``); this is only logged
+    beside it, so the two can be compared when reading a run.
+    """
+    uncensored = all_resid[~censored]
+    n = int(uncensored.numel())
+    return {
+        f"{regime_name}/uncensored_n": n,
+        f"{regime_name}/uncensored_MAE": uncensored.abs().mean().item() if n else float("nan"),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Single Mode Objective
 # ---------------------------------------------------------------------------
@@ -126,14 +183,34 @@ class SingleCensoredMseObjective(BaseObjective):
     train_metric_name = "train/MAE"
 
     def __init__(self, loss_cfg: dict) -> None:
-        self.censor_lo = float(loss_cfg.get("censor_lo", -1.0))
-        self.censor_hi = float(loss_cfg.get("censor_hi", 1.0))
-        self.alpha = float(loss_cfg.get("alpha", loss_cfg.get("leaky_alpha", 0.0)))
+        self.censor_lo = float(loss_cfg.get("censor_lo", -_CLAMP))
+        self.censor_hi = float(loss_cfg.get("censor_hi", _CLAMP))
+        self.alpha = _require_alpha(loss_cfg)
+
+    def assert_targets_censored(self, y: torch.Tensor) -> None:
+        """Refuse to run censored MSE on a pool that contains nothing censored.
+
+        Called by the train script once the loader exists, because this cannot
+        be decided from config alone. Choosing ``censored_mse`` and then
+        pointing ``data.sources`` at graphs whose peptides were all filtered
+        above the bounds produces all-False masks at every step, so the run is
+        plain MSE while the config and the logs say otherwise -- the failure
+        that ``assert_sources_valid`` cannot see.
+        """
+        is_upper, is_lower = self.get_masks(y)
+        if not bool(is_upper.any() or is_lower.any()):
+            raise ValueError(
+                f"censored_mse: no target reaches a censoring bound "
+                f"[{self.censor_lo}, {self.censor_hi}] in a pool of {y.numel()} "
+                "peptides, so every mask is empty and this is plain MSE. Either "
+                "point data.sources at graphs that retain clipped peptides, or "
+                "narrow censor_lo/censor_hi to where this assay actually saturates."
+            )
 
     def get_masks(self, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Compute (is_upper, is_lower) masks from single PAMPA targets."""
-        is_upper = y <= self.censor_lo
-        is_lower = y >= self.censor_hi
+        is_upper = y <= (self.censor_lo + _CLAMP_ATOL)
+        is_lower = y >= (self.censor_hi - _CLAMP_ATOL)
         return is_upper, is_lower
 
     def training_loss(
@@ -142,6 +219,7 @@ class SingleCensoredMseObjective(BaseObjective):
         target: torch.Tensor,
         is_upper: torch.Tensor | None = None,
         is_lower: torch.Tensor | None = None,
+        **kwargs: Any,
     ) -> torch.Tensor:
         if is_upper is None or is_lower is None:
             is_upper, is_lower = self.get_masks(target)
@@ -153,6 +231,7 @@ class SingleCensoredMseObjective(BaseObjective):
         target: torch.Tensor,
         is_upper: torch.Tensor | None = None,
         is_lower: torch.Tensor | None = None,
+        **kwargs: Any,
     ) -> float:
         if is_upper is None or is_lower is None:
             is_upper, is_lower = self.get_masks(target)
@@ -170,24 +249,29 @@ class SingleCensoredMseObjective(BaseObjective):
     ) -> dict[str, float]:
         """Evaluate validation MAE and RMSE."""
         if len(pids) == 0:
-            return {f"{regime_name}/n": 0, f"{regime_name}/MAE": float("nan"), f"{regime_name}/RMSE": float("nan")}
+            return _empty_metrics(regime_name)
 
         model.eval()
-        resid_chunks = []
+        resid_chunks, censored_chunks = [], []
 
-        for batch_in, y in loader.iter_peptide_batches(pids, batch_size, shuffle=False, seed=0):
+        for batch_in, y in loader.iter_peptide_batches(pids, batch_size):
             batch_in = loader.to_device(batch_in, device)
             y = y.to(device)
             pred = model(batch_in)
             is_upper, is_lower = self.get_masks(y)
             resid = censored_residual(pred, y, is_upper, is_lower, alpha=self.alpha)
             resid_chunks.append(resid.cpu())
+            censored_chunks.append((is_upper | is_lower).cpu())
+
+        if not resid_chunks:
+            return _empty_metrics(regime_name)
 
         all_resid = torch.cat(resid_chunks)
         return {
             f"{regime_name}/n": int(all_resid.numel()),
             f"{regime_name}/MAE": all_resid.abs().mean().item(),
             f"{regime_name}/RMSE": (all_resid ** 2).mean().sqrt().item(),
+            **_uncensored_metrics(all_resid, torch.cat(censored_chunks), regime_name),
         }
 
 
@@ -201,7 +285,42 @@ class PairCensoredMseObjective(BaseObjective):
     train_metric_name = "train/MAE"
 
     def __init__(self, loss_cfg: dict) -> None:
-        self.alpha = float(loss_cfg.get("alpha", loss_cfg.get("leaky_alpha", 0.0)))
+        self.alpha = _require_alpha(loss_cfg)
+        # Pair censoring reads the same YAML bounds as Single rather than a
+        # module constant, so changing the normalization does not silently move
+        # one mode and not the other. delta_bound_direction tests |y| against a
+        # single value, so asymmetric bounds cannot be expressed here -- say so
+        # instead of quietly using the ceiling for both ends.
+        censor_lo = float(loss_cfg.get("censor_lo", -_CLAMP))
+        censor_hi = float(loss_cfg.get("censor_hi", _CLAMP))
+        if censor_lo != -censor_hi:
+            raise ValueError(
+                f"pair censored_mse needs symmetric bounds; got censor_lo="
+                f"{censor_lo}, censor_hi={censor_hi}. The pair bound direction "
+                "is derived from |PAMPA_norm| against one clamp value."
+            )
+        self.clamp_val = censor_hi
+
+    def assert_edges_valid(self, edges: Any, pool_name: str) -> None:
+        """Check a whole edge pool for same-end clamped edges, once, on CPU.
+
+        The per-step path cannot afford this check: ``delta_bound_direction``
+        ends in ``bool(same_end.any())``, and on CUDA tensors that forces a
+        device-to-host sync every batch, stalling the kernel pipeline. Run over
+        each pool at startup instead -- the pools are fixed for the run, so one
+        pass proves the invariant for every batch drawn from them, and the hot
+        path then passes ``assert_no_same_end_clamped=False``.
+        """
+        if len(edges) == 0:
+            return
+        try:
+            delta_bound_direction(
+                torch.tensor(edges["pampa_i"].values, dtype=torch.float32),
+                torch.tensor(edges["pampa_j"].values, dtype=torch.float32),
+                clamp_val=self.clamp_val,
+            )
+        except ValueError as exc:
+            raise ValueError(f"edge pool {pool_name!r}: {exc}") from exc
 
     def training_loss(
         self,
@@ -215,7 +334,11 @@ class PairCensoredMseObjective(BaseObjective):
         if is_upper is None or is_lower is None:
             if pampa_i is None or pampa_j is None:
                 raise ValueError("Either (is_upper, is_lower) or (pampa_i, pampa_j) must be provided.")
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=True)
+            # Guard runs once per pool in assert_edges_valid; repeating it here
+            # would sync CUDA->CPU on every batch.
+            is_upper, is_lower = delta_bound_direction(
+                pampa_i, pampa_j, assert_no_same_end_clamped=False, clamp_val=self.clamp_val,
+            )
         return censored_mse(pred, target, is_upper, is_lower, alpha=self.alpha)
 
     def train_metric(
@@ -230,7 +353,11 @@ class PairCensoredMseObjective(BaseObjective):
         if is_upper is None or is_lower is None:
             if pampa_i is None or pampa_j is None:
                 raise ValueError("Either (is_upper, is_lower) or (pampa_i, pampa_j) must be provided.")
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=True)
+            # Guard runs once per pool in assert_edges_valid; repeating it here
+            # would sync CUDA->CPU on every batch.
+            is_upper, is_lower = delta_bound_direction(
+                pampa_i, pampa_j, assert_no_same_end_clamped=False, clamp_val=self.clamp_val,
+            )
         return censored_mae(pred, target, is_upper, is_lower, alpha=self.alpha).item()
 
     @torch.no_grad()
@@ -245,15 +372,11 @@ class PairCensoredMseObjective(BaseObjective):
     ) -> dict[str, float]:
         """Evaluate {regime/n, regime/MAE, regime/RMSE} on censored Delta residuals."""
         if len(edges) == 0:
-            return {
-                f"{regime_name}/n": 0,
-                f"{regime_name}/MAE": float("nan"),
-                f"{regime_name}/RMSE": float("nan"),
-            }
+            return _empty_metrics(regime_name)
 
         model.eval()
         edges = edges.reset_index(drop=True)
-        resid_chunks = []
+        resid_chunks, censored_chunks = [], []
 
         for start in range(0, len(edges), batch_size):
             rows = edges.iloc[start:start + batch_size]
@@ -265,15 +388,30 @@ class PairCensoredMseObjective(BaseObjective):
             pampa_i = torch.tensor(rows["pampa_i"].values, dtype=torch.float32, device=device)
             pampa_j = torch.tensor(rows["pampa_j"].values, dtype=torch.float32, device=device)
 
-            is_upper, is_lower = delta_bound_direction(pampa_i, pampa_j, assert_no_same_end_clamped=False)
+            # Same default as training: a same-end clamped edge is a config
+            # error, not an edge to score. clamp_min_absdiff drops them from
+            # every pool before bucketing (their observed gap is exactly 0), so
+            # one reaching here means the filter is off. Without the guard it
+            # would get neither mask and be scored against a fabricated Delta
+            # of 0, quietly corrupting the metric early stopping selects on.
+            # Guard runs once per pool in assert_edges_valid; repeating it here
+            # would sync CUDA->CPU on every batch.
+            is_upper, is_lower = delta_bound_direction(
+                pampa_i, pampa_j, assert_no_same_end_clamped=False, clamp_val=self.clamp_val,
+            )
             resid = censored_residual(pred, delta_y, is_upper, is_lower, alpha=self.alpha)
             resid_chunks.append(resid.cpu())
+            censored_chunks.append((is_upper | is_lower).cpu())
+
+        if not resid_chunks:
+            return _empty_metrics(regime_name)
 
         all_resid = torch.cat(resid_chunks)
         return {
             f"{regime_name}/n": int(all_resid.numel()),
             f"{regime_name}/MAE": all_resid.abs().mean().item(),
             f"{regime_name}/RMSE": (all_resid ** 2).mean().sqrt().item(),
+            **_uncensored_metrics(all_resid, torch.cat(censored_chunks), regime_name),
         }
 
     def assert_sources_valid(self, data_cfg: dict) -> None:
