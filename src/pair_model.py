@@ -82,7 +82,7 @@ class ConcatPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B], dim=-1))
@@ -109,7 +109,7 @@ class DiffMeanCosPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim + 1
-        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         diff = f_B - f_A
@@ -136,16 +136,13 @@ class ConcatHadamardPairHead(nn.Module):
     rides along as an even term, like ``mean`` and ``cos`` in
     ``DiffMeanCosPairHead``.
 
-    This head is still larger than ``concat``: the hidden width is ``D`` for
-    every head, so only the first Linear grows with the input, about 1.3x the
-    head parameters of ``concat`` at D=128. A win here is therefore not
-    attributable to the parameterization alone.
+    The hidden width matches ``in_dim`` for every head.
     """
 
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 3 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A * f_B], dim=-1))
@@ -166,10 +163,9 @@ class ConcatDiffHadamardPairHead(nn.Module):
 
     Two caveats worth carrying into any comparison:
 
-    Capacity. The hidden width is ``D`` for every head, so only the first
-    Linear grows with the input: at D=128 this head has about 1.7x the head
-    parameters of ``concat`` and 1.25x ``concat_hadamard``. A win is still not
-    attributable to the parameterization alone.
+    Capacity. The hidden width matches ``in_dim`` for every head. A win is
+    therefore not attributable to the parameterization alone without a
+    capacity-matched baseline.
 
     Provenance. The block comes from natural-language inference, where the two
     inputs have fixed asymmetric roles (premise, hypothesis) and order carries
@@ -183,7 +179,7 @@ class ConcatDiffHadamardPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 4 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1))

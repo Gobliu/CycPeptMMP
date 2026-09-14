@@ -26,23 +26,14 @@ from src.networks.mlp import three_linear_mlp
 class ScalarHead(nn.Module):
     """Maps a per-peptide feature vector to predicted scalar y.
 
-    The body is ``three_linear_mlp`` from ``src.networks.mlp``, shared with the
-    pair heads: 3 linear layers (2 hidden + 1 output) with ReLU + dropout
-    between them. Hidden width defaults to ``4 * in_dim``, four times the
-    backbone feature width ``D``.
+    3 linear layers (2 hidden + 1 output) with ReLU + dropout between them.
+    Hidden width defaults to ``4 * in_dim`` (512 for D=128), matching the
+    trained single-peptide checkpoints:
 
-        in_dim ─ Linear ─→ h ─ ReLU ─ Dropout ─ Linear ─→ h
+        in_dim ─ Linear ─→ 4*in_dim ─ ReLU ─ Dropout ─ Linear ─→ 4*in_dim
                ─ ReLU ─ Dropout ─ Linear ─→ 1
 
-    ``head_cfg['hidden_dim']``, when present, overrides ``h``. It exists for
-    one purpose: a capacity-matched Single baseline. The Pair heads in
-    ``src.pair_model`` use a hidden width of ``D``, so with the derived widths
-    Single's head is the larger one: at D=128 it has 329,217 parameters
-    against concat_diff_hadamard's 82,305, a 4.0x gap on the same backbone.
-    Set the key to run Single at a chosen width instead.
-    Absent the key the derived width is used, so existing configs are
-    unaffected (see docs/code/code-style.md on no-default-arguments: this is
-    an explicit opt-in, not a hidden default).
+    ``head_cfg['hidden_dim']``, when present, overrides ``h``.
 
     forward(features) -> Tensor of shape (B,).
     """
@@ -50,7 +41,16 @@ class ScalarHead(nn.Module):
     def __init__(self, head_cfg: dict, in_dim: int):
         super().__init__()
         h = head_cfg.get("hidden_dim", 4 * in_dim)
-        self.net = three_linear_mlp(in_dim, h, head_cfg["dropout"])
+        d = head_cfg["dropout"]
+        self.net = nn.Sequential(
+            nn.Linear(in_dim, h),
+            nn.ReLU(),
+            nn.Dropout(d),
+            nn.Linear(h, h),
+            nn.ReLU(),
+            nn.Dropout(d),
+            nn.Linear(h, 1),
+        )
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         return self.net(features).squeeze(-1)
