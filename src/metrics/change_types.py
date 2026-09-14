@@ -6,7 +6,7 @@ from typing import Dict, Any, List
 import numpy as np
 import pandas as pd
 
-from src.analysis.performance_metrics import (
+from src.metrics.performance_metrics import (
     compute_mae,
     compute_spearman,
     compute_pr_auc,

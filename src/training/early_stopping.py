@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import math
 import pathlib
 
 import torch
+
+from src.training.checkpoint import save_checkpoint
 
 
 class EarlyStopping:
@@ -48,6 +51,13 @@ class EarlyStopping:
                 f"epoch metrics; got {sorted(metrics)}"
             )
         value = metrics[self.metric_key]
+        if not math.isfinite(value):
+            raise FloatingPointError(
+                f"EarlyStopping: tracked metric {self.metric_key} is {value} at "
+                f"epoch {epoch}. NaN compares false against every best, so the run "
+                "would count it as 'no improvement' until patience ran out and "
+                "then exit as if it had converged."
+            )
         if not value < self.best_value:
             self._epochs_since_best += 1
             return False
@@ -55,14 +65,6 @@ class EarlyStopping:
         self.best_value = value
         self.best_epoch = epoch
         self._epochs_since_best = 0
-        torch.save(
-            {
-                "model_state_dict": model.state_dict(),
-                "optimizer_state_dict": optimizer.state_dict(),
-                "epoch": epoch,
-                "metrics": metrics,
-            },
-            self.ckpt_path,
-        )
+        save_checkpoint(self.ckpt_path, model, optimizer, epoch, metrics)
         logging.info("New best %s %.4f — checkpoint saved.", self.metric_key, value)
         return True

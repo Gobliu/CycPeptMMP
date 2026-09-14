@@ -1,10 +1,10 @@
-"""Unit tests for src/analysis/change_types.py."""
+"""Unit tests for src/metrics/change_types.py."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.analysis.change_types import (
+from src.metrics.change_types import (
     CHANGE_TYPE_AXES,
     classify_edge_change_type,
     evaluate_change_type_subgroups,
@@ -33,7 +33,7 @@ def test_classify_edge_change_type_rejects_an_unknown_axis():
 
 
 def test_change_type_axes_matches_the_mapping():
-    from src.analysis.change_types import _AXIS_TO_CHANGE_TYPE
+    from src.metrics.change_types import _AXIS_TO_CHANGE_TYPE
     assert set(CHANGE_TYPE_AXES) == set(_AXIS_TO_CHANGE_TYPE.values()) | {"multi"}
 
 

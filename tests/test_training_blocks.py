@@ -5,6 +5,7 @@ checked on its own so a change to one cannot silently alter a training run.
 """
 
 import csv
+import pathlib
 
 import pytest
 import torch
@@ -14,9 +15,11 @@ from src.loss import (
     PairCensoredMseObjective,
     build_objective,
 )
+from src.training.checkpoint import load_checkpoint, save_checkpoint
 from src.training.early_stopping import EarlyStopping
 from src.training.lr_schedule import build_lr_schedule
 from src.training.metrics_csv import MetricsCsvLogger
+from src.training.run_dir import create_run_dir
 
 _LOSS_CFG = {"kind": "censored_mse", "censor_lo": -1.0, "censor_hi": 1.0}
 
@@ -99,6 +102,87 @@ def test_early_stopping_fails_loudly_on_a_missing_metric(tmp_path):
         stopper.update({"R2_val/MAE": 0.5}, nn.Linear(2, 1), _optimizer(0.1), 0)
 
 
+def test_early_stopping_rejects_a_non_finite_metric(tmp_path):
+    """NaN compares false to every best, so unchecked it reads as 'no improvement'."""
+    stopper = EarlyStopping(patience=1, ckpt_path=tmp_path / "b.pth",
+                            metric_key="R2_val/MAE")
+    with pytest.raises(FloatingPointError, match="R2_val/MAE is nan"):
+        stopper.update({"R2_val/MAE": float("nan")}, nn.Linear(2, 1), _optimizer(0.1), 0)
+    assert not (tmp_path / "b.pth").exists()
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint: one writer, one reader, plus the legacy shape
+# ---------------------------------------------------------------------------
+def test_checkpoint_round_trip_and_legacy_key(tmp_path):
+    model, opt = nn.Linear(2, 1), _optimizer(0.1)
+    with torch.no_grad():
+        model.weight.fill_(0.25)
+    save_checkpoint(tmp_path / "c.pth", model, opt, 7, {"R2_val/MAE": 0.3})
+
+    state = load_checkpoint(tmp_path / "c.pth", device="cpu")
+    assert state["epoch"] == 7 and state["metrics"] == {"R2_val/MAE": 0.3}
+    assert torch.equal(state["model_state_dict"]["weight"], model.state_dict()["weight"])
+    assert state["optimizer_state_dict"] is not None
+
+    torch.save({"model": model.state_dict(), "epoch": 3, "val_mae": 0.1}, tmp_path / "old.pth")
+    legacy = load_checkpoint(tmp_path / "old.pth", device="cpu")
+    assert torch.equal(legacy["model_state_dict"]["weight"], model.state_dict()["weight"])
+
+
+def test_save_checkpoint_replaces_the_file_atomically(tmp_path, monkeypatch):
+    """A write that dies halfway must leave the previous checkpoint readable."""
+    path = tmp_path / "best.pth"
+    model, opt = nn.Linear(2, 1), _optimizer(0.1)
+    save_checkpoint(path, model, opt, 1, {"R2_val/MAE": 0.5})
+    assert not path.with_name("best.pth.tmp").exists()
+
+    def half_written_save(payload, target):
+        pathlib.Path(target).write_bytes(b"partial")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(torch, "save", half_written_save)
+    with pytest.raises(OSError, match="disk full"):
+        save_checkpoint(path, model, opt, 2, {"R2_val/MAE": 0.4})
+    assert load_checkpoint(path, device="cpu")["epoch"] == 1
+
+
+def test_early_stopping_writes_what_load_checkpoint_reads(tmp_path):
+    """EarlyStopping must go through save_checkpoint, so writer and reader cannot drift."""
+    ckpt = tmp_path / "best.pth"
+    stopper = EarlyStopping(patience=2, ckpt_path=ckpt, metric_key="R2_val/MAE")
+    stopper.update({"R2_val/MAE": 0.5, "epoch": 4}, nn.Linear(2, 1), _optimizer(0.1), 4)
+
+    state = load_checkpoint(ckpt, device="cpu")
+    assert {"model_state_dict", "optimizer_state_dict", "epoch", "metrics"} <= set(state)
+    assert state["epoch"] == 4 and state["metrics"]["R2_val/MAE"] == 0.5
+
+
+# ---------------------------------------------------------------------------
+# Run directory
+# ---------------------------------------------------------------------------
+def _run_dir_cfg(experiments_dir, training_extra):
+    return {"paths": {"experiments_dir": experiments_dir}, "training": {"seed": 0, **training_extra}}
+
+
+def test_create_run_dir_honours_version_zero(tmp_path):
+    run_dir = create_run_dir(_run_dir_cfg("exp", {"version": 0}), tmp_path)
+    assert run_dir == tmp_path / "exp" / "run_0"
+    assert (run_dir / "config.yaml").exists()
+
+
+def test_create_run_dir_auto_versions_and_refuses_to_clobber(tmp_path):
+    first = create_run_dir(_run_dir_cfg("exp", {}), tmp_path)
+    assert first.name == "run_0"
+    (first / "best_epoch_ckpt.pth").write_bytes(b"x")
+
+    second = create_run_dir(_run_dir_cfg("exp", {}), tmp_path)
+    assert second.name == "run_1"                     # next free index
+
+    with pytest.raises(FileExistsError, match="already contains checkpoints"):
+        create_run_dir(_run_dir_cfg("exp", {"version": 0}), tmp_path)
+
+
 # ---------------------------------------------------------------------------
 # Metrics CSV
 # ---------------------------------------------------------------------------
@@ -106,12 +190,21 @@ def test_metrics_csv_fixes_columns_from_the_first_row(tmp_path):
     path = tmp_path / "log.csv"
     log = MetricsCsvLogger(path)
     log.write({"train/loss": 1.0, "R2_val/MAE": 0.5}, 0)
-    log.write({"train/loss": 0.9, "R2_val/MAE": 0.4, "surprise": 7.0}, 1)
+    log.write({"train/loss": 0.9, "R2_val/MAE": 0.4}, 1)
 
     rows = list(csv.DictReader(path.open()))
     assert list(rows[0]) == ["epoch", "R2_val/MAE", "train/loss"]
     assert rows[1]["epoch"] == "1" and rows[1]["train/loss"] == "0.9"
-    assert "surprise" not in rows[1]          # late key dropped, not misaligned
+
+
+def test_metrics_csv_rejects_a_changed_metric_schema(tmp_path):
+    """A key appearing or vanishing mid-run is an error, not a silently dropped column."""
+    log = MetricsCsvLogger(tmp_path / "log.csv")
+    log.write({"train/loss": 1.0, "R2_val/MAE": 0.5}, 0)
+    with pytest.raises(ValueError, match="new keys \\['surprise'\\]"):
+        log.write({"train/loss": 0.9, "R2_val/MAE": 0.4, "surprise": 7.0}, 1)
+    with pytest.raises(ValueError, match="missing keys \\['R2_val/MAE'\\]"):
+        log.write({"train/loss": 0.9}, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -144,3 +237,11 @@ def test_lr_schedule_rejects_a_horizon_past_the_cap():
     with pytest.raises(ValueError, match="lr_cosine_epochs"):
         build_lr_schedule(_optimizer(1e-3),
                           {"max_lr": 1e-3, "max_epochs": 5, "lr_cosine_epochs": 10})
+
+
+def test_lr_schedule_rejects_a_warmup_that_leaves_no_cosine():
+    """warmup_epochs >= the cosine horizon used to build a silent one-epoch cosine."""
+    with pytest.raises(ValueError, match="cosine phase needs at least one epoch"):
+        build_lr_schedule(_optimizer(1e-3),
+                          {"max_lr": 1e-3, "init_lr": 1e-4, "final_lr": 1e-4,
+                           "warmup_epochs": 2, "max_epochs": 2})

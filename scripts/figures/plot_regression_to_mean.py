@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 import scipy.stats as stats
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _FIGS_DIR = _REPO_ROOT / "figs"
 
 plt.rcParams.update({

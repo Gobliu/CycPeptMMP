@@ -209,8 +209,9 @@ def _validate_loss(l: dict) -> None:
 
 
 def _validate_head(h: dict) -> None:
-    # Head width is normally derived (h = 2 * in_dim) rather than configured
-    # — see src/pair_model.py::_three_linear_mlp and src/single_model.py::
+    # Head width is normally derived (Single: 4 * feature width; Pair: the
+    # feature width itself) rather than configured
+    # — see src/networks/mlp.py::three_linear_mlp and src/single_model.py::
     # ScalarHead. `hidden_dim` is an optional SINGLE-only override, added for
     # the capacity-matched Single baseline; Pair ignores it. Absent == derived.
     # `task_type` removed: both Pair/Single are regression-only (MSE on Delta_y / y).
@@ -237,6 +238,17 @@ def _validate_training(t: dict) -> None:
     _require(t, "patience",      "training", int)
     if "balance_censored_sides" in t:
         _require(t, "balance_censored_sides", "training", bool)
+    # Learning-rate bounds. max_lr is the peak the optimizer is built with and
+    # the reference the warmup and hold phases scale from, so it must be > 0.
+    # init_lr (warmup start) and final_lr (cosine floor) may be 0 but not
+    # above the peak: the warmup would then cool down and the cosine climb.
+    if t["max_lr"] <= 0:
+        raise ValueError(f"training.max_lr must be > 0; got {t['max_lr']}")
+    for key in ("init_lr", "final_lr"):
+        if not 0 <= t[key] <= t["max_lr"]:
+            raise ValueError(
+                f"training.{key} must be in 0..max_lr ({t['max_lr']}); got {t[key]}"
+            )
     # Optional: validation batch size, independent of batch_size. Absent => 256.
     # Lower it when validation runs out of GPU memory; Pair mode featurizes 2x
     # this many graphs per eval batch. Metrics are batch-size invariant.
@@ -254,6 +266,21 @@ def _validate_training(t: dict) -> None:
             raise ValueError(
                 f"training.lr_cosine_epochs must be in 1..max_epochs ({t['max_epochs']}); got {lce}"
             )
+    # The cosine phase must get at least one epoch after warmup, or the
+    # schedule degenerates silently (a "cosine over -1 epochs").
+    cosine_horizon = t.get("lr_cosine_epochs", t["max_epochs"])
+    if t["warmup_epochs"] < 0 or t["warmup_epochs"] >= cosine_horizon:
+        raise ValueError(
+            f"training.warmup_epochs ({t['warmup_epochs']}) must be in 0..{cosine_horizon - 1} "
+            f"so the cosine phase (over lr_cosine_epochs, or max_epochs when unset) keeps at "
+            "least one epoch"
+        )
+    # Optional: pin the run directory index; 0 is a valid choice. Absent => the
+    # next free run_<n> under paths.experiments_dir.
+    if "version" in t:
+        version = _require(t, "version", "training", int)
+        if version < 0:
+            raise ValueError(f"training.version must be >= 0; got {version}")
 
 
 # ---------------------------------------------------------------------------

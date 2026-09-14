@@ -6,7 +6,7 @@ and provides the ``PairModel`` top-level wrapper.
 
 Two pair heads, differing only in how the feature pair is presented to the
 MLP. Both take ``(f_A, f_B)`` of width ``D``, return ``(B, 1)``, and share the
-same 3-linear body with ``h = 2 * in_dim``:
+same 3-linear body with hidden width ``D``:
 
   ConcatPairHead        z = [f_A, f_B]                          (2D)
   DiffMeanCosPairHead   z = [d, m, cos]                         (2D + 1)
@@ -59,6 +59,7 @@ import torch
 from torch import nn
 
 from src.networks.backbones import build_backbone
+from src.networks.mlp import three_linear_mlp
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +82,7 @@ class ConcatPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim
-        self.net = _three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B], dim=-1))
@@ -108,7 +109,7 @@ class DiffMeanCosPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim + 1
-        self.net = _three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         diff = f_B - f_A
@@ -135,16 +136,16 @@ class ConcatHadamardPairHead(nn.Module):
     rides along as an even term, like ``mean`` and ``cos`` in
     ``DiffMeanCosPairHead``.
 
-    Note this head is larger than the other two — ``_three_linear_mlp`` derives
-    its hidden width from ``in_dim``, so a wider input means ~2.2x the head
-    parameters of ``concat``. A win here is therefore not attributable to the
-    parameterization alone.
+    This head is still larger than ``concat``: the hidden width is ``D`` for
+    every head, so only the first Linear grows with the input, about 1.3x the
+    head parameters of ``concat`` at D=128. A win here is therefore not
+    attributable to the parameterization alone.
     """
 
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 3 * feature_dim
-        self.net = _three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A * f_B], dim=-1))
@@ -165,10 +166,10 @@ class ConcatDiffHadamardPairHead(nn.Module):
 
     Two caveats worth carrying into any comparison:
 
-    Capacity. ``_three_linear_mlp`` derives its hidden width from ``in_dim``,
-    so 4D input gives roughly 3.7x the head parameters of ``concat`` and 1.8x
-    ``concat_hadamard``. A win is not attributable to the parameterization
-    without a width-matched control.
+    Capacity. The hidden width is ``D`` for every head, so only the first
+    Linear grows with the input: at D=128 this head has about 1.7x the head
+    parameters of ``concat`` and 1.25x ``concat_hadamard``. A win is still not
+    attributable to the parameterization alone.
 
     Provenance. The block comes from natural-language inference, where the two
     inputs have fixed asymmetric roles (premise, hypothesis) and order carries
@@ -182,7 +183,7 @@ class ConcatDiffHadamardPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 4 * feature_dim
-        self.net = _three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, feature_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1))
@@ -267,27 +268,3 @@ def build_pair_head(head_cfg: dict, feature_dim: int) -> nn.Module:
             f"head.kind must be one of {list(_PAIR_HEAD_REGISTRY)}; got {kind!r}"
         )
     return _PAIR_HEAD_REGISTRY[kind](head_cfg, feature_dim)
-
-
-# ---------------------------------------------------------------------------
-# Shared MLP body
-# ---------------------------------------------------------------------------
-def _three_linear_mlp(in_dim: int, dropout: float) -> nn.Sequential:
-    """3 linear layers (2 hidden + 1 output) with ReLU + dropout between them.
-
-    Hidden width is fixed at ``2 * in_dim`` so capacity scales with whatever
-    parameterization the head feeds in (no separate YAML knob).
-
-        in_dim ─ Linear ─-> 2*in_dim ─ ReLU ─ Dropout ─ Linear ─-> 2*in_dim
-               ─ ReLU ─ Dropout ─ Linear ─-> 1
-    """
-    h = 2 * in_dim
-    return nn.Sequential(
-        nn.Linear(in_dim, h),
-        nn.ReLU(),
-        nn.Dropout(dropout),
-        nn.Linear(h, h),
-        nn.ReLU(),
-        nn.Dropout(dropout),
-        nn.Linear(h, 1),
-    )

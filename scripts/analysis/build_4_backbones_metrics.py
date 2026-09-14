@@ -20,7 +20,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV, PAIR_GRAPH_SOURCES
 from src.loaders import load_edge_pools
-from src.analysis.performance_metrics import compute_hit_at_k
+from src.metrics.performance_metrics import compute_hit_at_k
 
 _BACKBONES = [
     ("Chemprop (D-MPNN)", "single_chemprop2d_7sources",     "pair_chemprop2d_7sources"),

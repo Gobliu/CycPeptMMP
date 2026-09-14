@@ -1,10 +1,10 @@
-"""Tests for src/analysis/performance_metrics.py."""
+"""Tests for src/metrics/performance_metrics.py."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.analysis.performance_metrics import (
+from src.metrics.performance_metrics import (
     compute_brier_score,
     compute_directional_accuracy,
     compute_hit_at_k,

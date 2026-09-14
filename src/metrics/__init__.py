@@ -1,6 +1,6 @@
 """Analysis package for lead-optimization ranking and change-type stratification."""
 
-from src.analysis.performance_metrics import (
+from src.metrics.performance_metrics import (
     compute_mae,
     compute_spearman,
     compute_pr_auc,
@@ -11,7 +11,7 @@ from src.analysis.performance_metrics import (
     delta_y_to_y,
     _TAU,
 )
-from src.analysis.change_types import (
+from src.metrics.change_types import (
     classify_edge_change_type,
     evaluate_change_type_subgroups,
     CHANGE_TYPE_AXES,

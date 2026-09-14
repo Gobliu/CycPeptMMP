@@ -315,6 +315,21 @@ def test_eval_batch_size_is_validated_when_present():
         _validate_training({**base, "eval_batch_size": 0})
 
 
+def test_learning_rates_are_bounded_by_max_lr():
+    """init_lr and final_lr may be 0 but not above the peak; the peak must be positive."""
+    from src.config_validation import _validate_training
+    base = {"seed": 0, "batch_size": 8, "warmup_epochs": 1, "init_lr": 1e-5,
+            "max_lr": 1e-3, "final_lr": 1e-6, "max_epochs": 2, "patience": 1}
+    _validate_training({**base, "init_lr": 0, "final_lr": 0})       # zero floors are fine
+    _validate_training({**base, "init_lr": 1e-3, "final_lr": 1e-3})  # equal to the peak is fine
+    with pytest.raises(ValueError, match="max_lr must be > 0"):
+        _validate_training({**base, "max_lr": 0})
+    with pytest.raises(ValueError, match="init_lr must be in 0..max_lr"):
+        _validate_training({**base, "init_lr": 2e-3})
+    with pytest.raises(ValueError, match="final_lr must be in 0..max_lr"):
+        _validate_training({**base, "final_lr": -1e-6})
+
+
 # ===========================================================================
 # 6. Second-pass audit fixes
 # ===========================================================================

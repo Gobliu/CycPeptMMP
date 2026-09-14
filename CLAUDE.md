@@ -48,10 +48,10 @@ config/sweeps/*.yaml -> scripts/run_sweep.py
 ### Archived (`archive/`)
 Retired code kept for provenance; imported by nothing. See `archive/README.md`.
 
-### 4. Inference, Metrics & Analysis (`src/analysis/` & `src/`)
+### 4. Inference, Metrics & Analysis (`src/metrics/` & `src/`)
 - `src/pair_inference.py`: Edge prediction routine (`predict_edges`).
-- `src/analysis/performance_metrics.py`: Ranking & accuracy metrics (`compute_directional_accuracy`, `compute_brier_score`, `compute_hit_at_k`, `compute_mae`, `compute_spearman`, `compute_pr_auc`, `y_to_delta_y`, `delta_y_to_y`).
-- `src/analysis/change_types.py`: Subgroup stratification for lead optimization (D/L stereo-flips, methylations, sidechains).
+- `src/metrics/performance_metrics.py`: Ranking & accuracy metrics (`compute_directional_accuracy`, `compute_brier_score`, `compute_hit_at_k`, `compute_mae`, `compute_spearman`, `compute_pr_auc`, `y_to_delta_y`, `delta_y_to_y`).
+- `src/metrics/change_types.py`: Subgroup stratification for lead optimization (D/L stereo-flips, methylations, sidechains).
 - `src/data_paths.py`: Central dataset paths and source constants.
 
 ### 5. Scripts (`scripts/`)

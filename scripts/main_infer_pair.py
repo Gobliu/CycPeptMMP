@@ -25,7 +25,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.analysis import classify_edge_change_type          # noqa: E402
+from src.metrics import classify_edge_change_type          # noqa: E402
 from src.loaders import REGIMES, build_pair_loader          # noqa: E402
 from src.pair_inference import predict_edges                # noqa: E402
 from src.pair_model import PairModel                        # noqa: E402

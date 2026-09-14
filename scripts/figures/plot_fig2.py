@@ -30,10 +30,11 @@ import matplotlib
 matplotlib.use("Agg")
 from matplotlib.patches import FancyArrowPatch, Rectangle
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import nature_style as ns
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
+from src.plotting import nature_style as ns  # noqa: E402
 
-_FIGS_DIR = pathlib.Path(__file__).resolve().parent
+_FIGS_DIR = _REPO_ROOT / "figs"
 
 _WIDTH_MM = ns.TWO_COLUMN_WIDTH_MM
 _HEIGHT_MM = 99.0

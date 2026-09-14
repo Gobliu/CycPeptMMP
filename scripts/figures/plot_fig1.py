@@ -34,7 +34,7 @@ from PIL import Image
 import numpy as np
 import pandas as pd
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _FIGS_DIR = _REPO_ROOT / "figs"
 _DATA_DIR = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
 

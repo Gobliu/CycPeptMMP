@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import scipy.stats as stats
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 
 plt.rcParams.update({
     "font.family": "sans-serif",

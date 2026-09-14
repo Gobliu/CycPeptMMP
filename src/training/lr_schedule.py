@@ -36,11 +36,19 @@ def build_lr_schedule(optimizer: torch.optim.Optimizer, training_cfg: dict):
     max_epochs    = int(training_cfg["max_epochs"])
     cosine_epochs = int(training_cfg.get("lr_cosine_epochs", max_epochs))
 
+    if warmup_epochs < 0:
+        raise ValueError(f"training.warmup_epochs must be >= 0; got {warmup_epochs}")
     if cosine_epochs > max_epochs:
         raise ValueError(
             f"training.lr_cosine_epochs ({cosine_epochs}) must be <= "
             f"training.max_epochs ({max_epochs}); the cosine horizon cannot "
             "outrun the early-stop cap."
+        )
+    if cosine_epochs - warmup_epochs < 1:
+        raise ValueError(
+            f"the cosine phase needs at least one epoch: training.warmup_epochs "
+            f"({warmup_epochs}) must be smaller than the cosine horizon "
+            f"({cosine_epochs}, i.e. lr_cosine_epochs, or max_epochs when unset)."
         )
 
     phases, milestones, description = [], [], []
@@ -56,7 +64,7 @@ def build_lr_schedule(optimizer: torch.optim.Optimizer, training_cfg: dict):
 
     phases.append(torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer,
-        T_max=max(1, cosine_epochs - warmup_epochs),
+        T_max=cosine_epochs - warmup_epochs,
         eta_min=final_lr,
     ))
     description.append(

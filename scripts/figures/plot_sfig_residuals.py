@@ -20,9 +20,9 @@ import numpy as np
 import pandas as pd
 import scipy.stats as stats
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
-from figs.plot_fig5 import load_chemprop_consensus
+from scripts.figures.plot_fig5 import load_chemprop_consensus  # noqa: E402
 
 plt.rcParams.update({
     "font.family": "sans-serif",

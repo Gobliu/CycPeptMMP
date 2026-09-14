@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-REPO_ROOT="/home/liuw/GitHub/EnsemFormer"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 PYTHON_BIN="/home/liuw/miniforge3/envs/mmp-unified/bin/python"

@@ -47,8 +47,8 @@ class BaseObjective(ABC):
     #: (Single) or ``"R2_val/MAE"`` (Pair). Both train scripts pass it to
     #: ``EarlyStopping(metric_key=...)``, and ``evaluate`` below must actually
     #: emit it -- a key that is never produced means the stopper sees nothing
-    #: to improve on. ``_log_epoch`` also prints it, plus the R3 variant when
-    #: the name substitutes.
+    #: to improve on. ``_log_epoch`` prints the same metric for every eval
+    #: regime, keyed ``<regime>/<metric name after the slash>``.
     val_metric_key: str
 
     #: Name of the per-epoch training diagnostic, e.g. ``"train/MAE"``, and the

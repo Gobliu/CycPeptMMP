@@ -6,7 +6,8 @@ Supports both Single and Pair training modes via the Objective contract.
 from __future__ import annotations
 
 import logging
-from typing import Any
+import math
+from typing import Any, Iterable
 import torch
 
 _DEFAULT_EVAL_BATCH_SIZE = 256
@@ -41,7 +42,8 @@ def run_training(
         device: Target torch.device.
         max_epochs: Maximum epochs to run.
         eval_pools: Optional custom dict of validation pools to evaluate.
-                    If None, auto-detected from loader.
+                    If None, auto-detected from loader. Every pool must be
+                    non-empty: an empty one would log NaN for the whole run.
         eval_batch_size: Batch size for validation only, independent of the
                     training batch size. In Pair mode one eval batch featurizes
                     2x this many peptide graphs, so the default of 256 edges is
@@ -63,6 +65,15 @@ def run_training(
         else:
             raise ValueError("Could not determine eval_pools from loader.")
 
+    for regime, pool in eval_pools.items():
+        if len(pool) == 0:
+            raise ValueError(
+                f"run_training: eval pool {regime!r} is empty. Its metrics would "
+                "be NaN for the whole run, and if it carries the tracked metric "
+                "early stopping would have nothing to select on. Check the split "
+                "and the edge filters that built this pool."
+            )
+
     for epoch in range(max_epochs):
         train_metrics = train_one_epoch(
             model, train_loader, loader, objective, optimizer, device,
@@ -77,7 +88,7 @@ def run_training(
 
         metrics = {**train_metrics, **val_metrics, "epoch": epoch}
         csv_log.write(metrics, epoch)
-        _log_epoch(epoch, metrics, objective)
+        _log_epoch(epoch, metrics, objective, list(eval_pools))
         stopper.update(metrics, model, optimizer, epoch)
         scheduler.step()
 
@@ -135,11 +146,21 @@ def train_one_epoch(
         else:
             raise ValueError(f"Unexpected batch layout with {len(batch_data)} elements.")
 
+        # .item() syncs the device once per step either way; reading it before
+        # backward keeps a NaN loss from reaching the weights, so the raise
+        # leaves the model in its last finite state.
+        loss_value = loss.item()
+        if not math.isfinite(loss_value):
+            raise FloatingPointError(
+                f"train_one_epoch: training loss is {loss_value} after {n_total} "
+                "samples of this epoch. Training cannot recover from a non-finite "
+                "loss; lower training.max_lr or check the targets and features."
+            )
         loss.backward()
         optimizer.step()
 
         bs = target.size(0)
-        sum_loss += loss.item() * bs
+        sum_loss += loss_value * bs
         if objective.train_metric_name is not None:
             sum_metric += objective.train_metric(pred.detach(), target, **metric_kwargs) * bs
         n_total += bs
@@ -156,19 +177,21 @@ def train_one_epoch(
     return metrics
 
 
-def _log_epoch(epoch: int, metrics: dict, objective: Any) -> None:
-    """Log one line summarizing the epoch's training and validation metrics."""
-    val_key = objective.val_metric_key
+def _log_epoch(epoch: int, metrics: dict, objective: Any, regimes: Iterable[str]) -> None:
+    """Log one line: train loss, the train diagnostic, and the tracked metric per regime.
+
+    ``regimes`` are the eval pools that were actually evaluated, so each key
+    is an exact ``<regime>/<metric>`` lookup, the metric name being whatever
+    ``objective.val_metric_key`` carries after its own regime prefix. A key
+    the objective did not emit raises here instead of vanishing from the log.
+    """
+    _tracked_regime, metric = objective.val_metric_key.split("/", 1)
     parts = [f"epoch {epoch}", f"train/loss={metrics['train/loss']:.4g}"]
-
-    if val_key in metrics:
-        parts.append(f"{val_key}={metrics[val_key]:.4f}")
-
-    r3_key = val_key.replace("R2_val", "R3_val")
-    if r3_key != val_key and r3_key in metrics:
-        parts.append(f"{r3_key}={metrics[r3_key]:.4f}")
-
-    if "R2_val/clamp_acc" in metrics:
-        parts.append(f"R2_val/clamp_acc={metrics['R2_val/clamp_acc']:.3f}")
-
+    if objective.train_metric_name is not None:
+        parts.append(
+            f"{objective.train_metric_name}={metrics[objective.train_metric_name]:.4f}"
+        )
+    for regime in regimes:
+        key = f"{regime}/{metric}"
+        parts.append(f"{key}={metrics[key]:.4f}")
     logging.info("  ".join(parts))

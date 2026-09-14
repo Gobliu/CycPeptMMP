@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from PIL import Image
 import numpy as np
 
-_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _FIGS_DIR = _REPO_ROOT / "figs"
 
 # Exact ink extent of the schematic in data coordinates, taken from the placement boxes
