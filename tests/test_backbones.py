@@ -95,16 +95,16 @@ def test_pyg_backbones_construction_and_forward(ensure_ogb):
     ]
 
     d1 = Data(
-        x=torch.zeros(3, 9),
+        x=torch.zeros(3, 9, dtype=torch.long),
         edge_index=torch.tensor([[0, 1, 1, 2], [1, 0, 2, 1]], dtype=torch.long),
-        edge_attr=torch.zeros(4, 3),
+        edge_attr=torch.zeros(4, 3, dtype=torch.long),
         random_walk_pe=torch.randn(3, 4),
         num_nodes=3,
     )
     d2 = Data(
-        x=torch.zeros(4, 9),
+        x=torch.zeros(4, 9, dtype=torch.long),
         edge_index=torch.tensor([[0, 1, 1, 2, 2, 3], [1, 0, 2, 1, 3, 2]], dtype=torch.long),
-        edge_attr=torch.zeros(6, 3),
+        edge_attr=torch.zeros(6, 3, dtype=torch.long),
         random_walk_pe=torch.randn(4, 4),
         num_nodes=4,
     )

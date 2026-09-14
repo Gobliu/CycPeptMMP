@@ -43,8 +43,8 @@ def main():
         spearman_fold_results = {"single": [], "pair": []}
 
         for split_k in range(10):
-            # Load edge pools for split k
-            edge_pools, _ = load_edge_pools(SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k)
+            # Load edge pools for split k with consistent clipped-edge filtering
+            edge_pools, _ = load_edge_pools(SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k, clamp_min_absdiff=0.21)
             r2_edges = edge_pools["R2_test"]
             
             # Load Single predictions

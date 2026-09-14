@@ -61,6 +61,10 @@ def main() -> None:
         "--out", type=pathlib.Path, default=None,
         help="CSV path (default: <baseline-dir>/perf_metrics.csv)",
     )
+    parser.add_argument(
+        "--clamp-min-absdiff", type=float, default=0.21,
+        help="minimum absolute difference to keep for edges touching a clipped endpoint (default: 0.21)",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -90,6 +94,7 @@ def main() -> None:
         rows.extend(_collect_one_split(
             mode=args.mode, run_dir=run_dir, split_k=split_k,
             peptides=peptides, pampa_true=pampa_true_all,
+            clamp_min_absdiff=args.clamp_min_absdiff,
         ))
 
     # -------------------------------------------------------------------------
@@ -107,6 +112,7 @@ def _collect_one_split(
     split_k: int,
     peptides: pd.DataFrame,
     pampa_true: dict[int, float],
+    clamp_min_absdiff: float | None = 0.21,
 ) -> List[Dict[str, Any]]:
     """Evaluate one split run across both Delta (pair) and y (single) levels."""
     # Partition peptide roles for split k
@@ -118,10 +124,27 @@ def _collect_one_split(
     val_pids = {pid for pid, r in roles.items() if r == "val"}
     test_pids = {pid for pid, r in roles.items() if r == "test"}
 
-    # Load the pair-graph evaluation universe
-    edge_pools, peptide_source = load_edge_pools(
+    # Load the pair-graph evaluation universe with consistent clipped-edge filtering
+    edge_pools, _ = load_edge_pools(
         SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k,
+        clamp_min_absdiff=clamp_min_absdiff,
     )
+
+    # Filter out edges touching assay detection limits (|PAMPA_norm| >= 1.0 - 1e-5)
+    # so evaluation only scores real, physical permeability differences.
+    _CLAMP_ATOL = 1e-5
+    for r in list(edge_pools.keys()):
+        df_e = edge_pools[r]
+        ci = df_e["pampa_i"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
+        cj = df_e["pampa_j"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
+        edge_pools[r] = df_e[~ci & ~cj].reset_index(drop=True)
+
+    # Reconstruct peptide_source map strictly from valid physical edges
+    peptide_source: dict[int, str] = {}
+    for df_e in edge_pools.values():
+        for i, j, s in zip(df_e["id_i"], df_e["id_j"], df_e["source"]):
+            peptide_source[int(i)] = s
+            peptide_source[int(j)] = s
 
     # Reconstruct Delta table (for Pair predictions or Single-derived Deltas)
     delta_table = _build_delta_table(
