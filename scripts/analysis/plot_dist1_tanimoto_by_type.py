@@ -39,6 +39,7 @@ fold at all, so the question does not arise.
 """
 
 import pathlib
+import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -48,9 +49,12 @@ import pandas as pd
 from rdkit import Chem, DataStructs, RDLogger
 from rdkit.Chem import rdFingerprintGenerator
 
-RDLogger.DisableLog("rdApp.*")
-
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
+
+from src.data_paths import DATA_DIR, SOURCE_NAMES  # noqa: E402
+
+RDLogger.DisableLog("rdApp.*")
 
 # Wong colorblind-safe palette (project plotting convention), one hue per type,
 # assigned in a fixed order so a type keeps its colour if the set changes.
@@ -201,9 +205,8 @@ def _report(edges: pd.DataFrame) -> None:
 
 
 if __name__ == "__main__":
-    GRAPH_DIR  = pathlib.Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
-    SOURCES    = ("kelly", "townsend", "furukawa", "naylor", "wang",
-                  "faris", "taechalertpaisarn")
+    GRAPH_DIR  = DATA_DIR
+    SOURCES    = SOURCE_NAMES
     MASTER_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
     RADIUS     = 3
     OUT_PNG    = _REPO_ROOT / "experiments" / "_similarity" / "dist1_tanimoto_by_type.png"

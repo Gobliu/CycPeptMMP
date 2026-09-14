@@ -1,24 +1,40 @@
-"""Unit tests for src/evaluation/change_types.py."""
+"""Unit tests for src/analysis/change_types.py."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.evaluation.change_types import (
+from src.analysis.change_types import (
+    CHANGE_TYPE_AXES,
     classify_edge_change_type,
     evaluate_change_type_subgroups,
 )
 
 
 def test_classify_edge_change_type():
+    """The four axis names per_pos_dis emits, mapped to the paper's taxonomy."""
     assert classify_edge_change_type([{"axes": ["stereo"]}]) == "stereo"
-    assert classify_edge_change_type([{"axes": ["chirality"]}]) == "stereo"
     assert classify_edge_change_type([{"axes": ["methyl"]}]) == "methyl"
-    assert classify_edge_change_type([{"axes": ["n_methyl"]}]) == "methyl"
-    assert classify_edge_change_type([{"axes": ["residue"]}]) == "sidechain"
-    assert classify_edge_change_type([{"axes": ["sidechain"]}]) == "sidechain"
+    assert classify_edge_change_type([{"axes": ["side_chain"]}]) == "sidechain"
+    assert classify_edge_change_type([{"axes": ["main_chain"]}]) == "peptoid"
+
+
+def test_classify_edge_change_type_multi():
+    """No single named axis: several positions, or several axes at one position."""
     assert classify_edge_change_type([{"axes": ["stereo", "methyl"]}]) == "multi"
+    assert classify_edge_change_type([{"axes": ["stereo"]}, {"axes": ["methyl"]}]) == "multi"
     assert classify_edge_change_type([]) == "multi"
+
+
+def test_classify_edge_change_type_rejects_an_unknown_axis():
+    """Passing an unknown name through would put it outside CHANGE_TYPE_AXES."""
+    with pytest.raises(ValueError, match="unknown mutation axis"):
+        classify_edge_change_type([{"axes": ["chirality"]}])
+
+
+def test_change_type_axes_matches_the_mapping():
+    from src.analysis.change_types import _AXIS_TO_CHANGE_TYPE
+    assert set(CHANGE_TYPE_AXES) == set(_AXIS_TO_CHANGE_TYPE.values()) | {"multi"}
 
 
 def test_evaluate_change_type_subgroups():

@@ -6,35 +6,51 @@ from typing import Dict, Any, List
 import numpy as np
 import pandas as pd
 
-from src.performance_metrics import (
+from src.analysis.performance_metrics import (
     compute_mae,
     compute_spearman,
     compute_pr_auc,
     compute_directional_accuracy,
-    compute_brier_score,
-    compute_hit_at_k,
     _TAU,
 )
 
 
-CHANGE_TYPE_AXES = ("stereo", "methyl", "sidechain", "multi")
+# The complete axis vocabulary: per_pos_dis in scripts/preprocessing/
+# pair_graph_builder.py emits these four names and nothing else.
+_AXIS_TO_CHANGE_TYPE = {
+    "stereo":     "stereo",     # D/L flip
+    "methyl":     "methyl",     # N-methylation
+    "side_chain": "sidechain",  # sidechain swap
+    "main_chain": "peptoid",    # peptoid swap
+}
+
+CHANGE_TYPE_AXES = (*_AXIS_TO_CHANGE_TYPE.values(), "multi")
 
 
 def classify_edge_change_type(events: Any) -> str:
-    """Classify edge event list into a canonical change type category."""
+    """Classify edge event list into a canonical change type category.
+
+    ``multi`` covers every edge without one named axis: more than one changed
+    position, or one position changing several axes at once.
+
+    Raises:
+        ValueError: The axis name is outside ``_AXIS_TO_CHANGE_TYPE``, meaning
+            the builder's vocabulary changed and this mapping is stale. Passing
+            the unknown name through as a label instead would put it outside
+            ``CHANGE_TYPE_AXES`` and silently mislabel the subgroup tables.
+    """
     if not isinstance(events, (list, tuple)) or len(events) == 0:
         return "multi"
     if len(events) == 1 and isinstance(events[0], dict) and "axes" in events[0]:
         axes = events[0]["axes"]
         if len(axes) == 1:
             axis = axes[0]
-            if axis in ("stereo", "chirality"):
-                return "stereo"
-            if axis in ("methyl", "n_methyl", "c_methyl"):
-                return "methyl"
-            if axis in ("residue", "sidechain", "monomer"):
-                return "sidechain"
-            return axis
+            if axis not in _AXIS_TO_CHANGE_TYPE:
+                raise ValueError(
+                    f"unknown mutation axis {axis!r}; expected one of "
+                    f"{sorted(_AXIS_TO_CHANGE_TYPE)}"
+                )
+            return _AXIS_TO_CHANGE_TYPE[axis]
     return "multi"
 
 

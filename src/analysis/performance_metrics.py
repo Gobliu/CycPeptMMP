@@ -46,6 +46,10 @@ _TAU = 0.21
 
 def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
     """Mean absolute error. Agnostic to y vs Delta_y."""
+    pred = np.asarray(pred, dtype=np.float64)
+    true = np.asarray(true, dtype=np.float64)
+    if len(pred) == 0:
+        return float("nan")
     return float(np.mean(np.abs(pred - true)))
 
 
@@ -83,6 +87,8 @@ def compute_brier_score(
     """Mean squared probability error (Brier score)."""
     prob_pred = np.asarray(prob_pred, dtype=np.float64)
     prob_true = np.asarray(prob_true, dtype=np.float64)
+    if len(prob_pred) == 0:
+        return float("nan")
     return float(np.mean((prob_pred - prob_true) ** 2))
 
 
@@ -129,6 +135,8 @@ def compute_pr_auc(
     """
     pred = np.asarray(pred, dtype=np.float64)
     true = np.asarray(true, dtype=np.float64)
+    if len(pred) == 0 or np.isnan(pred).any() or np.isnan(true).any():
+        return float("nan"), 0
     if reorient:
         flip = true < 0
         pred = np.where(flip, -pred, pred)
@@ -300,6 +308,8 @@ def delta_y_to_y(
         predictions["id_j"].astype(int),
         predictions["delta_y_pred"].astype(float),
     ):
+        if np.isnan(delta):
+            continue
         if i in query_pids and j in train_pids:
             estimates[i].append(pampa_true[j] + delta)
         elif j in query_pids and i in train_pids:

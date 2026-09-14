@@ -1,10 +1,10 @@
-"""Tests for src/performance_metrics.py."""
+"""Tests for src/analysis/performance_metrics.py."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.performance_metrics import (
+from src.analysis.performance_metrics import (
     compute_brier_score,
     compute_directional_accuracy,
     compute_hit_at_k,
@@ -380,4 +380,33 @@ def test_hit_at_k():
     # pred top-3: indices [0, 1, 2] -> intersection {0, 1} -> 2/3
     hit3 = compute_hit_at_k(pred, true, k=3)
     assert hit3 == pytest.approx(2.0 / 3.0)
+
+
+def test_compute_mae_and_brier_empty_returns_nan():
+    empty = np.array([])
+    assert np.isnan(compute_mae(empty, empty))
+    assert np.isnan(compute_brier_score(empty, empty))
+
+
+def test_compute_pr_auc_nan_inputs_returns_nan():
+    pred_nan = np.array([np.nan, 0.5])
+    true = np.array([1.0, -0.5])
+    ap, n_pos = compute_pr_auc(pred_nan, true, cutoff=0.21, reorient=True)
+    assert np.isnan(ap)
+    assert n_pos == 0
+
+
+def test_delta_y_to_y_skips_nan_deltas():
+    # query 10 connected to train 0 with NaN delta, and to train 1 with valid delta (0.2)
+    # query 10's prediction should equal pampa_true[1] + 0.2, not be contaminated by NaN
+    predictions = pd.DataFrame([
+        {"id_i": 10, "id_j": 0, "delta_y_pred": np.nan},
+        {"id_i": 10, "id_j": 1, "delta_y_pred": 0.2},
+    ])
+    pampa_true = {0: 0.1, 1: 0.4}
+    out = delta_y_to_y(predictions, pampa_true, train_pids={0, 1}, query_pids={10})
+    assert len(out) == 1
+    assert out.iloc[0]["y_pred"] == pytest.approx(0.6)  # 0.4 + 0.2
+    assert out.iloc[0]["n_neighbors"] == 1
+
 

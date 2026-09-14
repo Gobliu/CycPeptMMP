@@ -25,6 +25,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
+from src.analysis import classify_edge_change_type          # noqa: E402
 from src.loaders import REGIMES, build_pair_loader          # noqa: E402
 from src.pair_inference import predict_edges                # noqa: E402
 from src.pair_model import PairModel                        # noqa: E402
@@ -138,7 +139,7 @@ def _infer_one_run(
             continue
 
         delta_true = edges["pampa_diff"].to_numpy(dtype=np.float64)
-        types = [_extract_type(ev) for ev in edges["events"]]
+        types = [classify_edge_change_type(ev) for ev in edges["events"]]
         sources = edges["source"].tolist()
         dists = edges["dis"].astype(int).tolist()
 
@@ -164,13 +165,6 @@ def _infer_one_run(
     out_path = run_dir / "per_pair_predictions.pkl"
     pd.DataFrame(records).to_pickle(out_path)
     logging.info("  wrote %s (%d rows)", out_path, len(records))
-
-
-def _extract_type(events) -> str:
-    """For dist=1 single-axis edges return the axis name; otherwise 'multi'."""
-    if len(events) == 1 and len(events[0]["axes"]) == 1:
-        return events[0]["axes"][0]
-    return "multi"
 
 
 if __name__ == "__main__":
