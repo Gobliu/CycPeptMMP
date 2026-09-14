@@ -9,20 +9,18 @@ once, for both modes.
 from torch import nn
 
 
-def three_linear_mlp(in_dim: int, dropout: float) -> nn.Sequential:
+def three_linear_mlp(in_dim: int, hidden_dim: int, dropout: float) -> nn.Sequential:
     """3 linear layers (2 hidden + 1 output) with ReLU + dropout between them.
 
-    Hidden width matches ``in_dim``.
-
-        in_dim ─ Linear ─-> in_dim ─ ReLU ─ Dropout ─ Linear ─-> in_dim
+        in_dim ─ Linear ─-> hidden_dim ─ ReLU ─ Dropout ─ Linear ─-> hidden_dim
                ─ ReLU ─ Dropout ─ Linear ─-> 1
     """
     return nn.Sequential(
-        nn.Linear(in_dim, in_dim),
+        nn.Linear(in_dim, hidden_dim),
         nn.ReLU(),
         nn.Dropout(dropout),
-        nn.Linear(in_dim, in_dim),
+        nn.Linear(hidden_dim, hidden_dim),
         nn.ReLU(),
         nn.Dropout(dropout),
-        nn.Linear(in_dim, 1),
+        nn.Linear(hidden_dim, 1),
     )

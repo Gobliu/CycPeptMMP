@@ -82,7 +82,7 @@ class ConcatPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B], dim=-1))
@@ -109,7 +109,7 @@ class DiffMeanCosPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim + 1
-        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         diff = f_B - f_A
@@ -142,7 +142,7 @@ class ConcatHadamardPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 3 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A * f_B], dim=-1))
@@ -179,7 +179,7 @@ class ConcatDiffHadamardPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 4 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, head_cfg["dropout"])
+        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1))

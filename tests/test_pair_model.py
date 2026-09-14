@@ -19,6 +19,7 @@ import torch
 import torch.nn.functional as F
 
 from src.config_validation import _HEAD_KINDS
+from src.networks.mlp import three_linear_mlp
 from src.pair_model import (
     ConcatDiffHadamardPairHead,
     ConcatHadamardPairHead,
@@ -253,3 +254,23 @@ def test_missing_kind_is_rejected():
     """No default — an old config without head.kind must fail, not silently concat."""
     with pytest.raises(KeyError):
         build_pair_head({"dropout": 0.0}, feature_dim=_FEATURE_DIM)
+
+
+def test_three_linear_mlp_shapes():
+    mlp = three_linear_mlp(in_dim=128, hidden_dim=512, dropout=0.1)
+    assert mlp[0].weight.shape == (512, 128)
+    assert mlp[3].weight.shape == (512, 512)
+    assert mlp[6].weight.shape == (1, 512)
+
+
+def test_scalar_head_architecture():
+    from src.single_model import ScalarHead
+    head = ScalarHead({"dropout": 0.2}, in_dim=128)
+    assert head.in_dim == 128
+    assert head.net[0].weight.shape == (512, 128)
+    assert head.net[3].weight.shape == (512, 512)
+    assert head.net[6].weight.shape == (1, 512)
+    x = torch.randn(4, 128)
+    out = head(x)
+    assert out.shape == (4,)
+

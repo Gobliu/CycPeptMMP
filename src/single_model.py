@@ -40,17 +40,9 @@ class ScalarHead(nn.Module):
 
     def __init__(self, head_cfg: dict, in_dim: int):
         super().__init__()
-        h = head_cfg.get("hidden_dim", 4 * in_dim)
-        d = head_cfg["dropout"]
-        self.net = nn.Sequential(
-            nn.Linear(in_dim, h),
-            nn.ReLU(),
-            nn.Dropout(d),
-            nn.Linear(h, h),
-            nn.ReLU(),
-            nn.Dropout(d),
-            nn.Linear(h, 1),
-        )
+        self.in_dim = in_dim
+        hidden_dim = head_cfg.get("hidden_dim", 4 * self.in_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         return self.net(features).squeeze(-1)
