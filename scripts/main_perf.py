@@ -1,10 +1,35 @@
 """scripts/main_perf.py — Dump comprehensive performance and ranking metrics for one training run.
 
 Computes Delta-level and y-level ranking and error metrics across R2/R3 regimes,
-sources, and mutation change-type subsets.
+sources, mutation change-type subsets, and the clipped-edge bucket.
+
+Edge universe: the pair-graph edges after the run's own ``data.clamp_min_absdiff``
+filter, read from its ``config.yaml`` -- exactly the edges the model was trained,
+validated and early-stopped on. A single-mode run never touches edges and has no
+such setting, so it takes ``--clamp-min-absdiff`` instead.
+
+Bucket: every Delta row is split by ``bucket``:
+
+    in_range   neither endpoint clipped. The observed gap is a measurement and
+               every metric is reported.
+    out_range  one endpoint at the assay floor or ceiling (both, at opposite
+               ends, for a handful of edges). The observed gap is a one-sided
+               bound on the true gap. ``mae`` and ``spearman`` are left blank,
+               because scoring against a bound as if it were a value means
+               nothing. ``pr_auc`` is blank too: every out_range edge clears
+               the noise threshold by construction, so after re-orientation
+               all of them are positives and the PR-AUC is 1.0 whatever the
+               model does. ``dir_acc`` stays, since a gap above the noise
+               threshold has a certain sign, and ``censored_mae`` scores the
+               prediction against the bound: zero error on the allowed side,
+               full error on the wrong side.
+
+The two buckets are never pooled. y-level rows are ``in_range`` only, since a
+clipped peptide's own value is a bound too.
 
 Output schema (CSV):
-    split, level, regime, group, source, subset, n, n_pos, mae, spearman, dir_acc, pr_auc
+    split, level, regime, group, source, subset, bucket,
+    n, n_pos, mae, censored_mae, spearman, dir_acc, pr_auc
 """
 
 from __future__ import annotations
@@ -17,13 +42,15 @@ from typing import Dict, List, Any
 
 import numpy as np
 import pandas as pd
+import yaml
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV, SOURCE_NAMES, PAIR_GRAPH_SOURCES
-from src.loaders import load_edge_pools
+from src.loaders import BUCKETS, clipped_endpoint_mask, edge_bucket, load_edge_pools
 from src.metrics import (
+    compute_censored_mae_delta,
     compute_mae,
     compute_pr_auc,
     compute_spearman,
@@ -39,8 +66,8 @@ Y_GROUPS = ("val", "test")
 Y_CUTOFF = 0.0
 
 CSV_COLUMNS = (
-    "split", "level", "regime", "group", "source", "subset",
-    "n", "n_pos", "mae", "spearman", "dir_acc", "pr_auc",
+    "split", "level", "regime", "group", "source", "subset", "bucket",
+    "n", "n_pos", "mae", "censored_mae", "spearman", "dir_acc", "pr_auc",
 )
 
 
@@ -63,7 +90,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--clamp-min-absdiff", type=float, default=0.21,
-        help="minimum absolute difference to keep for edges touching a clipped endpoint (default: 0.21)",
+        help="clipped-edge filter for runs whose config.yaml carries no "
+             "data.clamp_min_absdiff (single mode); a pair run always uses the "
+             "value it was trained with (default: 0.21)",
     )
     args = parser.parse_args()
 
@@ -94,7 +123,7 @@ def main() -> None:
         rows.extend(_collect_one_split(
             mode=args.mode, run_dir=run_dir, split_k=split_k,
             peptides=peptides, pampa_true=pampa_true_all,
-            clamp_min_absdiff=args.clamp_min_absdiff,
+            clamp_min_absdiff=_clamp_min_absdiff_for_run(run_dir, args.clamp_min_absdiff),
         ))
 
     # -------------------------------------------------------------------------
@@ -105,6 +134,25 @@ def main() -> None:
     logging.info("wrote %s (%d rows)", out_path, len(df))
 
 
+def _clamp_min_absdiff_for_run(run_dir: pathlib.Path, cli_value: float) -> float:
+    """The clipped-edge filter this run was trained with, or the CLI value when it had none.
+
+    A pair run must be evaluated on the edge universe its checkpoint was
+    selected on, so ``data.clamp_min_absdiff`` from the saved config wins.
+    Single-mode training never sees edges, so its config carries no value and
+    the CLI one applies; log which was used so the perf table is traceable.
+    """
+    with open(run_dir / "config.yaml") as f:
+        cfg = yaml.safe_load(f)
+    value = cfg["data"].get("clamp_min_absdiff")
+    if value is None:
+        logging.info("%s: config.yaml has no data.clamp_min_absdiff; using --clamp-min-absdiff=%.3f",
+                     run_dir, cli_value)
+        return cli_value
+    logging.info("%s: data.clamp_min_absdiff=%.3f from config.yaml", run_dir, value)
+    return float(value)
+
+
 def _collect_one_split(
     *,
     mode: str,
@@ -112,7 +160,7 @@ def _collect_one_split(
     split_k: int,
     peptides: pd.DataFrame,
     pampa_true: dict[int, float],
-    clamp_min_absdiff: float | None = 0.21,
+    clamp_min_absdiff: float,
 ) -> List[Dict[str, Any]]:
     """Evaluate one split run across both Delta (pair) and y (single) levels."""
     # Partition peptide roles for split k
@@ -124,27 +172,13 @@ def _collect_one_split(
     val_pids = {pid for pid, r in roles.items() if r == "val"}
     test_pids = {pid for pid, r in roles.items() if r == "test"}
 
-    # Load the pair-graph evaluation universe with consistent clipped-edge filtering
-    edge_pools, _ = load_edge_pools(
+    # The evaluation universe is the training universe: the same edge filter,
+    # applied once, in the loader. Clipped edges are not removed here; they are
+    # labelled out_range and scored only with the metrics a bound can answer.
+    edge_pools, peptide_source = load_edge_pools(
         SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k,
         clamp_min_absdiff=clamp_min_absdiff,
     )
-
-    # Filter out edges touching assay detection limits (|PAMPA_norm| >= 1.0 - 1e-5)
-    # so evaluation only scores real, physical permeability differences.
-    _CLAMP_ATOL = 1e-5
-    for r in list(edge_pools.keys()):
-        df_e = edge_pools[r]
-        ci = df_e["pampa_i"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
-        cj = df_e["pampa_j"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
-        edge_pools[r] = df_e[~ci & ~cj].reset_index(drop=True)
-
-    # Reconstruct peptide_source map strictly from valid physical edges
-    peptide_source: dict[int, str] = {}
-    for df_e in edge_pools.values():
-        for i, j, s in zip(df_e["id_i"], df_e["id_j"], df_e["source"]):
-            peptide_source[int(i)] = s
-            peptide_source[int(j)] = s
 
     # Reconstruct Delta table (for Pair predictions or Single-derived Deltas)
     delta_table = _build_delta_table(
@@ -159,7 +193,7 @@ def _collect_one_split(
         peptide_source=peptide_source,
     )
 
-    # Compute metrics sliced across regimes, sources, and mutation change-types
+    # Compute metrics sliced across regimes, buckets, sources, and mutation change-types
     rows: List[Dict[str, Any]] = []
     rows.extend(_metric_rows_delta(split_k, delta_table))
     rows.extend(_metric_rows_y(split_k, y_table))
@@ -174,7 +208,7 @@ def _build_delta_table(
     pampa_true: dict[int, float],
     train_pids: set[int],
 ) -> pd.DataFrame:
-    """Construct unified table of Delta_y predictions and true values."""
+    """Construct unified table of Delta_y predictions and true values, one row per edge."""
     if mode == "pair":
         # Load Pair prediction pkl
         pkl_path = run_dir / "per_pair_predictions.pkl"
@@ -226,18 +260,22 @@ def _build_delta_table(
 
         pieces.append(pd.DataFrame({
             "regime": regime,
+            "bucket": edge_bucket(edges).to_numpy(),
             "source": edges["source"].to_numpy(),
             "dis": edges["dis"].astype(int).to_numpy(),
             "type": [classify_edge_change_type(ev) for ev in edges["events"]],
             "id_i": edges["id_i"].astype(int).to_numpy(),
             "id_j": edges["id_j"].astype(int).to_numpy(),
+            "pampa_i": edges["pampa_i"].astype(float).to_numpy(),
+            "pampa_j": edges["pampa_j"].astype(float).to_numpy(),
             "delta_y_pred": delta_pred,
             "delta_y_true": edges["pampa_diff"].astype(float).to_numpy(),
         }))
 
     if not pieces:
         return pd.DataFrame(columns=[
-            "regime", "source", "dis", "type", "id_i", "id_j", "delta_y_pred", "delta_y_true",
+            "regime", "bucket", "source", "dis", "type", "id_i", "id_j",
+            "pampa_i", "pampa_j", "delta_y_pred", "delta_y_true",
         ])
     return pd.concat(pieces, ignore_index=True)
 
@@ -253,7 +291,14 @@ def _build_y_table(
     test_pids: set[int],
     peptide_source: dict[int, str],
 ) -> pd.DataFrame:
-    """Construct unified table of per-peptide y predictions and true values."""
+    """Construct unified table of per-peptide y predictions and true values.
+
+    In-range peptides only, in both modes: a clipped peptide's true value is
+    a bound, and a y-level MAE against it means nothing. Pair mode gets there
+    by reconstructing from in_range R2 edges only, which also keeps every
+    anchor a measured value. A query whose only anchors are clipped therefore
+    has no pair-mode row while it still has a single-mode one.
+    """
     if mode == "single":
         single_path = run_dir / "per_peptide_predictions.csv"
         if not single_path.exists():
@@ -263,17 +308,18 @@ def _build_y_table(
         })
         single["pid"] = single["pid"].astype(int)
         single = single[single["role"].isin(Y_GROUPS)].reset_index(drop=True)
+        single = single[~clipped_endpoint_mask(single["y_true"])].reset_index(drop=True)
         single["source"] = single["pid"].map(peptide_source)
         single = single.dropna(subset=["source"]).reset_index(drop=True)
         return single[["pid", "role", "source", "y_true", "y_pred"]]
 
-    # Pair mode: reconstruct absolute y via R2 edges from train anchor peptides
+    # Pair mode: reconstruct absolute y via in_range R2 edges from train anchor peptides
     pieces = []
     for group, pids in (("val", val_pids), ("test", test_pids)):
         regime = f"R2_{group}"
         if delta_table.empty:
             continue
-        edges = delta_table[delta_table["regime"] == regime]
+        edges = delta_table[(delta_table["regime"] == regime) & (delta_table["bucket"] == "in_range")]
         if edges.empty:
             continue
         recon = delta_y_to_y(predictions=edges, pampa_true=pampa_true, train_pids=train_pids, query_pids=pids)
@@ -291,7 +337,7 @@ def _build_y_table(
 
 
 def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str, Any]]:
-    """Compute Delta-level metrics stratified by regime, source dataset, and change-type."""
+    """Compute Delta-level metrics stratified by regime, bucket, source dataset, and change-type."""
     if delta_table.empty:
         return []
     out = []
@@ -299,22 +345,26 @@ def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str
         df_r = delta_table[delta_table["regime"] == regime]
         if df_r.empty:
             continue
-        for source in ("all", *SOURCE_NAMES):
-            df_s = df_r if source == "all" else df_r[df_r["source"] == source]
-            if df_s.empty:
+        for bucket in BUCKETS:
+            df_b = df_r[df_r["bucket"] == bucket]
+            if df_b.empty:
                 continue
-            # 1. Overall slice
-            out.append(_score_delta(split_k, regime, source, "all", df_s))
-            # 2. Distance = 1 slice
-            df_d1 = df_s[df_s["dis"] == 1]
-            if df_d1.empty:
-                continue
-            out.append(_score_delta(split_k, regime, source, "dist=1", df_d1))
-            # 3. Specific mutation change types (stereo, methyl, sidechain, etc.)
-            for axis in sorted(df_d1["type"].unique()):
-                df_t = df_d1[df_d1["type"] == axis]
-                if not df_t.empty:
-                    out.append(_score_delta(split_k, regime, source, f"dist=1,{axis}", df_t))
+            for source in ("all", *SOURCE_NAMES):
+                df_s = df_b if source == "all" else df_b[df_b["source"] == source]
+                if df_s.empty:
+                    continue
+                # 1. Overall slice
+                out.append(_score_delta(split_k, regime, source, "all", bucket, df_s))
+                # 2. Distance = 1 slice
+                df_d1 = df_s[df_s["dis"] == 1]
+                if df_d1.empty:
+                    continue
+                out.append(_score_delta(split_k, regime, source, "dist=1", bucket, df_d1))
+                # 3. Specific mutation change types (stereo, methyl, sidechain, etc.)
+                for axis in sorted(df_d1["type"].unique()):
+                    df_t = df_d1[df_d1["type"] == axis]
+                    if not df_t.empty:
+                        out.append(_score_delta(split_k, regime, source, f"dist=1,{axis}", bucket, df_t))
     return out
 
 
@@ -342,9 +392,11 @@ def _metric_rows_y(split_k: int, y_table: pd.DataFrame) -> List[Dict[str, Any]]:
                 "group": group,
                 "source": source,
                 "subset": "all",
+                "bucket": "in_range",
                 "n": len(pred),
                 "n_pos": n_pos,
                 "mae": compute_mae(pred, true),
+                "censored_mae": np.nan,
                 "spearman": compute_spearman(pred, true),
                 "dir_acc": dir_acc,
                 "pr_auc": ap,
@@ -352,10 +404,18 @@ def _metric_rows_y(split_k: int, y_table: pd.DataFrame) -> List[Dict[str, Any]]:
     return out
 
 
-def _score_delta(split_k: int, regime: str, source: str, subset: str, df: pd.DataFrame) -> Dict[str, Any]:
-    """Score a specific slice of pair delta predictions against ground truth."""
+def _score_delta(
+    split_k: int, regime: str, source: str, subset: str, bucket: str, df: pd.DataFrame,
+) -> Dict[str, Any]:
+    """Score one slice of Delta predictions; magnitude metrics and PR-AUC only where the gap is measured.
+
+    Out-range edges keep ``dir_acc`` and ``censored_mae``. Their PR-AUC would be
+    1.0 by construction (every one is a positive after re-orientation), so it is
+    left blank rather than reported as a perfect score.
+    """
     pred = df["delta_y_pred"].to_numpy(dtype=np.float64)
     true = df["delta_y_true"].to_numpy(dtype=np.float64)
+    measured = bucket == "in_range"
     ap, n_pos = compute_pr_auc(pred, true, cutoff=TAU, reorient=True)
     dir_acc, _ = compute_directional_accuracy(pred, true, cutoff=TAU)
     return {
@@ -365,12 +425,18 @@ def _score_delta(split_k: int, regime: str, source: str, subset: str, df: pd.Dat
         "group": "",
         "source": source,
         "subset": subset,
+        "bucket": bucket,
         "n": len(pred),
         "n_pos": n_pos,
-        "mae": compute_mae(pred, true),
-        "spearman": compute_spearman(pred, true),
+        "mae": compute_mae(pred, true) if measured else np.nan,
+        "censored_mae": compute_censored_mae_delta(
+            pred, true,
+            df["pampa_i"].to_numpy(dtype=np.float64),
+            df["pampa_j"].to_numpy(dtype=np.float64),
+        ),
+        "spearman": compute_spearman(pred, true) if measured else np.nan,
         "dir_acc": dir_acc,
-        "pr_auc": ap,
+        "pr_auc": ap if measured else np.nan,
     }
 
 

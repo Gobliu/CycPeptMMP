@@ -4,22 +4,25 @@ The backbone layer (chemprop2d / attentivefp / gin_vn / graphgps)
 lives in ``src.networks.backbones``; this module composes it with a pair head
 and provides the ``PairModel`` top-level wrapper.
 
-Two pair heads, differing only in how the feature pair is presented to the
-MLP. Both take ``(f_A, f_B)`` of width ``D``, return ``(B, 1)``, and share the
-same 3-linear body with hidden width ``D``:
+Four pair heads, differing only in how the feature pair is presented to the
+MLP. All take ``(f_A, f_B)`` of width ``D``, return ``(B, 1)``, and share the
+same 3-linear body (``src.networks.mlp.three_linear_mlp``), with hidden width
+equal to the head's own input width:
 
-  ConcatPairHead        z = [f_A, f_B]                          (2D)
-  DiffMeanCosPairHead   z = [d, m, cos]                         (2D + 1)
-                          d   = f_B - f_A                (odd under swap)
-                          m   = (f_A + f_B) / 2          (even under swap)
-                          cos = cos(f_A, f_B)            (even under swap)
+  ConcatPairHead              z = [f_A, f_B]                        (2D)
+  DiffMeanCosPairHead         z = [d, m, cos]                       (2D + 1)
+                                d   = f_B - f_A            (odd under swap)
+                                m   = (f_A + f_B) / 2      (even under swap)
+                                cos = cos(f_A, f_B)        (even under swap)
+  ConcatHadamardPairHead      z = [f_A, f_B, f_A * f_B]             (3D)
+  ConcatDiffHadamardPairHead  z = [f_A, f_B, f_A - f_B, f_A * f_B]  (4D)
 
 ``[d, m]`` is an invertible linear map of ``[f_A, f_B]`` (``f_A = m - d/2``,
-``f_B = m + d/2``), so the two heads span the same functions of the feature
-pair and neither is more expressive. What differs is that the second hands
-the MLP the odd and even components separately instead of leaving the first
-Linear to discover them. Whether that helps is untested — it is an
-inductive-bias argument, not a capacity one.
+``f_B = m + d/2``), so the first two heads span the same functions of the
+feature pair and neither is more expressive. What differs is that
+``DiffMeanCosPairHead`` hands the MLP the odd and even components separately
+instead of leaving the first Linear to discover them. Whether that helps is
+untested — it is an inductive-bias argument, not a capacity one.
 
 No head is antisymmetric on its own. The antisymmetry is imposed by the
 MODEL, not by the head and not by the loss: ``PairModel`` scores every pair as
@@ -45,8 +48,9 @@ and no longer need to be:
     swap-augmented losses carried an implicit ``mean(even^2)`` term that this
     parameterization drops.
 
-``cos`` is the one term outside the linear span of ``[f_A, f_B]``, and it is
-bounded, unlike ``d`` and ``m``.
+``cos`` and the elementwise product ``f_A * f_B`` are the only terms outside
+the linear span of ``[f_A, f_B]``; ``cos`` is bounded, unlike ``d``, ``m`` and
+the product. The two Hadamard heads are the ones that carry the product.
 
   PairModel : composes Backbone (via ``build_backbone``) + a pair head
               (via ``build_pair_head``, dispatching on ``head.kind``).
@@ -63,7 +67,7 @@ from src.networks.mlp import three_linear_mlp
 
 
 # ---------------------------------------------------------------------------
-# Pair heads — both map two peptide features to one scalar
+# Pair heads — each maps two peptide features to one scalar
 # ---------------------------------------------------------------------------
 class ConcatPairHead(nn.Module):
     """Pair head over the raw concatenation ``z = [f_A, f_B]``.
@@ -82,7 +86,8 @@ class ConcatPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
+        hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B], dim=-1))
@@ -109,7 +114,8 @@ class DiffMeanCosPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 2 * feature_dim + 1
-        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
+        hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         diff = f_B - f_A
@@ -136,13 +142,17 @@ class ConcatHadamardPairHead(nn.Module):
     rides along as an even term, like ``mean`` and ``cos`` in
     ``DiffMeanCosPairHead``.
 
-    The hidden width matches ``in_dim`` for every head.
+    The hidden width equals ``in_dim`` for every head, so this head is wider
+    than ``ConcatPairHead`` in every layer, not only the first: 296,065 head
+    parameters against 131,841 at D=128, about 2.25x. A win here is
+    therefore not attributable to the parameterization alone.
     """
 
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 3 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
+        hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A * f_B], dim=-1))
@@ -179,7 +189,8 @@ class ConcatDiffHadamardPairHead(nn.Module):
     def __init__(self, head_cfg: dict, feature_dim: int):
         super().__init__()
         self.in_dim = 4 * feature_dim
-        self.net = three_linear_mlp(self.in_dim, self.in_dim, head_cfg["dropout"])
+        hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1))

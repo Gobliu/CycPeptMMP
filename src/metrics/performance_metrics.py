@@ -32,8 +32,11 @@ from collections import defaultdict
 
 import numpy as np
 import pandas as pd
+import torch
 from scipy.stats import spearmanr
 from sklearn.metrics import average_precision_score
+
+from src.loss.censored import censored_residual, delta_bound_direction
 
 
 # Decisive |Δ| threshold on SCALED pampa_diff (difference of PAMPA_norm values).
@@ -51,6 +54,38 @@ def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
     if len(pred) == 0:
         return float("nan")
     return float(np.mean(np.abs(pred - true)))
+
+
+def compute_censored_mae_delta(
+    delta_pred: np.ndarray,
+    delta_true: np.ndarray,
+    pampa_i: np.ndarray,
+    pampa_j: np.ndarray,
+) -> float:
+    """MAE that scores a clipped edge against its bound instead of a value.
+
+    The observed gap of an edge with a clipped endpoint is one-sided: the true
+    gap lies beyond it, in a direction fixed by which endpoint is clipped and
+    at which end (``delta_bound_direction``). A prediction on that side counts
+    as zero error and one on the wrong side counts in full; an edge with no
+    clipped endpoint reduces to plain MAE. Hard censoring, alpha = 0: the leak
+    weight ``loss.alpha`` is a training-time fitting choice and does not belong
+    in a reported number. Raises on an edge clipped at the same end on both
+    sides, which has no direction and should have been filtered upstream.
+    NaN on empty input, like ``compute_mae``.
+    """
+    delta_pred = np.asarray(delta_pred, dtype=np.float64)
+    delta_true = np.asarray(delta_true, dtype=np.float64)
+    if len(delta_pred) == 0:
+        return float("nan")
+    is_upper, is_lower = delta_bound_direction(
+        torch.as_tensor(np.asarray(pampa_i, dtype=np.float64)),
+        torch.as_tensor(np.asarray(pampa_j, dtype=np.float64)),
+    )
+    resid = censored_residual(
+        torch.as_tensor(delta_pred), torch.as_tensor(delta_true), is_upper, is_lower, alpha=0.0,
+    )
+    return float(resid.abs().mean())
 
 
 def compute_spearman(pred: np.ndarray, true: np.ndarray) -> float:

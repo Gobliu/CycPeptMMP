@@ -1,4 +1,4 @@
-"""Tests for the clipped-edge filter in ``src.pair_edge_sampler.load_edge_pools``.
+"""Tests for the clipped-edge filter in ``src.loaders.pair_dataset.load_edge_pools``.
 
 The rule, as stated in the manuscript's Methods: an edge with a clipped
 endpoint (``|PAMPA_norm| == 1`` on either side) is kept only if its observed
@@ -13,7 +13,7 @@ import pytest
 import torch
 
 from src.loss.censored import delta_bound_direction
-from src.loaders import load_edge_pools
+from src.loaders import clipped_endpoint_mask, edge_bucket, load_edge_pools
 
 NOISE_THRESHOLD = 0.21
 
@@ -112,3 +112,35 @@ def test_clipped_edge_tolerance_absorbs_float_roundoff(tmp_path: pathlib.Path):
     upper, lower = delta_bound_direction(torch.tensor(r1["pampa_i"].values), torch.tensor(r1["pampa_j"].values))
     assert bool(upper[0]) is True
     assert bool(lower[0]) is False
+
+
+# ---------------------------------------------------------------------------
+# The shared definition of "clipped", and the evaluation bucket built on it
+# ---------------------------------------------------------------------------
+def test_clipped_endpoint_mask_marks_floor_and_ceiling_only():
+    pids = sorted(PAMPA)
+    mask = clipped_endpoint_mask(pd.Series([PAMPA[p] for p in pids]))
+    assert mask.tolist() == [abs(PAMPA[p]) == 1.0 for p in pids]
+    assert not mask[pids.index(8)]                     # -0.90 is near the floor, not on it
+
+
+def test_edge_bucket_is_out_range_whenever_an_endpoint_is_clipped():
+    """in_range = both endpoints measured; out_range = the gap is a bound on one side."""
+    edges = _edge_frame()
+    expected = [
+        "out_range" if abs(PAMPA[i]) == 1.0 or abs(PAMPA[j]) == 1.0 else "in_range"
+        for i, j, _, _ in EDGES
+    ]
+    assert edge_bucket(edges).tolist() == expected
+    assert expected[0] == "in_range" and expected.count("in_range") == 1
+
+
+def test_filter_and_bucket_agree_on_what_a_clipped_endpoint_is(toy_graph):
+    """Every edge the filter keeps with a clipped endpoint is out_range, and no in_range edge was filtered."""
+    split_csv, sources = toy_graph
+    kept, _ = load_edge_pools(split_csv, sources, split_k=0, clamp_min_absdiff=NOISE_THRESHOLD)
+    kept_edges = pd.concat(kept.values(), ignore_index=True)
+    bucket = edge_bucket(kept_edges)
+    clipped = clipped_endpoint_mask(kept_edges["pampa_i"]) | clipped_endpoint_mask(kept_edges["pampa_j"])
+    assert (bucket.to_numpy() == "out_range").tolist() == clipped.tolist()
+

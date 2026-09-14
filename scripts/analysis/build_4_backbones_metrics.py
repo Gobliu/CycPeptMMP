@@ -19,7 +19,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV, PAIR_GRAPH_SOURCES
-from src.loaders import load_edge_pools
+from src.loaders import edge_bucket, load_edge_pools
 from src.metrics.performance_metrics import compute_hit_at_k
 
 _BACKBONES = [
@@ -43,9 +43,13 @@ def main():
         spearman_fold_results = {"single": [], "pair": []}
 
         for split_k in range(10):
-            # Load edge pools for split k with consistent clipped-edge filtering
+            # Load edge pools for split k with the same clipped-edge filter as
+            # training, then keep in_range edges only: Top-K and Spearman rank
+            # candidates by their true value, and a clipped candidate or anchor
+            # has a bound, not a value.
             edge_pools, _ = load_edge_pools(SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k, clamp_min_absdiff=0.21)
             r2_edges = edge_pools["R2_test"]
+            r2_edges = r2_edges[edge_bucket(r2_edges) == "in_range"].reset_index(drop=True)
             
             # Load Single predictions
             s_pred_csv = s_exp_dir / f"split{split_k}" / "run_0" / "per_peptide_predictions.csv"

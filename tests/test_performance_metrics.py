@@ -6,6 +6,7 @@ import pytest
 
 from src.metrics.performance_metrics import (
     compute_brier_score,
+    compute_censored_mae_delta,
     compute_directional_accuracy,
     compute_hit_at_k,
     compute_mae,
@@ -409,4 +410,35 @@ def test_delta_y_to_y_skips_nan_deltas():
     assert out.iloc[0]["y_pred"] == pytest.approx(0.6)  # 0.4 + 0.2
     assert out.iloc[0]["n_neighbors"] == 1
 
+
+# ---------------------------------------------------------------------------
+# Censored MAE: a clipped edge is scored against its bound, not a value
+# ---------------------------------------------------------------------------
+def test_censored_mae_delta_is_plain_mae_on_in_range_edges():
+    pred = np.array([0.5, -0.2, 0.1])
+    true = np.array([0.3, 0.0, 0.3])
+    pampa_i = np.array([0.5, 0.2, 0.4])
+    pampa_j = np.array([0.2, 0.2, 0.1])
+    assert compute_censored_mae_delta(pred, true, pampa_i, pampa_j) == pytest.approx(compute_mae(pred, true))
+
+
+def test_censored_mae_delta_scores_a_clipped_edge_against_its_bound():
+    """i at the ceiling, j at 0.5: the observed gap 0.5 is a lower bound on the true gap."""
+    pampa_i = np.array([1.0, 1.0])
+    pampa_j = np.array([0.5, 0.5])
+    true = pampa_i - pampa_j
+    beyond = np.array([0.8, 0.8])                      # past the bound on the allowed side
+    short = np.array([0.2, 0.2])                       # 0.3 short of the bound
+    assert compute_censored_mae_delta(beyond, true, pampa_i, pampa_j) == 0.0
+    assert compute_censored_mae_delta(short, true, pampa_i, pampa_j) == pytest.approx(0.3)
+
+
+def test_censored_mae_delta_rejects_a_same_end_edge():
+    with pytest.raises(ValueError, match="same end"):
+        compute_censored_mae_delta(np.array([0.0]), np.array([0.0]), np.array([1.0]), np.array([1.0]))
+
+
+def test_censored_mae_delta_empty_returns_nan():
+    empty = np.array([])
+    assert np.isnan(compute_censored_mae_delta(empty, empty, empty, empty))
 

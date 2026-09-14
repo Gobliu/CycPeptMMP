@@ -66,13 +66,14 @@ def load_data():
         df_s = pd.read_csv(_REPO_ROOT / 'experiments' / s_dir / 'perf_metrics.csv')
         merged = pd.merge(
             df_s, df_p,
-            on=['split', 'level', 'regime', 'group', 'source', 'subset'],
+            on=['split', 'level', 'regime', 'group', 'source', 'subset', 'bucket'],
             suffixes=('_single', '_pair')
         )
         merged['backbone'] = short_b
         records.append(merged)
     all_df = pd.concat(records, ignore_index=True)
-    return all_df[(all_df['level'] == 'delta') & (all_df['regime'] == 'R2_test') & (all_df['subset'] == 'all')]
+    return all_df[(all_df['level'] == 'delta') & (all_df['regime'] == 'R2_test')
+                  & (all_df['subset'] == 'all') & (all_df['bucket'] == 'in_range')]
 
 def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     df_r2 = load_data()

@@ -10,6 +10,10 @@ Public surface
 * ``REGIMES`` — tuple of the 5 regime labels.
 * ``load_edge_pools(split_csv, sources, split_k)`` — read pair-graph
   PKLs, bucket edges by regime, return ``(edge_pools, peptide_source)``.
+* ``clipped_endpoint_mask(pampa)`` / ``edge_bucket(edges)`` — the one
+  definition of a clipped endpoint (``|PAMPA_norm| >= 1 - 1e-5``) and the
+  ``in_range`` / ``out_range`` edge label built on it, shared by the edge
+  filter in ``load_edge_pools`` and by the evaluation scripts.
 * ``collate_edges(loader, rows)`` — featurize a slice of edges into one
   combined batch + A/B index tensors (the eval-side counterpart of the
   training batch layout).
@@ -26,6 +30,7 @@ import random
 from pathlib import Path
 from typing import Callable, List, Sequence
 
+import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader, Dataset
@@ -48,6 +53,14 @@ _REGIME = {
 }
 
 REGIMES = ("R1", "R2_val", "R2_test", "R3_val", "R3_test")
+
+# A normalized PAMPA value at the assay floor or ceiling. The tolerance absorbs
+# float round-off in the stored value (see test_clipped_edge_tolerance_absorbs_
+# float_roundoff). src/loss/censored.py carries the same two numbers for the
+# torch side of the censored loss.
+CLAMP_VAL = 1.0
+CLAMP_ATOL = 1e-5
+BUCKETS = ("in_range", "out_range")
 
 
 # ---------------------------------------------------------------------------
@@ -197,10 +210,10 @@ def load_edge_pools(
     # difference clears the noise threshold. Requires pampa_i / pampa_j /
     # pampa_diff columns (present in every pair-graph pkl).
     if clamp_min_absdiff is not None:
-        _CLAMP_ATOL = 1e-5
-        ci = edges["pampa_i"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
-        cj = edges["pampa_j"].astype(float).abs() >= (1.0 - _CLAMP_ATOL)
-        clipped = ci | cj
+        clipped = pd.Series(
+            clipped_endpoint_mask(edges["pampa_i"]) | clipped_endpoint_mask(edges["pampa_j"]),
+            index=edges.index,
+        )
         significant = edges["pampa_diff"].astype(float).abs() > clamp_min_absdiff
         keep = ~clipped | significant
         logging.info(
@@ -238,6 +251,33 @@ def load_edge_pools(
         int(n_dropped),
     )
     return edge_pools, peptide_source
+
+
+# ---------------------------------------------------------------------------
+# Clipped endpoints: one definition for the filter above and for evaluation
+# ---------------------------------------------------------------------------
+def clipped_endpoint_mask(pampa) -> np.ndarray:
+    """True where a normalized PAMPA value sits at the assay floor or ceiling.
+
+    ``|PAMPA_norm| >= CLAMP_VAL - CLAMP_ATOL``. Accepts a Series or array and
+    returns a plain boolean array of the same length.
+    """
+    return np.abs(np.asarray(pampa, dtype=float)) >= (CLAMP_VAL - CLAMP_ATOL)
+
+
+def edge_bucket(edges: pd.DataFrame) -> pd.Series:
+    """Label each edge ``in_range`` or ``out_range`` by its endpoints.
+
+    ``in_range``: neither endpoint clipped, so ``pampa_diff`` is a measured
+    gap and every metric applies. ``out_range``: at least one endpoint
+    clipped, so ``pampa_diff`` is a one-sided bound on the true gap; only
+    direction and bound-consistent metrics apply. Same-end both-clipped edges
+    have no direction at all and are removed by ``clamp_min_absdiff`` before
+    any consumer of this label sees them; opposite-end both-clipped edges are
+    ``out_range`` like any other bounded edge.
+    """
+    clipped = clipped_endpoint_mask(edges["pampa_i"]) | clipped_endpoint_mask(edges["pampa_j"])
+    return pd.Series(np.where(clipped, "out_range", "in_range"), index=edges.index, name="bucket")
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """Analysis package for lead-optimization ranking and change-type stratification."""
 
 from src.metrics.performance_metrics import (
+    compute_censored_mae_delta,
     compute_mae,
     compute_spearman,
     compute_pr_auc,
@@ -21,6 +22,7 @@ TAU = _TAU
 
 __all__ = [
     "TAU",
+    "compute_censored_mae_delta",
     "compute_mae",
     "compute_spearman",
     "compute_pr_auc",
