@@ -209,11 +209,10 @@ def _validate_loss(l: dict) -> None:
 
 
 def _validate_head(h: dict) -> None:
-    # Head width is normally derived (Single: 4 * feature width; Pair: the
-    # feature width itself) rather than configured
-    # — see src/networks/mlp.py::three_linear_mlp and src/single_model.py::
-    # ScalarHead. `hidden_dim` is an optional SINGLE-only override, added for
-    # the capacity-matched Single baseline; Pair ignores it. Absent == derived.
+    # Head width is derived unless configured: Single uses 4 * feature width
+    # (src/single_model.py::ScalarHead), Pair uses the head's own input width
+    # (src/pair_model.py). `hidden_dim`, when present, overrides it in both
+    # modes; the readout width sweeps run through this key. Absent == derived.
     # `task_type` removed: both Pair/Single are regression-only (MSE on Delta_y / y).
     _require(h, "dropout", "head", (int, float))
     if "hidden_dim" in h:
@@ -222,6 +221,14 @@ def _validate_head(h: dict) -> None:
             raise ValueError(
                 f"head.hidden_dim must be a positive int when present; got {hd!r}"
             )
+    # `blocks`: how many block-diagonal pieces the head's first layer is cut
+    # into (src/networks/mlp.py::BlockLinear). Absent == 1 == a plain Linear.
+    # Divisibility by the head's input and hidden widths is checked at
+    # construction, where those widths are known.
+    if "blocks" in h:
+        nb = h["blocks"]
+        if not isinstance(nb, int) or isinstance(nb, bool) or nb < 1:
+            raise ValueError(f"head.blocks must be an int >= 1 when present; got {nb!r}")
     kind = h.get("kind")
     if kind is not None and kind not in _HEAD_KINDS:
         raise ValueError(f"head.kind must be one of {list(_HEAD_KINDS)}; got {kind!r}")

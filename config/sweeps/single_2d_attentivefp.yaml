@@ -55,6 +55,7 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
-  max_epochs: 1000
+  lr_cosine_epochs: 1000   # LR schedule unchanged from the 1000-epoch runs; only the cap moves
+  max_epochs: 5000
   patience: 100
   balance_censored_sides: false

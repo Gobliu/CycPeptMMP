@@ -383,6 +383,30 @@ def test_hit_at_k():
     assert hit3 == pytest.approx(2.0 / 3.0)
 
 
+def test_hit_at_k_averages_over_true_ties_at_the_boundary():
+    """A 0.8, B 0.5, C..F at the floor, k=3: the third slot is shared by four floor peptides."""
+    true = np.array([0.8, 0.5, -1.0, -1.0, -1.0, -1.0])
+    pred_ade = np.array([1.0, 0.0, 0.0, 0.9, 0.8, 0.0])          # predicted top-3: A, D, E
+    assert compute_hit_at_k(pred_ade, true, k=3) == pytest.approx((1 + 0.25 + 0.25) / 3)
+    pred_best = np.array([1.0, 0.9, 0.8, 0.0, 0.0, 0.0])         # A, B, C: the best any model can do
+    assert compute_hit_at_k(pred_best, true, k=3) == pytest.approx((1 + 1 + 0.25) / 3)
+    perm = np.array([5, 2, 0, 4, 1, 3])                          # row order must not matter
+    assert compute_hit_at_k(pred_ade[perm], true[perm], k=3) == pytest.approx((1 + 0.25 + 0.25) / 3)
+
+
+def test_hit_at_k_ceiling_tie_splits_the_slot():
+    """Two candidates at the ceiling: at k=1 either pick is half a hit, at k=2 both together are a full hit."""
+    true = np.array([1.0, 1.0, 0.3, 0.1])
+    pred = np.array([0.9, 0.8, 0.2, 0.1])
+    assert compute_hit_at_k(pred, true, k=1) == pytest.approx(0.5)
+    assert compute_hit_at_k(pred, true, k=2) == pytest.approx(1.0)
+
+
+def test_hit_at_k_with_k_beyond_the_series_is_one():
+    true = np.array([0.3, 0.1, -1.0, -1.0])
+    assert compute_hit_at_k(np.array([0.0, 0.1, 0.2, 0.3]), true, k=10) == pytest.approx(1.0)
+
+
 def test_compute_mae_and_brier_empty_returns_nan():
     empty = np.array([])
     assert np.isnan(compute_mae(empty, empty))
