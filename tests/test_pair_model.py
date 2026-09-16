@@ -19,7 +19,7 @@ import torch
 import torch.nn.functional as F
 
 from src.config_validation import _HEAD_KINDS, _validate_head
-from src.networks.mlp import BlockLinear, block_mlp
+from src.networks.mlp import BottleneckSkip, head_body, three_linear_mlp, three_linear_skip_mlp
 from src.pair_model import (
     ConcatDiffHadamardPairHead,
     ConcatHadamardPairHead,
@@ -256,65 +256,11 @@ def test_missing_kind_is_rejected():
         build_pair_head({"dropout": 0.0}, feature_dim=_FEATURE_DIM)
 
 
-def test_block_mlp_with_one_block_is_the_plain_three_linear_stack():
-    mlp = block_mlp(in_dim=128, hidden_dim=512, dropout=0.1, n_blocks=1)
-    assert isinstance(mlp[0], torch.nn.Linear)
+def test_three_linear_mlp_shapes():
+    mlp = three_linear_mlp(in_dim=128, hidden_dim=512, dropout=0.1)
     assert mlp[0].weight.shape == (512, 128)
     assert mlp[3].weight.shape == (512, 512)
     assert mlp[6].weight.shape == (1, 512)
-
-
-def test_block_mlp_cuts_only_the_first_layer_into_blocks():
-    mlp = block_mlp(in_dim=128, hidden_dim=512, dropout=0.0, n_blocks=4)
-    first = mlp[0]
-    assert isinstance(first, BlockLinear) and first.n_blocks == 4
-    assert first.conv.weight.shape == (512, 32, 1)                     # (out, in/4, kernel 1)
-    assert mlp[3].weight.shape == (512, 512) and mlp[6].weight.shape == (1, 512)
-    n_first = sum(p.numel() for p in first.parameters())
-    assert n_first == 4 * (32 * 128 + 128)                            # a quarter of a full Linear's weights
-    assert mlp(torch.randn(5, 128)).shape == (5, 1)
-
-
-def test_block_linear_equals_a_full_linear_with_zeroed_off_diagonal_blocks():
-    """Slice b of the output depends on slice b of the input only."""
-    layer = BlockLinear(in_dim=8, out_dim=12, n_blocks=4)
-    full = torch.nn.Linear(8, 12)
-    with torch.no_grad():
-        full.weight.zero_()
-        for b in range(4):
-            rows = slice(3 * b, 3 * (b + 1))
-            full.weight[rows, 2 * b:2 * (b + 1)] = layer.conv.weight[rows, :, 0]
-            full.bias[rows] = layer.conv.bias[rows]
-    x = torch.randn(6, 8)
-    assert torch.allclose(layer(x), full(x), atol=1e-6)
-
-
-def test_block_mlp_rejects_widths_that_do_not_split():
-    """The check lives in block_mlp: it sees the derived width, which the config validator never does."""
-    with pytest.raises(ValueError, match="multiples of n_blocks"):
-        block_mlp(in_dim=33, hidden_dim=64, dropout=0.0, n_blocks=4)
-    with pytest.raises(ValueError, match="multiples of n_blocks"):
-        block_mlp(in_dim=32, hidden_dim=1023, dropout=0.0, n_blocks=4)
-    with pytest.raises(ValueError, match="n_blocks must be >= 1"):
-        block_mlp(in_dim=32, hidden_dim=64, dropout=0.0, n_blocks=0)
-
-
-def test_pair_head_blocks_key_builds_a_block_diagonal_first_layer(features):
-    f_A, f_B = features
-    head = build_pair_head({"kind": "concat_diff_hadamard", "dropout": 0.0, "blocks": 4}, _FEATURE_DIM)
-    assert isinstance(head.net[0], BlockLinear) and head.net[0].n_blocks == 4
-    score = _pair_score(head, f_A, f_B)
-    assert score.shape == (_BATCH,)
-    assert torch.allclose(score, -_pair_score(head, f_B, f_A), atol=1e-6)
-    with pytest.raises(ValueError, match="multiples of n_blocks"):
-        build_pair_head({"kind": "diff_mean_cos", "dropout": 0.0, "blocks": 4}, _FEATURE_DIM)   # 2D + 1 input
-
-
-def test_validator_bounds_head_blocks():
-    _validate_head({"dropout": 0.1, "blocks": 4})
-    for bad in (0, True, 2.5):
-        with pytest.raises(ValueError, match="head.blocks"):
-            _validate_head({"dropout": 0.1, "blocks": bad})
 
 
 def test_scalar_head_architecture():
@@ -327,4 +273,50 @@ def test_scalar_head_architecture():
     x = torch.randn(4, 128)
     out = head(x)
     assert out.shape == (4,)
+
+
+# ---------------------------------------------------------------------------
+# Skip body: the plain stack with its middle layer wrapped in a bottleneck branch
+# ---------------------------------------------------------------------------
+def test_skip_body_keeps_the_three_positions_and_matches_the_plain_size():
+    plain = three_linear_mlp(in_dim=1200, hidden_dim=1200, dropout=0.2)
+    skip = three_linear_skip_mlp(in_dim=1200, hidden_dim=1200, bottleneck_dim=600, dropout=0.2)
+    assert isinstance(skip[0], torch.nn.Linear) and isinstance(skip[3], BottleneckSkip) and isinstance(skip[6], torch.nn.Linear)
+    n_plain = sum(p.numel() for p in plain.parameters()); n_skip = sum(p.numel() for p in skip.parameters())
+    assert n_skip - n_plain == 600                       # one extra bias vector, nothing else
+    assert skip(torch.randn(5, 1200)).shape == (5, 1)
+
+
+def test_bottleneck_skip_starts_as_the_identity_and_then_learns():
+    block = BottleneckSkip(hidden_dim=32, bottleneck_dim=8, dropout=0.0)
+    x = torch.randn(6, 32)
+    assert torch.equal(block(x), x)                      # up is zero-initialized
+    block(x).sum().backward()
+    assert block.up.weight.grad.abs().sum() > 0          # the branch gets gradient from step one
+    with torch.no_grad():
+        block.up.weight.fill_(0.1)
+    assert not torch.allclose(block(x), x)
+
+
+def test_head_body_dispatches_on_the_body_key(features):
+    f_A, f_B = features
+    plain = build_pair_head({"kind": "concat_diff_hadamard", "dropout": 0.0}, _FEATURE_DIM)
+    assert isinstance(plain.net[3], torch.nn.Linear)
+    skip = build_pair_head({"kind": "concat_diff_hadamard", "dropout": 0.0, "body": "three_linear_skip", "bottleneck_dim": 8}, _FEATURE_DIM)
+    assert isinstance(skip.net[3], BottleneckSkip)
+    score = _pair_score(skip, f_A, f_B)
+    assert score.shape == (_BATCH,) and torch.allclose(score, -_pair_score(skip, f_B, f_A), atol=1e-6)
+    with pytest.raises(ValueError, match="head.body must be one of"):
+        head_body({"dropout": 0.0, "body": "four_linear"}, 8, 8)
+
+
+def test_validator_ties_bottleneck_dim_to_the_skip_body():
+    _validate_head({"dropout": 0.1, "body": "three_linear_skip", "bottleneck_dim": 600})
+    _validate_head({"dropout": 0.1})
+    with pytest.raises(KeyError, match="bottleneck_dim"):
+        _validate_head({"dropout": 0.1, "body": "three_linear_skip"})
+    with pytest.raises(ValueError, match="only read by"):
+        _validate_head({"dropout": 0.1, "bottleneck_dim": 600})
+    with pytest.raises(ValueError, match="head.body must be one of"):
+        _validate_head({"dropout": 0.1, "body": "four_linear"})
 

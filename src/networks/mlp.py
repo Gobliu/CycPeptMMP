@@ -1,42 +1,35 @@
 """The one MLP body shared by every prediction head.
 
-``ScalarHead`` (Single) and the four pair heads (Pair) all end in this
-stack; they differ only in what they feed it, in the hidden width they ask
-for, and in how many blocks the first layer is cut into. Keeping the body
-here means a change to the layer stack happens once, for both modes.
+``ScalarHead`` (Single) and the four pair heads (Pair) all end in one of the
+bodies below; they differ only in what they feed it and in the hidden width
+they ask for. Keeping the bodies here means a change to the layer stack
+happens once, for both modes. ``head_body`` picks the body from
+``head.body`` in the config; absent means ``three_linear``.
 """
 
-import torch
 from torch import nn
 
+BODY_KINDS = ("three_linear", "three_linear_skip")
 
-def block_mlp(in_dim: int, hidden_dim: int, dropout: float, n_blocks: int) -> nn.Sequential:
+
+def head_body(head_cfg: dict, in_dim: int, hidden_dim: int) -> nn.Sequential:
+    """Build the body named by ``head_cfg['body']`` (absent == ``three_linear``)."""
+    body = head_cfg.get("body", "three_linear")
+    if body == "three_linear":
+        return three_linear_mlp(in_dim, hidden_dim, head_cfg["dropout"])
+    if body == "three_linear_skip":
+        return three_linear_skip_mlp(in_dim, hidden_dim, head_cfg["bottleneck_dim"], head_cfg["dropout"])
+    raise ValueError(f"head.body must be one of {list(BODY_KINDS)}; got {body!r}")
+
+
+def three_linear_mlp(in_dim: int, hidden_dim: int, dropout: float) -> nn.Sequential:
     """3 linear layers (2 hidden + 1 output) with ReLU + dropout between them.
 
-        in_dim ─ Linear* ─-> hidden_dim ─ ReLU ─ Dropout ─ Linear ─-> hidden_dim
+        in_dim ─ Linear ─-> hidden_dim ─ ReLU ─ Dropout ─ Linear ─-> hidden_dim
                ─ ReLU ─ Dropout ─ Linear ─-> 1
-
-    ``n_blocks`` shapes the first layer only. With ``n_blocks == 1`` it is a
-    plain ``nn.Linear``. With ``n_blocks > 1`` it is a ``BlockLinear``: the
-    input is cut into that many equal slices, each mapped by its own linear
-    map into an equal slice of the hidden layer, and the slices first
-    meet in the second layer. The pair heads present their input as blocks
-    (``[f_A, f_B, f_A - f_B, f_A * f_B]`` is four), so ``n_blocks`` equal to
-    the block count projects every block on its own.
     """
-    if n_blocks < 1:
-        raise ValueError(f"n_blocks must be >= 1; got {n_blocks}")
-    if in_dim % n_blocks or hidden_dim % n_blocks:
-        raise ValueError(
-            f"block_mlp: in_dim ({in_dim}) and hidden_dim ({hidden_dim}) must both be "
-            f"multiples of n_blocks ({n_blocks}) so the first layer splits into equal blocks"
-        )
-    first_layer = (
-        nn.Linear(in_dim, hidden_dim) if n_blocks == 1
-        else BlockLinear(in_dim, hidden_dim, n_blocks)
-    )
     return nn.Sequential(
-        first_layer,
+        nn.Linear(in_dim, hidden_dim),
         nn.ReLU(),
         nn.Dropout(dropout),
         nn.Linear(hidden_dim, hidden_dim),
@@ -46,28 +39,49 @@ def block_mlp(in_dim: int, hidden_dim: int, dropout: float, n_blocks: int) -> nn
     )
 
 
-class BlockLinear(nn.Module):
-    """Block-diagonal linear layer: ``n_blocks`` independent linear maps on equal input slices.
+def three_linear_skip_mlp(
+    in_dim: int, hidden_dim: int, bottleneck_dim: int, dropout: float,
+) -> nn.Sequential:
+    """``three_linear_mlp`` with its middle Linear replaced by a skip-wrapped bottleneck.
 
-    Slice ``b`` of the input, ``in_dim / n_blocks`` wide, is mapped onto slice
-    ``b`` of the output, ``out_dim / n_blocks`` wide, and no input slice sees
-    another. PyTorch has no grouped ``Linear``, but a grouped ``Conv1d`` with
-    kernel size 1 is exactly that, so this class is that convolution plus the
-    reshape from ``(B, in_dim)`` to the ``(B, in_dim, 1)`` it expects and back.
-    It holds ``1 / n_blocks`` of a full ``Linear``'s parameters, and each
-    block is initialized by its own fan-in like any ``Linear``.
+        in_dim ─ Linear ─-> hidden_dim ─ ReLU ─ Dropout ─ BottleneckSkip ─-> hidden_dim
+               ─ ReLU ─ Dropout ─ Linear ─-> 1
+
+    ``BottleneckSkip`` is ``x + up(dropout(relu(down(x))))`` with ``down``
+    hidden -> bottleneck and ``up`` bottleneck -> hidden. Same three
+    positions as the plain body (indices 0, 3, 6 of the Sequential), so the
+    two bodies differ only in what sits at index 3. At hidden 1200 and
+    bottleneck 600 the parameter count matches the plain body to within one
+    bias vector, which is what makes the two comparable.
+    """
+    return nn.Sequential(
+        nn.Linear(in_dim, hidden_dim),
+        nn.ReLU(),
+        nn.Dropout(dropout),
+        BottleneckSkip(hidden_dim, bottleneck_dim, dropout),
+        nn.ReLU(),
+        nn.Dropout(dropout),
+        nn.Linear(hidden_dim, 1),
+    )
+
+
+class BottleneckSkip(nn.Module):
+    """``x + up(dropout(relu(down(x))))``: a bottleneck branch with an identity skip.
+
+    ``up`` starts at zero, so the block is the identity at initialization and
+    the head computes what the plain body would with its middle layer removed.
+    Training then decides how much of the branch to use; the skip path is
+    never dropped, only the branch is regularized.
     """
 
-    def __init__(self, in_dim: int, out_dim: int, n_blocks: int) -> None:
+    def __init__(self, hidden_dim: int, bottleneck_dim: int, dropout: float) -> None:
         super().__init__()
-        self.in_dim = in_dim
-        self.out_dim = out_dim
-        self.n_blocks = n_blocks
-        # Conv1d raises on its own if in_dim or out_dim is not divisible by n_blocks.
-        self.conv = nn.Conv1d(in_dim, out_dim, kernel_size=1, groups=n_blocks)
+        self.down = nn.Linear(hidden_dim, bottleneck_dim)
+        self.act = nn.ReLU()
+        self.drop = nn.Dropout(dropout)
+        self.up = nn.Linear(bottleneck_dim, hidden_dim)
+        nn.init.zeros_(self.up.weight)
+        nn.init.zeros_(self.up.bias)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.conv(x.unsqueeze(-1)).squeeze(-1)
-
-    def extra_repr(self) -> str:
-        return f"in_dim={self.in_dim}, out_dim={self.out_dim}, n_blocks={self.n_blocks}"
+    def forward(self, x):
+        return x + self.up(self.drop(self.act(self.down(x))))

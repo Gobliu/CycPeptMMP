@@ -17,7 +17,7 @@ import torch
 from torch import nn
 
 from src.networks.backbones import build_backbone
-from src.networks.mlp import block_mlp
+from src.networks.mlp import head_body
 
 
 # ---------------------------------------------------------------------------
@@ -42,7 +42,7 @@ class ScalarHead(nn.Module):
         super().__init__()
         self.in_dim = in_dim
         hidden_dim = head_cfg.get("hidden_dim", 4 * self.in_dim)
-        self.net = block_mlp(self.in_dim, hidden_dim, head_cfg["dropout"], head_cfg.get("blocks", 1))
+        self.net = head_body(head_cfg, self.in_dim, hidden_dim)
 
     def forward(self, features: torch.Tensor) -> torch.Tensor:
         return self.net(features).squeeze(-1)
