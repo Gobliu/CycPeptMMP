@@ -18,8 +18,8 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from src.config_validation import _HEAD_KINDS, _validate_head
-from src.networks.mlp import BottleneckSkip, head_body, three_linear_mlp, three_linear_skip_mlp
+from src.config_validation import _HEAD_KINDS
+from src.networks.mlp import three_linear_mlp
 from src.pair_model import (
     ConcatDiffHadamardPairHead,
     ConcatHadamardPairHead,
@@ -273,50 +273,4 @@ def test_scalar_head_architecture():
     x = torch.randn(4, 128)
     out = head(x)
     assert out.shape == (4,)
-
-
-# ---------------------------------------------------------------------------
-# Skip body: the plain stack with its middle layer wrapped in a bottleneck branch
-# ---------------------------------------------------------------------------
-def test_skip_body_keeps_the_three_positions_and_matches_the_plain_size():
-    plain = three_linear_mlp(in_dim=1200, hidden_dim=1200, dropout=0.2)
-    skip = three_linear_skip_mlp(in_dim=1200, hidden_dim=1200, bottleneck_dim=600, dropout=0.2)
-    assert isinstance(skip[0], torch.nn.Linear) and isinstance(skip[3], BottleneckSkip) and isinstance(skip[6], torch.nn.Linear)
-    n_plain = sum(p.numel() for p in plain.parameters()); n_skip = sum(p.numel() for p in skip.parameters())
-    assert n_skip - n_plain == 600                       # one extra bias vector, nothing else
-    assert skip(torch.randn(5, 1200)).shape == (5, 1)
-
-
-def test_bottleneck_skip_starts_as_the_identity_and_then_learns():
-    block = BottleneckSkip(hidden_dim=32, bottleneck_dim=8, dropout=0.0)
-    x = torch.randn(6, 32)
-    assert torch.equal(block(x), x)                      # up is zero-initialized
-    block(x).sum().backward()
-    assert block.up.weight.grad.abs().sum() > 0          # the branch gets gradient from step one
-    with torch.no_grad():
-        block.up.weight.fill_(0.1)
-    assert not torch.allclose(block(x), x)
-
-
-def test_head_body_dispatches_on_the_body_key(features):
-    f_A, f_B = features
-    plain = build_pair_head({"kind": "concat_diff_hadamard", "dropout": 0.0}, _FEATURE_DIM)
-    assert isinstance(plain.net[3], torch.nn.Linear)
-    skip = build_pair_head({"kind": "concat_diff_hadamard", "dropout": 0.0, "body": "three_linear_skip", "bottleneck_dim": 8}, _FEATURE_DIM)
-    assert isinstance(skip.net[3], BottleneckSkip)
-    score = _pair_score(skip, f_A, f_B)
-    assert score.shape == (_BATCH,) and torch.allclose(score, -_pair_score(skip, f_B, f_A), atol=1e-6)
-    with pytest.raises(ValueError, match="head.body must be one of"):
-        head_body({"dropout": 0.0, "body": "four_linear"}, 8, 8)
-
-
-def test_validator_ties_bottleneck_dim_to_the_skip_body():
-    _validate_head({"dropout": 0.1, "body": "three_linear_skip", "bottleneck_dim": 600})
-    _validate_head({"dropout": 0.1})
-    with pytest.raises(KeyError, match="bottleneck_dim"):
-        _validate_head({"dropout": 0.1, "body": "three_linear_skip"})
-    with pytest.raises(ValueError, match="only read by"):
-        _validate_head({"dropout": 0.1, "bottleneck_dim": 600})
-    with pytest.raises(ValueError, match="head.body must be one of"):
-        _validate_head({"dropout": 0.1, "body": "four_linear"})
 

@@ -6,8 +6,7 @@ and provides the ``PairModel`` top-level wrapper.
 
 Four pair heads, differing only in how the feature pair is presented to the
 MLP. All take ``(f_A, f_B)`` of width ``D``, return ``(B, 1)``, and share the
-same 3-linear body (``src.networks.mlp.head_body``; ``three_linear`` unless
-``head.body`` says otherwise), with hidden width
+same 3-linear body (``src.networks.mlp.three_linear_mlp``), with hidden width
 equal to the head's own input width:
 
   ConcatPairHead              z = [f_A, f_B]                        (2D)
@@ -64,7 +63,7 @@ import torch
 from torch import nn
 
 from src.networks.backbones import build_backbone
-from src.networks.mlp import head_body
+from src.networks.mlp import three_linear_mlp
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +87,7 @@ class ConcatPairHead(nn.Module):
         super().__init__()
         self.in_dim = 2 * feature_dim
         hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
-        self.net = head_body(head_cfg, self.in_dim, hidden_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B], dim=-1))
@@ -116,7 +115,7 @@ class DiffMeanCosPairHead(nn.Module):
         super().__init__()
         self.in_dim = 2 * feature_dim + 1
         hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
-        self.net = head_body(head_cfg, self.in_dim, hidden_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         diff = f_B - f_A
@@ -153,7 +152,7 @@ class ConcatHadamardPairHead(nn.Module):
         super().__init__()
         self.in_dim = 3 * feature_dim
         hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
-        self.net = head_body(head_cfg, self.in_dim, hidden_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A * f_B], dim=-1))
@@ -191,7 +190,7 @@ class ConcatDiffHadamardPairHead(nn.Module):
         super().__init__()
         self.in_dim = 4 * feature_dim
         hidden_dim = head_cfg.get("hidden_dim", self.in_dim)
-        self.net = head_body(head_cfg, self.in_dim, hidden_dim)
+        self.net = three_linear_mlp(self.in_dim, hidden_dim, head_cfg["dropout"])
 
     def forward(self, f_A: torch.Tensor, f_B: torch.Tensor) -> torch.Tensor:
         return self.net(torch.cat([f_A, f_B, f_A - f_B, f_A * f_B], dim=-1))

@@ -17,9 +17,6 @@ _BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
 # Single mode has one head (ScalarHead) and ignores this key.
 _HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadamard")
 
-# Head bodies; mirrors BODY_KINDS in src/networks/mlp.py. Absent == three_linear.
-_HEAD_BODIES = ("three_linear", "three_linear_skip")
-
 # Loss kinds, mirroring the registries in src/loss/__init__.py.
 # `mse` was removed — censored_mse subsumes it (see _validate_loss).
 # `significance_bce` was retired to archive/ — see that README.
@@ -227,19 +224,6 @@ def _validate_head(h: dict) -> None:
     kind = h.get("kind")
     if kind is not None and kind not in _HEAD_KINDS:
         raise ValueError(f"head.kind must be one of {list(_HEAD_KINDS)}; got {kind!r}")
-    # `body`: which stack src/networks/mlp.py builds. `three_linear_skip` wraps
-    # the middle layer in a bottleneck branch with an identity skip and needs
-    # `bottleneck_dim`; the key is rejected for the plain body so a config
-    # cannot carry a width that nothing reads.
-    body = h.get("body", "three_linear")
-    if body not in _HEAD_BODIES:
-        raise ValueError(f"head.body must be one of {list(_HEAD_BODIES)}; got {body!r}")
-    if body == "three_linear_skip":
-        bd = _require(h, "bottleneck_dim", "head", int)
-        if bd <= 0:
-            raise ValueError(f"head.bottleneck_dim must be > 0; got {bd}")
-    elif "bottleneck_dim" in h:
-        raise ValueError("head.bottleneck_dim is only read by head.body == 'three_linear_skip'")
 
 
 def _validate_training(t: dict) -> None:
