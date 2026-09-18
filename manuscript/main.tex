@@ -90,7 +90,7 @@ The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Each row is one disjoint subgraph; Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Each row is one disjoint subgraph; Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -102,7 +102,7 @@ Kelly L1~\cite{kelly2021discovery} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
 Kelly L2, L3~\cite{kelly2021discovery} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
 Kelly L4~\cite{kelly2021discovery} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
 Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Faris~\cite{faris2021permeability} & 9 & Circular & 234 & 4{,}433 & 18.9\\
+Faris~\cite{faris2021permeability} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
 Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 173 & 2.8\\
 Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1\\
 Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7\\
@@ -132,7 +132,7 @@ For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models across 10 independent random splits with different random seeds (80\% train, 10\% validation, 10\% test). To balance property distributions across splits, peptides are stratified into quartiles of continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) within each literature source.
+We evaluate all models across 10 independent random splits with different random seeds (80\% train, 10\% validation, 10\% test). To balance property distributions across splits, peptides are stratified into quartiles of continuous permeability ($\log P_{\text{app}}^{\text{norm}}$) within each literature source. Splitting is done independently within each source-by-quartile stratum with per-stratum rounding, giving 4{,}338 / 541 / 547 peptides in every split.
 
 Once peptides are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched pairs divide into three regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
@@ -200,11 +200,11 @@ where the pairwise censored residual $r_{ij}$ is:
 
 In single mode, data sampling operates on individual peptides: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
 
-In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode.
+In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode. In very rare cases, a training peptide has no matched partner within the training set and therefore cannot serve as an anchor.
 
 \subsection*{Training and Implementation Details}
 
-All backbones use a standardized hidden dimension of $d = 128$ and follow their canonical layer depths (3 message-passing steps for Chemprop, 4 layers for GIN-VN and GraphGPS, and 2 layers with 2 timesteps for AttentiveFP). Training uses the AdamW optimizer with a cosine annealing schedule (decay over 2,000 epochs) and two warmup epochs, setting peak learning rates to each backbone's default ($3 \times 10^{-4}$ for GraphGPS and $10^{-3}$ for Chemprop, GIN-VN, and AttentiveFP). Mini-batch size is set to 50, and early stopping terminates training if validation loss fails to improve for 300 consecutive epochs (up to 5,000 maximum epochs).
+All backbones use a standardized hidden dimension of $d = 128$ and follow their canonical layer depths (3 message-passing steps for Chemprop, 4 layers for GIN-VN and GraphGPS, and 2 layers with 2 timesteps for AttentiveFP). Training uses the AdamW optimizer with peak learning rates set to each backbone's default ($3 \times 10^{-4}$ for GraphGPS and $10^{-3}$ for Chemprop, GIN-VN, and AttentiveFP). The learning rate warms up over two epochs, follows a cosine decay until epoch 1,000, and is then held at its final value. Mini-batch size is set to 50, and early stopping terminates training if validation loss fails to improve for 300 consecutive epochs (up to 5,000 maximum epochs).
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
