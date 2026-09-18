@@ -83,9 +83,15 @@ In this work, we present \textbf{MacroMMP}, the first domain-specific matched mo
 \subsection*{Dataset Curation and Pre-processing}
 We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB~\cite{liu2025cycpeptmpdb}. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-Peptides with duplicate measurements were handled as follows: duplicates within the same literature subset were averaged; duplicates across different subsets were kept intact and placed in the training set across all 10 splits to prevent data leakage.
+Duplicates were identified by CycPeptMPDB's structurally unique identifier (SUI). Within a literature subset, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clipping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalertpaisarn). Across subsets, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 SUIs, 4 peptides, shared between Naylor and Wang).
 
-The original PAMPA measure $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, and further normalized to a zero-centered scale ($\log P_{\text{app}}^{\text{norm}} \in [-1, 1]$).
+The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clipped to $[-8, -4]$ and mapped to a zero-centered scale:
+\begin{equation}
+    y \;=\; \log P_{\text{app}}^{\text{norm}}
+      \;=\; \tfrac{1}{2}\,\mathrm{clip}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
+      \;\in\; [-1, 1]
+\end{equation}
+so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 
 \begin{table}[htbp]
 \centering
@@ -143,7 +149,7 @@ Once peptides are partitioned into training ($\mathcal{D}_{\text{train}}$), vali
 
 \subsection*{Model Architecture: Single and Pair Modes}
 
-Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard graph backbones: Chemprop (D-MPNN)~\cite{yang2019chemprop}, GIN-VN~\cite{xu2018how}, GraphGPS~\cite{rampasek2022recipe}, and AttentiveFP~\cite{xiong2019pushing}.
+Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard 2D graph backbones, each from a different encoder family: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019chemprop}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2018how}; GraphGPS, a graph transformer with random-walk structural encodings (RWSE)~\cite{rampasek2022recipe}; and AttentiveFP, a graph attention network~\cite{xiong2019pushing}. Spanning these families keeps the comparison between single and pair mode from resting on any one encoder. Every backbone reads the peptide's 2D molecular graph, built from SMILES with RDKit~\cite{rdkit}; no 3D conformers are used. Chemprop uses its own atom and bond featurizer~\cite{heid2024chemprop}, while the other three use the OGB featurizer~\cite{hu2020ogb}. Both encode a per-atom chiral tag, so a $\text{D}/\text{L}$ flip changes the input graph, and both encode bond type, formal charge, hybridization and hydrogen count. GraphGPS additionally receives random-walk structural encodings of length 16.
 
 In single mode, the model predicts the permeability of an individual peptide $i$ using a 3-layer MLP with layer widths $d \to 4d \to 4d \to 1$:
 \begin{equation}
@@ -395,6 +401,7 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
     \item \textbf{GraphGPS:} General Powerful Scalable Graph Transformer
     \item \textbf{RWSE:} Random Walk Structural Encodings
     \item \textbf{SAR:} Structure--Activity Relationship
+    \item \textbf{SUI:} Structurally Unique Identifier
     \item \textbf{MAE:} Mean Absolute Error
 \end{itemize}
 
