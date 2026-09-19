@@ -47,15 +47,15 @@
 
 \section*{Background}
 
-Macrocyclic peptides spanning 500--2,000~Da represent a promising therapeutic class in the ``beyond Rule-of-5'' (bRo5) chemical space~\cite{dougherty2019membrane,nielsen2017synthetic,vinogradov2019macrocyclic}. Their semi-rigid macrocyclic scaffolds provide the surface area necessary to disrupt flat, undruggable protein--protein interactions (PPIs) with antibody-like affinity and target selectivity~\cite{villar2014how}. However, achieving sufficient passive membrane permeability ($\log P_{\text{app}}$) to access intracellular targets remains the central challenge in cyclic peptide drug discovery. To permeate the hydrophobic interior of cellular lipid bilayers, macrocycles must adopt closed, internally hydrogen-bonded conformations that conceal polar backbone amide bonds~\cite{rezai2006conformational,townsend2021conformation}. 
+Macrocyclic peptides spanning 500--2,000~Da represent a promising therapeutic class in the ``beyond Rule-of-5'' (bRo5) chemical space~\cite{dougherty2019membrane,nielsen2017synthetic,vinogradov2019macrocyclic}. Their semi-rigid macrocyclic scaffolds provide the surface area necessary to disrupt flat, undruggable protein--protein interactions (PPIs) with antibody-like affinity and target selectivity~\cite{villar2014how}. However, achieving sufficient passive membrane permeability ($\log P_{\text{app}}$) to access intracellular targets remains the central challenge in cyclic peptide drug discovery. To permeate the hydrophobic interior of cellular lipid bilayers, macrocycles must adopt closed, internally hydrogen-bonded conformations that conceal polar backbone amide bonds~\cite{rezai2006conformational,townsend2020passive}. 
 
-Over the past decade, medicinal chemistry campaigns have mapped key synthetic modifications that modulate cyclic peptide permeability, including backbone $N$-methylation~\cite{furukawa2016cell}, $\text{D}/\text{L}$ stereochemical inversion (chiral flips)~\cite{naylor2020stereochemical}, side-chain hydrophobic masking~\cite{taechalertpaisarn2022conformation}, and hybrid peptide--peptoid motifs~\cite{wang2022quantitative}. Despite these advances, experimental permeability profiling via the Parallel Artificial Membrane Permeability Assay (PAMPA) or cell-based Caco-2/RRCK assays is resource-intensive and low-throughput~\cite{kansy1998physicochemical}.
+Over the past decade, medicinal chemistry campaigns have mapped key synthetic modifications that modulate cyclic peptide permeability, including backbone $N$-methylation~\cite{furukawa2016passive}, $\text{D}/\text{L}$ stereochemical inversion (chiral flips)~\cite{naylor2018lipophilic}, side-chain hydrophobic masking~\cite{taechalertpaisarn2022new}, and hybrid peptide--peptoid motifs~\cite{wang2015exploring}. Despite these advances, experimental permeability profiling via the Parallel Artificial Membrane Permeability Assay (PAMPA) or cell-based Caco-2/RRCK assays is resource-intensive and low-throughput~\cite{kansy1998physicochemical}.
 
 Computational property prediction offers an attractive solution, yet applying conventional Machine Learning (ML) and Graph Neural Networks (GNNs) directly as scalar regressors ($\hat{y} = f(G)$) encounters three fundamental domain-specific bottlenecks:
 \begin{enumerate}
     \item \textbf{High-Dimensional Subtlety vs.\ Scalar Noise:} In lead-optimization campaigns, closely related analogs around a confirmed hit often differ by single atomic modifications (e.g., a single methyl group or a single stereocenter flip) that shift permeability by modest increments ($\Delta \log P_{\text{app}} \approx 0.1$--$0.3$). Conventional single-compound regressors produce absolute predictions on a global scale, where subtle SAR signals are easily corrupted by random prediction variance ($\text{MAE} \approx 0.12$).
     \item \textbf{Severe Inter-Laboratory Assay Offsets:} Cyclic peptide permeability datasets in the literature originate from distinct academic and industrial laboratories with differing experimental protocols (e.g., lipid composition, cosolvent concentration, shaking speed, incubation time)~\cite{liu2025cycpeptmpdb}. These operational differences introduce systematic baseline shifts ($\delta = \pm 0.5$ to $1.0\log P_{\text{app}}$) between datasets, confounding direct scalar training.
-    \item \textbf{Data Scarcity in Small Series:} Individual literature studies typically report modest, highly focused synthetic series ($N = 50$--$600$ peptides)~\cite{naylor2020stereochemical,taechalertpaisarn2022conformation,furukawa2016cell}. Single-molecule models frequently overfit or fail to generalize across distinct chemical families.
+    \item \textbf{Data Scarcity in Small Series:} Individual literature studies typically report modest, highly focused synthetic series ($N = 50$--$600$ peptides)~\cite{naylor2018lipophilic,taechalertpaisarn2022new,furukawa2016passive}. Single-molecule models frequently overfit or fail to generalize across distinct chemical families.
 \end{enumerate}
 
 To address data scarcity and error cancellation in small molecules, pairwise difference regression has gained traction. Tynes et al.\ introduced Pairwise Difference Regression (PADRE)~\cite{tynes2021pairwise}, and Fralish \& Reker established pairwise learning paradigms for molecular property prediction~\cite{fralish2026pairwise,gao2023deepdelta}. Pairwise models transform the learning task from predicting scalar values $y$ to predicting relational property differences $\Delta y_{ij} = y_i - y_j$ between pairs of molecules $(i, j)$, quadratically expanding effective training samples ($\mathcal{O}(N^2)$) and algebraically cancelling static baseline offsets~\cite{tynes2021pairwise}.
@@ -76,19 +76,17 @@ In this work, we present \textbf{MacroMMP}, the first domain-specific matched mo
     \item \textbf{Multi-Anchor Uncertainty Quantification:} We demonstrate that the variance of multi-anchor consensus predictions serves as a well-calibrated confidence score ($r = +0.155$, $p = 4.1 \times 10^{-29}$).
 \end{enumerate}
 
----
-
 \section*{Methods}
 
 \subsection*{Dataset Curation and Pre-processing}
-We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB~\cite{liu2025cycpeptmpdb}. Eventually, seven subsets were selected based on this standard~\cite{townsend2021conformation, kelly2021discovery, furukawa2016cell, faris2021permeability, wang2022quantitative, naylor2020stereochemical, taechalertpaisarn2022conformation}, with further details provided in Table~\ref{tab:dataset_summary}.
+We screened all subsets curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB~\cite{liu2025cycpeptmpdb}. Eventually, seven subsets were selected based on this standard~\cite{townsend2020passive, kelly2021geometrically, furukawa2016passive, faris2024membrane, wang2015exploring, naylor2018lipophilic, taechalertpaisarn2022new}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-Duplicates were identified by CycPeptMPDB's structurally unique identifier (SUI). Within a literature subset, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clipping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalertpaisarn). Across subsets, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 SUIs, 4 peptides, shared between Naylor and Wang).
+Duplicates were identified by CycPeptMPDB's structurally unique identifier (SUI). Within a literature subset, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clamping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalertpaisarn). Across subsets, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 SUIs, 4 peptides, shared between Naylor and Wang).
 
-The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clipped to $[-8, -4]$ and mapped to a zero-centered scale:
+The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$ and mapped to a zero-centered scale:
 \begin{equation}
     y \;=\; \log P_{\text{app}}^{\text{norm}}
-      \;=\; \tfrac{1}{2}\,\mathrm{clip}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
+      \;=\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
       \;\in\; [-1, 1]
 \end{equation}
 so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
@@ -102,16 +100,16 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \toprule
 \textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptide Nodes} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
 \midrule
-Townsend~\cite{townsend2021conformation} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
-Townsend~\cite{townsend2021conformation} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
-Kelly L1~\cite{kelly2021discovery} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
-Kelly L2, L3~\cite{kelly2021discovery} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
-Kelly L4~\cite{kelly2021discovery} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
-Furukawa~\cite{furukawa2016cell} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Faris~\cite{faris2021permeability} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
-Wang~\cite{wang2022quantitative} & 6 & Circular & 62 & 173 & 2.8\\
-Naylor~\cite{naylor2020stereochemical} & 6 & Circular & 54 & 602 & 11.1\\
-Taechalert.~\cite{taechalertpaisarn2022conformation} & 6 & Circular & 50 & 885 & 17.7\\
+Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
+Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
+Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
+Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
+Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
+Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
+Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
+Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
+Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
+Taechalert.~\cite{taechalertpaisarn2022new} & 6 & Circular & 50 & 885 & 17.7\\
 \midrule
 \textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}887} & 59.7 \\
 \bottomrule
@@ -142,14 +140,14 @@ We evaluate all models across 10 independent random splits with different random
 
 Once peptides are partitioned into training ($\mathcal{D}_{\text{train}}$), validation ($\mathcal{D}_{\text{val}}$), and test ($\mathcal{D}_{\text{test}}$) sets, the matched pairs divide into three regimes~\cite{tynes2021pairwise}:
 \begin{itemize}
-    \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$.
+    \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
     \item \textbf{Regime $R_3$ (Unseen--Unseen):} Both peptides are unseen, evaluated on validation ($R_3^{\text{val}}$, Val--Val) and test ($R_3^{\text{test}}$, Test--Test) splits.
 \end{itemize}
 
 \subsection*{Model Architecture: Single and Pair Modes}
 
-Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard 2D graph backbones, each from a different encoder family: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019chemprop}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2018how}; GraphGPS, a graph transformer with random-walk structural encodings (RWSE)~\cite{rampasek2022recipe}; and AttentiveFP, a graph attention network~\cite{xiong2019pushing}. Spanning these families keeps the comparison between single and pair mode from resting on any one encoder. Every backbone reads the peptide's 2D molecular graph, built from SMILES with RDKit~\cite{rdkit}; no 3D conformers are used. Chemprop uses its own atom and bond featurizer~\cite{heid2024chemprop}, while the other three use the OGB featurizer~\cite{hu2020ogb}. Both encode a per-atom chiral tag, so a $\text{D}/\text{L}$ flip changes the input graph, and both encode bond type, formal charge, hybridization and hydrogen count. GraphGPS additionally receives random-walk structural encodings of length 16.
+Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ denotes the output feature width of the backbone. We evaluate four standard 2D graph backbones, each from a different architecture family: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019chemprop}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2018how}; GraphGPS, a graph transformer with random-walk structural encodings (RWSE)~\cite{rampasek2022recipe}; and AttentiveFP, a graph attention network~\cite{xiong2019pushing}. Spanning these families keeps the comparison between single and pair mode from resting on any one backbone. Every backbone reads the peptide's 2D molecular graph, built from SMILES with RDKit~\cite{landrum2026rdkit}; no 3D conformers are used. Chemprop uses its own atom and bond featurizer~\cite{heid2024chemprop}, while the other three use the Open Graph Benchmark (OGB) featurizer~\cite{hu2020ogb}. Both encode a per-atom chiral tag, so a $\text{D}/\text{L}$ flip changes the input graph, and both encode bond type, formal charge, hybridization and hydrogen count. GraphGPS additionally receives random-walk structural encodings of length 16.
 
 In single mode, the model predicts the permeability of an individual peptide $i$ using a 3-layer MLP with layer widths $d \to 4d \to 4d \to 1$:
 \begin{equation}
@@ -165,6 +163,8 @@ which captures individual features, directional difference, and multiplicative i
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{ij}) - \text{MLP}(\mathbf{z}_{ji}) \right)
 \end{equation}
 using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$.
+
+Each backbone keeps the default settings of its reference implementation, namely Chemprop~\cite{heid2024chemprop}, the OGB virtual-node GIN baseline~\cite{hu2020ogb}, and the PyTorch Geometric~\cite{fey2019pyg} implementations of GraphGPS and AttentiveFP, except for the following changes. All backbones use a hidden dimension of $d = 128$, below the default of 300 for Chemprop and GIN-VN. GIN-VN uses 4 layers and dropout 0.2 instead of 5 and 0.5. GraphGPS and AttentiveFP have no single default configuration, so we set 4 layers with 4 attention heads and dropout 0.2 for GraphGPS, and 2 layers with 2 readout timesteps and dropout 0.2 for AttentiveFP. The prediction head uses dropout 0.2 in both modes.
 
 \begin{figure*}[t]
 \centering
@@ -206,11 +206,11 @@ where the pairwise censored residual $r_{ij}$ is:
 
 In single mode, data sampling operates on individual peptides: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
 
-In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the exact sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same shuffled order as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode. In very rare cases, a training peptide has no matched partner within the training set and therefore cannot serve as an anchor.
+In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same way as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode. In very rare cases, a training peptide has no matched partner within the training set and therefore cannot serve as an anchor.
 
 \subsection*{Training and Implementation Details}
 
-All backbones use a standardized hidden dimension of $d = 128$ and follow their canonical layer depths (3 message-passing steps for Chemprop, 4 layers for GIN-VN and GraphGPS, and 2 layers with 2 timesteps for AttentiveFP). Training uses the AdamW optimizer with peak learning rates set to each backbone's default ($3 \times 10^{-4}$ for GraphGPS and $10^{-3}$ for Chemprop, GIN-VN, and AttentiveFP). The learning rate warms up over two epochs, follows a cosine decay until epoch 1,000, and is then held at its final value. Mini-batch size is set to 50, and early stopping terminates training if validation loss fails to improve for 300 consecutive epochs (up to 5,000 maximum epochs).
+All backbones share Chemprop's default optimization recipe: Adam, with the learning rate warmed up over two epochs from $10^{-4}$ to a peak of $10^{-3}$ and then decayed to $10^{-4}$. We change the decay from exponential to cosine, reaching $10^{-4}$ at epoch 1,000 and holding it afterwards; for GraphGPS all three rates are lowered to $3 \times 10^{-5}$, $3 \times 10^{-4}$ and $3 \times 10^{-5}$. Mini-batch size is 50 instead of 64, and instead of a fixed 50 epochs, training runs for up to 5,000 epochs with early stopping when validation loss fails to improve for 300 consecutive epochs. Training uses random seed 42 in every split. Models are implemented in PyTorch 2.10 with Chemprop 2.2 and PyTorch Geometric 2.7, and molecules are parsed with RDKit 2026.03.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -234,8 +234,6 @@ To reconstruct absolute scalar permeability and quantify prediction uncertainty 
 \begin{equation}
     \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)}, \qquad \sigma_q = \sqrt{\frac{1}{|\mathcal{A}_q| - 1} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2}
 \end{equation}
-
----
 
 \section*{Results}
 
@@ -354,8 +352,6 @@ Figure~\ref{fig:uq_calibration} evaluates multi-anchor consensus variance as an 
 \end{itemize}
 This provides medicinal chemists with an actionable, data-driven confidence score without requiring Bayesian ensembles or dropout sampling.
 
----
-
 \section*{Discussion}
 
 By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that 2D fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
@@ -372,8 +368,6 @@ In real-world drug discovery campaigns where synthesis capacity is limited to 1-
     \item \textbf{Filter virtual libraries by consensus spread:} Discarding predictions with high predictive spread ($\sigma_q > 0.10\log$) removes over $60\%$ of high-error outliers.
 \end{enumerate}
 
----
-
 \section*{Conclusions}
 
 In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecular pair learning framework tailored for cyclic peptide passive membrane permeability optimization. By structuring paired comparisons over an interpretable 4-axis macrocyclic mutation graph, MacroMMP resolves the limitations of 2D fingerprint representations on macrocyclic sequence topology, stereochemistry, and $N$-methylation.
@@ -388,8 +382,6 @@ Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent 
 \end{enumerate}
 MacroMMP provides an accessible, reproducible, and chemically principled platform for computational macrocycle optimization.
 
----
-
 \section*{List of Abbreviations}
 \begin{itemize}
     \item \textbf{CP:} Cyclic Peptide
@@ -400,12 +392,12 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
     \item \textbf{GIN-VN:} Graph Isomorphism Network with Virtual Node
     \item \textbf{GraphGPS:} General Powerful Scalable Graph Transformer
     \item \textbf{RWSE:} Random Walk Structural Encodings
+    \item \textbf{OGB:} Open Graph Benchmark
     \item \textbf{SAR:} Structure--Activity Relationship
     \item \textbf{SUI:} Structurally Unique Identifier
+    \item \textbf{SMILES:} Simplified Molecular Input Line Entry System
     \item \textbf{MAE:} Mean Absolute Error
 \end{itemize}
-
----
 
 \section*{Declarations}
 
@@ -423,8 +415,6 @@ WL conceived the study, developed the methodology, implemented the models and ev
 
 \paragraph{Acknowledgements.}
 The authors thank the maintainers of the CycPeptMPDB database and the open-source cheminformatics community.
-
----
 
 \bibliographystyle{unsrt}
 \bibliography{references}
