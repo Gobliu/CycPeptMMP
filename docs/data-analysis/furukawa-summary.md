@@ -8,7 +8,7 @@ we have built from it.
 - Paper: Furukawa et al. 2016 (Lokey lab) — "Passive membrane permeability
   in cyclic peptomer scaffolds is robust to extensive variation in side
   chain functionality and backbone geometry."
-- SI: `papers/Furukawa_2016_si.pdf` (Schemes S1, S2 on page S4 give the
+- SI: `references/Furukawa_2016_si.pdf` (Schemes S1, S2 on page S4 give the
   split-pool synthesis layout for Library 1 and Library 2).
 - In CycPeptMPDB: rows where `Source == "2016_Furukawa"`. **688 peptides
   total.** All length 6, all head-to-tail amide cyclic

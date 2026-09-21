@@ -367,7 +367,7 @@ duplicates (Section 6).
   for per-source pair-graph construction
 - `docs/data-analysis/peptide-pair-graph-summary.md` -- existing
   per-source edge statistics (5-source pool)
-- `papers/jm2c00010_si_001.pdf` -- Taechalertpaisarn 2022 SI
+- `references/jm2c00010_si_001.pdf` -- Taechalertpaisarn 2022 SI
   documenting the Pye / Asn(Pyr) specialty chemistry
 - `scripts/data_analysis/build_taechalertpaisarn_pair_graph.py` --
   newest pair-graph builder following this dedup convention

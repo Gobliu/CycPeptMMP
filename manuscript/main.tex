@@ -126,7 +126,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many modifications occur at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) \le 3$, evaluated as the minimum over all $L$ cyclic rotations for circular head-to-tail peptides without an anchoring bridge unit, and by fixed positional alignment for lariats and bridged peptides; and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,887 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
+For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many modifications occur at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) \le 3$, evaluated as the minimum over all $L$ cyclic rotations for circular head-to-tail peptides without an anchoring bridge unit, and by fixed positional alignment for lariats (Kelly) and bridged peptides (Faris); and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,887 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
 
 \begin{figure*}[t]
 \centering
@@ -236,6 +236,29 @@ To reconstruct absolute scalar permeability and quantify prediction uncertainty 
 \end{equation}
 
 \section*{Results}
+
+\subsection*{Fragment-Based Matched Pairs Miss the Macrocyclic Transformations}
+
+The standard way to enumerate matched molecular pairs cuts each molecule at acyclic single bonds, indexes the result as a constant core plus a variable fragment, and pairs molecules that share a core~\cite{hussain2010computationally}. We ran that procedure over the same 5,426 peptides with RDKit's MMPA fragmenter~\cite{landrum2026rdkit}, keeping only same-source pairs whose variable fragment covers at most 40\% of the heavy atoms, and compared the result with the 4-axis mutation graph (Table~\ref{tab:fragment_mmp}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Fragment-based matched pairs against the 4-axis mutation graph.} Pairs are counted within a source. Recovery is the share of the graph's 323,887 pairs that fragmentation also finds; the last column counts pairs it proposes that the graph excludes. Single $\text{D}/\text{L}$ flips are the 7,678 graph pairs whose only edit is one stereocentre.}
+\label{tab:fragment_mmp}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Fragmentation} & \textbf{Cuts} & \textbf{Pairs} & \textbf{Recovery} & \textbf{$\text{D}/\text{L}$ flips} & \textbf{Not in graph}\\
+\midrule
+Stereochemistry kept & 2 & 16{,}774 & 5.2\% & 0 & 0\\
+Stereochemistry kept & 3 & 24{,}777 & 7.6\% & 0 & 0\\
+Stereochemistry stripped & 2 & 33{,}337 & 8.1\% & 0 & 7{,}005\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fragmentation recovers at most 7.6\% of the matched pairs. Every backbone bond of a macrocycle lies in the ring and is therefore not cut, so a shared core arises only when the edit sits on a side chain. It never recovers a single $\text{D}/\text{L}$ flip: with stereochemistry kept, the inverted peptide has a different core and no pair forms; with stereochemistry stripped, as the common pipelines do before fragmenting, the two peptides become identical and the pair is rejected for having no variable part. Stripping stereochemistry also creates 7,005 pairs the graph excludes, in which the real difference is a stereocentre that was deleted before pairing. A residue-level definition is therefore not a convenience here: it is what makes the dominant transformation in these libraries representable at all.
+
 
 \subsection*{Cross-Backbone Benchmark across 10 Random Splits}
 
