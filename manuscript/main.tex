@@ -94,7 +94,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by source size, smallest first, and each row is one disjoint subgraph. Kelly is split by lariat ring closure: its rings run from a threonine side chain at position 2, 3 or 4 onto the C-terminal residue 10 (HELM $n$:R3--10:R2), which are series L4, L2 with L3, and L1 of the original report. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by source size, smallest first, and each row is one disjoint subgraph. Kelly is split by lariat ring closure, given in the topology column as $n\!\to\!10$: the ring runs from a threonine side chain at position $n$ onto the C-terminal residue 10 (HELM $n$:R3--10:R2). L1--L4 are the series names of the original report; L2 and L3 share a closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -105,9 +105,9 @@ Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
 Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Kelly, $2\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
-Kelly, $3\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
-Kelly, $4\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
+Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
+Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
+Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
 Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
 \midrule
