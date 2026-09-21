@@ -94,22 +94,22 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Each row is one disjoint subgraph; Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by library size, smallest first; each row is one disjoint subgraph, and Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
 \textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptide Nodes} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
 \midrule
+Taechalert.~\cite{taechalertpaisarn2022new} & 6 & Circular & 50 & 885 & 17.7\\
+Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
+Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
+Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
+Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
+Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
+Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
+Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
 Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
-Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
-Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
-Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
-Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
-Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
-Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
-Taechalert.~\cite{taechalertpaisarn2022new} & 6 & Circular & 50 & 885 & 17.7\\
 \midrule
 \textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}887} & 59.7 \\
 \bottomrule
@@ -260,35 +260,37 @@ Stereochemistry stripped & 2 & 33{,}337 & 8.1\% & 0 & 7{,}005\\
 Fragmentation recovers at most 7.6\% of the matched pairs. Every backbone bond of a macrocycle lies in the ring and is therefore not cut, so a shared core arises only when the edit sits on a side chain. It never recovers a single $\text{D}/\text{L}$ flip: with stereochemistry kept, the inverted peptide has a different core and no pair forms; with stereochemistry stripped, as the common pipelines do before fragmenting, the two peptides become identical and the pair is rejected for having no variable part. Stripping stereochemistry also creates 7,005 pairs the graph excludes, in which the real difference is a stereocentre that was deleted before pairing. A residue-level definition is therefore not a convenience here: it is what makes the dominant transformation in these libraries representable at all.
 
 
-\subsection*{Cross-Backbone Benchmark across 10 Random Splits}
+\subsection*{No Overall Winner: the Pair Advantage Is Confined to the Smaller Libraries}
 
-Table~\ref{tab:cross_backbone} summarizes the performance comparison between single mode (direct scalar regression) and pair mode across all four GNN architectures over 10 independent random splits.
+Pooled over all seven libraries, neither mode is ahead: per-peptide errors differ by at most 0.011 log units in any backbone, and no difference reaches significance (Table~\ref{tab:library_split}, last row). Splitting the same predictions by library shows why. In the five libraries below 1,000 peptides, pair mode is ahead in every backbone, by 0.022 to 0.044 log units and in 8 to 10 of the 10 splits. In the two larger libraries it is behind, and Townsend alone accounts for that reversal. Ordering the rows by library size makes the transition visible: pair mode holds every significant cell up to Furukawa, the two modes tie on Kelly, and single mode holds every significant cell from Townsend on.
 
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Cross-Backbone Benchmark across 10 Random Splits on the 7-Source CycPeptMPDB Dataset.} Values report Mean $\pm$ Standard Deviation across 10 independent random splits. $p$-values are computed via two-tailed paired $t$-tests.}
-\label{tab:cross_backbone}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\caption{\textbf{Per-peptide error by library, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, mean $\pm$ standard deviation over the splits; lower is better. Libraries are ordered by size, smallest first, with their peptide counts in parentheses. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
+\label{tab:library_split}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
 \toprule
-\textbf{Architecture} & \textbf{Paradigm} & \textbf{Mode} & \textbf{$R_2$ MAE} & \textbf{$R_3$ MAE} & \textbf{$y_{\text{test}}$ MAE} & \textbf{Top-3 Overlap ($N \ge 10$)} \\
+& \multicolumn{2}{c}{\textbf{Chemprop}} & \multicolumn{2}{c}{\textbf{GIN-VN}} & \multicolumn{2}{c}{\textbf{GraphGPS}} & \multicolumn{2}{c}{\textbf{AttentiveFP}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+\textbf{Library} & Single & Pair & Single & Pair & Single & Pair & Single & Pair\\
 \midrule
-\multirow{2}{*}{\textbf{Chemprop}} & \multirow{2}{*}{D-MPNN} & Single & $0.1109 \pm 0.0044$ & $0.1580 \pm 0.0064$ & $0.1234 \pm 0.0035$ & $64.30\% \pm 4.47\%$ \\
- & & \textbf{Pair (Ours)} & $\mathbf{0.1115 \pm 0.0044}$ & $\mathbf{0.1543 \pm 0.0061}$ & $\mathbf{0.1184 \pm 0.0038}$ & $\mathbf{73.39\% \pm 2.06\%}$ ($p = 10^{-4}$) \\
+Taechalert.\ (50) & $0.348 \pm 0.087$ & $0.276 \pm 0.099$ & $0.420 \pm 0.104$ & $\mathbf{0.324 \pm 0.090}$ & $0.297 \pm 0.085$ & $0.259 \pm 0.103$ & $0.396 \pm 0.104$ & $0.405 \pm 0.117$\\
+Naylor (54) & $0.315 \pm 0.096$ & $\mathbf{0.227 \pm 0.032}$ & $0.248 \pm 0.073$ & $\mathbf{0.193 \pm 0.068}$ & $0.265 \pm 0.071$ & $\mathbf{0.199 \pm 0.077}$ & $0.328 \pm 0.135$ & $\mathbf{0.235 \pm 0.070}$\\
+Wang (62) & $0.401 \pm 0.133$ & $0.419 \pm 0.213$ & $0.505 \pm 0.144$ & $0.449 \pm 0.187$ & $0.480 \pm 0.127$ & $0.392 \pm 0.144$ & $0.481 \pm 0.162$ & $0.471 \pm 0.191$\\
+Faris (234) & $0.365 \pm 0.036$ & $\mathbf{0.287 \pm 0.042}$ & $0.465 \pm 0.053$ & $\mathbf{0.401 \pm 0.067}$ & $0.382 \pm 0.078$ & $0.345 \pm 0.049$ & $0.525 \pm 0.106$ & $0.494 \pm 0.062$\\
+Furukawa (670) & $0.167 \pm 0.012$ & $0.163 \pm 0.017$ & $0.201 \pm 0.028$ & $\mathbf{0.171 \pm 0.025}$ & $0.180 \pm 0.028$ & $\mathbf{0.156 \pm 0.024}$ & $0.247 \pm 0.020$ & $\mathbf{0.230 \pm 0.027}$\\
 \midrule
-\multirow{2}{*}{\textbf{GIN-VN}} & \multirow{2}{*}{Graph Isomorphism} & Single & $0.1209 \pm 0.0070$ & $0.1724 \pm 0.0090$ & $0.1334 \pm 0.0065$ & $67.41\% \pm 5.01\%$ \\
- & & \textbf{Pair (Ours)} & $\mathbf{0.1178 \pm 0.0071}$ & $\mathbf{0.1668 \pm 0.0099}$ & $\mathbf{0.1285 \pm 0.0058}$ & $\mathbf{76.64\% \pm 3.79\%}$ ($p = 10^{-4}$) \\
+\textbf{Small ($<$1{,}000)} & $0.237 \pm 0.015$ & $\mathbf{0.208 \pm 0.017}$ & $0.284 \pm 0.018$ & $\mathbf{0.240 \pm 0.025}$ & $0.246 \pm 0.021$ & $\mathbf{0.213 \pm 0.020}$ & $0.327 \pm 0.020$ & $0.305 \pm 0.016$\\
+Kelly (1{,}396) & $0.253 \pm 0.027$ & $0.250 \pm 0.028$ & $0.284 \pm 0.028$ & $0.272 \pm 0.023$ & $0.269 \pm 0.023$ & $0.259 \pm 0.027$ & $0.337 \pm 0.020$ & $0.323 \pm 0.022$\\
+Townsend (2{,}960) & $\mathbf{0.278 \pm 0.018}$ & $0.310 \pm 0.020$ & $\mathbf{0.310 \pm 0.017}$ & $0.341 \pm 0.023$ & $0.279 \pm 0.021$ & $0.291 \pm 0.015$ & $\mathbf{0.313 \pm 0.032}$ & $0.339 \pm 0.024$\\
 \midrule
-\multirow{2}{*}{\textbf{GraphGPS}} & \multirow{2}{*}{Transformer + RWSE} & Single & $0.1172 \pm 0.0060$ & $0.1672 \pm 0.0088$ & $0.1282 \pm 0.0055$ & $73.47\% \pm 5.64\%$ \\
- & & \textbf{Pair (Ours)} & $\mathbf{0.1091 \pm 0.0061}$ & $\mathbf{0.1566 \pm 0.0084}$ & $\mathbf{0.1188 \pm 0.0049}$ & $\mathbf{80.53\% \pm 2.95\%}$ ($p < 10^{-3}$) \\
+\textbf{Large ($\ge$1{,}000)} & $\mathbf{0.270 \pm 0.010}$ & $0.290 \pm 0.017$ & $\mathbf{0.302 \pm 0.016}$ & $0.318 \pm 0.018$ & $0.276 \pm 0.018$ & $0.281 \pm 0.012$ & $\mathbf{0.321 \pm 0.024}$ & $0.334 \pm 0.015$\\
 \midrule
-\multirow{2}{*}{\textbf{AttentiveFP}} & \multirow{2}{*}{Graph Attention} & Single & $0.1316 \pm 0.0064$ & $0.1841 \pm 0.0081$ & $0.1428 \pm 0.0037$ & $58.88\% \pm 5.02\%$ \\
- & & \textbf{Pair (Ours)} & $0.1431 \pm 0.0066$ & $0.1879 \pm 0.0104$ & $0.1431 \pm 0.0071$ & $\mathbf{63.93\% \pm 4.40\%}$ ($p = 0.011$) \\
+All seven & $0.263 \pm 0.009$ & $0.274 \pm 0.014$ & $0.298 \pm 0.013$ & $0.303 \pm 0.014$ & $0.270 \pm 0.017$ & $0.268 \pm 0.011$ & $0.322 \pm 0.019$ & $0.328 \pm 0.012$\\
 \bottomrule
 \end{tabular*}
 \end{table*}
-
-Across message passing (Chemprop), isomorphism (GIN-VN), and graph transformers (GraphGPS), pair mode consistently achieves lower predictive errors on unseen test pairs ($R_3$ MAE reduced by $2.4\%$ to $6.3\%$, $p < 0.01$) and reconstructed scalar properties ($y_{\text{test}}$ MAE, $p < 0.005$). In AttentiveFP, while pair scalar MAE remains comparable ($0.1428$ vs.\ $0.1431$), Top-3 retrieval improves significantly ($58.88\% \to 63.93\%$, $p = 0.011$).
 
 \subsection*{Lead-Optimization Hit Retrieval vs.\ Global Spearman Correlation}
 
