@@ -253,7 +253,7 @@ Pooled over all seven libraries, neither mode is ahead: per-peptide errors diffe
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Per-peptide error by library, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, mean $\pm$ standard deviation over the splits; lower is better. Libraries are ordered by size, smallest first, with their peptide counts in parentheses. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
+\caption{\textbf{Per-peptide error by library, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, each library gives the mean on the first line and the standard deviation over the 10 splits on the second; lower is better. Libraries are ordered by size, smallest first, with their peptide counts in parentheses. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
 \label{tab:library_split}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
 \toprule
@@ -261,19 +261,29 @@ Pooled over all seven libraries, neither mode is ahead: per-peptide errors diffe
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
 \textbf{Library} & Single & Pair & Single & Pair & Single & Pair & Single & Pair\\
 \midrule
-Taechalert.\ (50) & $0.348 \pm 0.087$ & $0.276 \pm 0.099$ & $0.420 \pm 0.104$ & $\mathbf{0.324 \pm 0.090}$ & $0.297 \pm 0.085$ & $0.259 \pm 0.103$ & $0.396 \pm 0.104$ & $0.405 \pm 0.117$\\
-Naylor (54) & $0.315 \pm 0.096$ & $\mathbf{0.227 \pm 0.032}$ & $0.248 \pm 0.073$ & $\mathbf{0.193 \pm 0.068}$ & $0.265 \pm 0.071$ & $\mathbf{0.199 \pm 0.077}$ & $0.328 \pm 0.135$ & $\mathbf{0.235 \pm 0.070}$\\
-Wang (62) & $0.401 \pm 0.133$ & $0.419 \pm 0.213$ & $0.505 \pm 0.144$ & $0.449 \pm 0.187$ & $0.480 \pm 0.127$ & $0.392 \pm 0.144$ & $0.481 \pm 0.162$ & $0.471 \pm 0.191$\\
-Faris (234) & $0.365 \pm 0.036$ & $\mathbf{0.287 \pm 0.042}$ & $0.465 \pm 0.053$ & $\mathbf{0.401 \pm 0.067}$ & $0.382 \pm 0.078$ & $0.345 \pm 0.049$ & $0.525 \pm 0.106$ & $0.494 \pm 0.062$\\
-Furukawa (670) & $0.167 \pm 0.012$ & $0.163 \pm 0.017$ & $0.201 \pm 0.028$ & $\mathbf{0.171 \pm 0.025}$ & $0.180 \pm 0.028$ & $\mathbf{0.156 \pm 0.024}$ & $0.247 \pm 0.020$ & $\mathbf{0.230 \pm 0.027}$\\
+Taechalert.\ (50) & $0.348$ & $0.276$ & $0.420$ & $\mathbf{0.324}$ & $0.297$ & $0.259$ & $0.396$ & $0.405$\\
+ & {\scriptsize $\pm0.087$} & {\scriptsize $\pm0.099$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.090$} & {\scriptsize $\pm0.085$} & {\scriptsize $\pm0.103$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.117$}\\[2pt]
+Naylor (54) & $0.315$ & $\mathbf{0.227}$ & $0.248$ & $\mathbf{0.193}$ & $0.265$ & $\mathbf{0.199}$ & $0.328$ & $\mathbf{0.235}$\\
+ & {\scriptsize $\pm0.096$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.073$} & {\scriptsize $\pm0.068$} & {\scriptsize $\pm0.071$} & {\scriptsize $\pm0.077$} & {\scriptsize $\pm0.135$} & {\scriptsize $\pm0.070$}\\[2pt]
+Wang (62) & $0.401$ & $0.419$ & $0.505$ & $0.449$ & $0.480$ & $0.392$ & $0.481$ & $0.471$\\
+ & {\scriptsize $\pm0.133$} & {\scriptsize $\pm0.213$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.187$} & {\scriptsize $\pm0.127$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.162$} & {\scriptsize $\pm0.191$}\\[2pt]
+Faris (234) & $0.365$ & $\mathbf{0.287}$ & $0.465$ & $\mathbf{0.401}$ & $0.382$ & $0.345$ & $0.525$ & $0.494$\\
+ & {\scriptsize $\pm0.036$} & {\scriptsize $\pm0.042$} & {\scriptsize $\pm0.053$} & {\scriptsize $\pm0.067$} & {\scriptsize $\pm0.078$} & {\scriptsize $\pm0.049$} & {\scriptsize $\pm0.106$} & {\scriptsize $\pm0.062$}\\[2pt]
+Furukawa (670) & $0.167$ & $0.163$ & $0.201$ & $\mathbf{0.171}$ & $0.180$ & $\mathbf{0.156}$ & $0.247$ & $\mathbf{0.230}$\\
+ & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.027$}\\[2pt]
 \midrule
-\textbf{Small ($<$1{,}000)} & $0.237 \pm 0.015$ & $\mathbf{0.208 \pm 0.017}$ & $0.284 \pm 0.018$ & $\mathbf{0.240 \pm 0.025}$ & $0.246 \pm 0.021$ & $\mathbf{0.213 \pm 0.020}$ & $0.327 \pm 0.020$ & $0.305 \pm 0.016$\\
-Kelly (1{,}396) & $0.253 \pm 0.027$ & $0.250 \pm 0.028$ & $0.284 \pm 0.028$ & $0.272 \pm 0.023$ & $0.269 \pm 0.023$ & $0.259 \pm 0.027$ & $0.337 \pm 0.020$ & $0.323 \pm 0.022$\\
-Townsend (2{,}960) & $\mathbf{0.278 \pm 0.018}$ & $0.310 \pm 0.020$ & $\mathbf{0.310 \pm 0.017}$ & $0.341 \pm 0.023$ & $0.279 \pm 0.021$ & $0.291 \pm 0.015$ & $\mathbf{0.313 \pm 0.032}$ & $0.339 \pm 0.024$\\
+\textbf{Small ($<$1{,}000)} & $0.237$ & $\mathbf{0.208}$ & $0.284$ & $\mathbf{0.240}$ & $0.246$ & $\mathbf{0.213}$ & $0.327$ & $0.305$\\
+ & {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.016$}\\[2pt]
+Kelly (1{,}396) & $0.253$ & $0.250$ & $0.284$ & $0.272$ & $0.269$ & $0.259$ & $0.337$ & $0.323$\\
+ & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.022$}\\[2pt]
+Townsend (2{,}960) & $\mathbf{0.278}$ & $0.310$ & $\mathbf{0.310}$ & $0.341$ & $0.279$ & $0.291$ & $\mathbf{0.313}$ & $0.339$\\
+ & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.024$}\\[2pt]
 \midrule
-\textbf{Large ($\ge$1{,}000)} & $\mathbf{0.270 \pm 0.010}$ & $0.290 \pm 0.017$ & $\mathbf{0.302 \pm 0.016}$ & $0.318 \pm 0.018$ & $0.276 \pm 0.018$ & $0.281 \pm 0.012$ & $\mathbf{0.321 \pm 0.024}$ & $0.334 \pm 0.015$\\
+\textbf{Large ($\ge$1{,}000)} & $\mathbf{0.270}$ & $0.290$ & $\mathbf{0.302}$ & $0.318$ & $0.276$ & $0.281$ & $\mathbf{0.321}$ & $0.334$\\
+ & {\scriptsize $\pm0.010$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.016$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.015$}\\[2pt]
 \midrule
-All seven & $0.263 \pm 0.009$ & $0.274 \pm 0.014$ & $0.298 \pm 0.013$ & $0.303 \pm 0.014$ & $0.270 \pm 0.017$ & $0.268 \pm 0.011$ & $0.322 \pm 0.019$ & $0.328 \pm 0.012$\\
+All seven & $0.263$ & $0.274$ & $0.298$ & $0.303$ & $0.270$ & $0.268$ & $0.322$ & $0.328$\\
+ & {\scriptsize $\pm0.009$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.013$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.011$} & {\scriptsize $\pm0.019$} & {\scriptsize $\pm0.012$}\\[2pt]
 \bottomrule
 \end{tabular*}
 \end{table*}
