@@ -127,40 +127,6 @@ def compute_brier_score(
     return float(np.mean((prob_pred - prob_true) ** 2))
 
 
-def compute_hit_at_k(
-    pred: np.ndarray,
-    true: np.ndarray,
-    k: int,
-) -> float:
-    """Fraction of the predicted top-k that lie in the true top-k, ties averaged out.
-
-    Ties in ``true`` are common here: clipped peptides share the assay floor
-    or ceiling, and interior duplicates repeat exact values. When the k-th
-    largest true value is tied, the true top-k is ambiguous, and breaking the
-    tie by array position would make the score depend on row order. The score
-    is therefore the expectation over all tie orderings: a candidate strictly
-    above the boundary value counts 1, and a candidate tied at it counts
-    ``slots_left / tie_size``, its probability of landing in a randomly
-    tie-broken top-k. With no tie at the boundary this is the plain overlap.
-    A model cannot be rewarded for ordering candidates the assay could not
-    order: with candidates A 0.8, B 0.5 and four at the floor, k=3, the best
-    reachable score is (1 + 1 + 1/4) / 3. Ties in ``pred`` are broken by
-    position; predictions are continuous and do not tie in practice.
-    """
-    pred = np.asarray(pred, dtype=np.float64)
-    true = np.asarray(true, dtype=np.float64)
-    n = len(pred)
-    if n == 0 or k <= 0:
-        return float("nan")
-    k = min(k, n)
-    top_pred = np.argsort(-pred, kind="stable")[:k]
-    boundary = np.sort(true)[::-1][k - 1]
-    tied = np.isclose(true, boundary)
-    above = (true > boundary) & ~tied
-    weight = (k - above.sum()) / tied.sum()
-    return float((above[top_pred].sum() + weight * tied[top_pred].sum()) / k)
-
-
 def compute_pr_auc(
     pred: np.ndarray,
     true: np.ndarray,
