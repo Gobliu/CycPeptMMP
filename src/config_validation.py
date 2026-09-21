@@ -37,7 +37,7 @@ def validate_config(cfg: Any) -> None:
       backbone: kind in _BACKBONE_KINDS + matching per-kind block
       head:     kind in _HEAD_KINDS, dropout
       training: seed, batch_size, warmup_epochs, init_lr, max_lr,
-                final_lr, max_epochs, patience
+                final_lr, lr_cosine_epochs, max_epochs, patience
     """
     if not isinstance(cfg, dict):
         raise TypeError(f"Top-level config: expected mapping, got {type(cfg).__name__}")
@@ -110,6 +110,12 @@ def _validate_data_common(d: dict) -> None:
                 f"data.sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; "
                 f"got {cfg['pair_dist_cutoff']}"
             )
+    # Optional held-out library (leave-one-source-out). null/absent == off.
+    if d.get("held_out_source") is not None and not isinstance(d["held_out_source"], str):
+        raise ValueError(
+            f"data.held_out_source must be a Source string or null; got {d['held_out_source']!r}"
+        )
+
     # Optional out-range edge filter for Pair training. null/absent == off.
     if d.get("clamp_min_absdiff") is not None:
         v = d["clamp_min_absdiff"]
@@ -255,24 +261,21 @@ def _validate_training(t: dict) -> None:
         ebs = _require(t, "eval_batch_size", "training", int)
         if ebs <= 0:
             raise ValueError(f"training.eval_batch_size must be > 0; got {ebs}")
-    # Optional: LR cosine decay horizon, decoupled from max_epochs (the early-stop
-    # cap). Absent => equals max_epochs (plain warmup+cosine). When present it must
-    # be a positive int <= max_epochs (cosine over lr_cosine_epochs, then hold
-    # final_lr to the cap).
-    if "lr_cosine_epochs" in t:
-        lce = _require(t, "lr_cosine_epochs", "training", int)
-        if lce <= 0 or lce > t["max_epochs"]:
-            raise ValueError(
-                f"training.lr_cosine_epochs must be in 1..max_epochs ({t['max_epochs']}); got {lce}"
-            )
+    # LR cosine decay horizon, decoupled from max_epochs (the early-stop cap):
+    # cosine over lr_cosine_epochs, then hold final_lr to the cap. Required, with
+    # no fallback to max_epochs, so a config that forgot it fails here instead of
+    # silently running a different schedule. Must be a positive int <= max_epochs.
+    lce = _require(t, "lr_cosine_epochs", "training", int)
+    if lce <= 0 or lce > t["max_epochs"]:
+        raise ValueError(
+            f"training.lr_cosine_epochs must be in 1..max_epochs ({t['max_epochs']}); got {lce}"
+        )
     # The cosine phase must get at least one epoch after warmup, or the
     # schedule degenerates silently (a "cosine over -1 epochs").
-    cosine_horizon = t.get("lr_cosine_epochs", t["max_epochs"])
-    if t["warmup_epochs"] < 0 or t["warmup_epochs"] >= cosine_horizon:
+    if t["warmup_epochs"] < 0 or t["warmup_epochs"] >= lce:
         raise ValueError(
-            f"training.warmup_epochs ({t['warmup_epochs']}) must be in 0..{cosine_horizon - 1} "
-            f"so the cosine phase (over lr_cosine_epochs, or max_epochs when unset) keeps at "
-            "least one epoch"
+            f"training.warmup_epochs ({t['warmup_epochs']}) must be in 0..{lce - 1} "
+            f"so the cosine phase (over lr_cosine_epochs) keeps at least one epoch"
         )
     # Optional: pin the run directory index; 0 is a valid choice. Absent => the
     # next free run_<n> under paths.experiments_dir.

@@ -1,14 +1,15 @@
 # LOSO pilot: Faris held out as test, Chemprop, pair mode, 1 seed.
-# Split column strat_split_0 of the LOSO CSV (built by scripts/preprocessing/build_loso_split.py).
+# Roles come from strat_split_<k> of the master CSV, remapped by data.held_out_source.
 mode: pair
 run_name: loso_faris_pair_chemprop
 experiments_dir: experiments/loso_faris_pair_chemprop
 splits: [0]
 
 paths:
-  split_csv: data/CycPeptMPDB-4D_7sources_loso_faris.csv
+  split_csv: data/CycPeptMPDB-4D_7sources.csv
 
 data:
+  held_out_source: 2024_Faris   # whole library is test; other sources' val+test become val
   sources:
     kelly:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl

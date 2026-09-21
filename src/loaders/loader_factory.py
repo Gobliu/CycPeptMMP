@@ -40,6 +40,7 @@ def build_pair_loader(cfg: dict, repo_root: Path):
     split_csv = _resolve_split_csv(cfg, repo_root)
     sources = _resolve_sources(cfg, repo_root)
     clamp_min_absdiff = cfg["data"].get("clamp_min_absdiff")
+    held_out_source = cfg["data"].get("held_out_source")
 
     if modality == "chemprop":
         from src.loaders.chemprop_loader import ChempropLoader
@@ -48,6 +49,7 @@ def build_pair_loader(cfg: dict, repo_root: Path):
             split_k=cfg["data"]["split_k"],
             sources=sources,
             clamp_min_absdiff=clamp_min_absdiff,
+            held_out_source=held_out_source,
         )
     if modality == "pyg":
         from src.loaders.pyg_loader import PyGLoader
@@ -57,6 +59,7 @@ def build_pair_loader(cfg: dict, repo_root: Path):
             rwse_walk_length=_rwse_walk_length(cfg),
             sources=sources,
             clamp_min_absdiff=clamp_min_absdiff,
+            held_out_source=held_out_source,
         )
     raise ValueError(f"no pair loader registered for modality {modality!r}")
 
@@ -73,6 +76,7 @@ def build_single_loader(
     """
     modality = _modality(cfg)
     split_csv = _resolve_split_csv(cfg, repo_root)
+    held_out_source = cfg["data"].get("held_out_source")
 
     if modality == "chemprop":
         from src.loaders.chemprop_loader import ChempropLoader
@@ -81,6 +85,7 @@ def build_single_loader(
             split_k=cfg["data"]["split_k"],
             target_col="PAMPA_norm",
             allowed_pids=allowed_pids,
+            held_out_source=held_out_source,
         )
     if modality == "pyg":
         from src.loaders.pyg_loader import PyGLoader
@@ -90,6 +95,7 @@ def build_single_loader(
             target_col="PAMPA_norm",
             rwse_walk_length=_rwse_walk_length(cfg),
             allowed_pids=allowed_pids,
+            held_out_source=held_out_source,
         )
     raise ValueError(f"no single loader registered for modality {modality!r}")
 

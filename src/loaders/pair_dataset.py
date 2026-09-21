@@ -147,6 +147,7 @@ def load_edge_pools(
     split_k: int,
     featurized_pids: set[int] | None = None,
     clamp_min_absdiff: float | None = None,
+    held_out_source: str | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[int, str]]:
     """Load multi-source pair-graph PKLs + bucket edges by regime.
 
@@ -165,6 +166,9 @@ def load_edge_pools(
                     same-end pairs (observed difference 0, direction unknown) and
                     clipped pairs whose difference sits inside measurement noise,
                     and keeps opposite-end pairs (difference 2, direction certain).
+        held_out_source: optional library to hold out. When set, roles are
+                    remapped by ``held_out_roles``: that library becomes test
+                    and every other peptide is train or val.
 
     Returns:
         edge_pools     : {regime -> edge DataFrame} for the 5 usable regimes.
@@ -178,6 +182,9 @@ def load_edge_pools(
     role_col = f"strat_split_{split_k}"
     if role_col not in peptides.columns:
         raise KeyError(f"split csv missing column {role_col!r}")
+    if held_out_source is not None:
+        from src.loaders.peptide_table import held_out_roles
+        peptides[role_col] = held_out_roles(peptides, role_col, held_out_source)
     roles: dict[int, str] = dict(
         zip(peptides["CycPeptMPDB_ID"].astype(int), peptides[role_col])
     )

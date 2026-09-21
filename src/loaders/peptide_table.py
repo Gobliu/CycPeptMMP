@@ -20,6 +20,28 @@ import pandas as pd
 import torch
 
 
+
+def held_out_roles(peptides: pd.DataFrame, split_col: str, held_out_source: str) -> pd.Series:
+    """Roles for a held-out-library run, derived from a random split column.
+
+    Every peptide of ``held_out_source`` becomes ``test``. In every other
+    source ``train`` stays ``train`` while ``val`` and ``test`` both become
+    ``val``, so the only peptides ever scored as test are the held-out
+    library's, and no peptide is discarded. Running k = 0..9 therefore gives
+    ten train/validation partitions of the same held-out experiment.
+    """
+    if "Source" not in peptides.columns:
+        raise KeyError("split csv missing 'Source'; needed to hold out a library")
+    held_out = peptides["Source"] == held_out_source
+    if not held_out.any():
+        raise ValueError(
+            f"held_out_source {held_out_source!r} matches no row; "
+            f"known: {sorted(set(peptides['Source']))}"
+        )
+    roles = peptides[split_col].where(peptides[split_col] == "train", "val")
+    return roles.where(~held_out, "test")
+
+
 class PeptideTable:
     """Loads and manages peptide split metadata, role partitions, and regression targets.
 
@@ -49,6 +71,7 @@ class PeptideTable:
         split_k: int,
         target_col: str | None = None,
         allowed_pids: Set[int] | None = None,
+        held_out_source: str | None = None,
     ) -> None:
         if not 0 <= split_k <= 9:
             raise ValueError(f"split_k must be in 0..9, got {split_k}")
@@ -90,6 +113,10 @@ class PeptideTable:
         if bad_roles:
             raise ValueError(f"unexpected role values in {split_col}: {bad_roles}")
 
+        if held_out_source is not None:
+            peptides[split_col] = held_out_roles(peptides, split_col, held_out_source)
+
+        self.held_out_source = held_out_source
         self.split_k = split_k
         self.split_csv = split_csv
         self.target_col = target_col

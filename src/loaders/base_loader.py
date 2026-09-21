@@ -31,6 +31,7 @@ class PeptideLoader(ABC):
                 split_k=table.split_k,
                 featurized_pids=set(table.all_pids),
                 clamp_min_absdiff=clamp_min_absdiff,
+                held_out_source=table.held_out_source,
             )
 
     @property

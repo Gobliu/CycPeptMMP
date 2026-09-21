@@ -62,12 +62,14 @@ class PyGLoader(PeptideLoader):
         sources: dict[str, dict] | None = None,
         allowed_pids: Set[int] | None = None,
         clamp_min_absdiff: float | None = None,
+        held_out_source: str | None = None,
     ) -> None:
         table = PeptideTable(
             split_csv=split_csv,
             split_k=split_k,
             target_col=target_col,
             allowed_pids=allowed_pids,
+            held_out_source=held_out_source,
         )
 
         logging.info(
