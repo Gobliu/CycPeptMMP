@@ -103,11 +103,11 @@ def _validate_data_common(d: dict) -> None:
             )
         if "pair_dist_cutoff" not in cfg or not isinstance(cfg["pair_dist_cutoff"], int):
             raise ValueError(
-                f"data.sources[{name!r}].pair_dist_cutoff must be an int (1, 2, or 3)"
+                f"data.sources[{name!r}].pair_dist_cutoff must be an int in 1..10"
             )
-        if cfg["pair_dist_cutoff"] not in (1, 2, 3):
+        if cfg["pair_dist_cutoff"] not in range(1, 11):
             raise ValueError(
-                f"data.sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; "
+                f"data.sources[{name!r}].pair_dist_cutoff must be in 1..10; "
                 f"got {cfg['pair_dist_cutoff']}"
             )
     # Optional held-out library (leave-one-source-out). null/absent == off.

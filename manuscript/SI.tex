@@ -1,0 +1,58 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\title{\textbf{Supplementary Information}\\[4pt]
+\large Macrocyclic Matched Molecular Pairs: Resolving Lead-Optimization Structure--Activity Landscapes and Assay Calibration Shifts for Cyclic Peptide Permeability}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Single versus pair mode, by source}
+
+Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, four backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the mean of the per-source MAEs in the group, each source weighted equally; All seven, pooled, scores every test pair or peptide together. Sources are ordered by size, smallest first.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs, by source.} Each pair joins a training peptide, whose measured value is known, to an unseen test peptide. Pair mode predicts the difference directly; single mode subtracts its prediction for the test peptide from the anchor's measured value, so its error on a pair equals its error on the test peptide.}
+\label{tab:si_r2_by_source}
+\input{tables/si_r2_by_source.tex}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits, one or two pairs each, so its row is over those five splits, its paired test cannot reach $p < 0.05$, and it drops out of the Small sources mean in the other five splits. Naylor and Taechalertpaisarn have 6 and 12 such pairs per split on average.}
+\label{tab:si_r3_by_source}
+\input{tables/si_r3_by_source.tex}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on test peptides, by source.} One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference).}
+\label{tab:si_ytest_by_source}
+\input{tables/si_ytest_by_source.tex}
+\end{table}
+
+\end{document}

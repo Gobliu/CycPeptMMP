@@ -1,0 +1,188 @@
+"""Single versus pair mode tables for the manuscript and the SI.
+
+Writes four LaTeX tabular bodies into ``manuscript/tables/``; the captions and
+labels stay in ``main.tex`` and ``SI.tex``, which ``\\input`` these files.
+
+  single_vs_pair_summary.tex   main text: three blocks (R2 test pairs, R3 test
+                               pairs, test peptides), each with Small sources,
+                               Kelly, Townsend and All seven.
+  si_r2_by_source.tex          SI: every source for R2 test pairs.
+  si_r3_by_source.tex          SI: every source for R3 test pairs.
+  si_ytest_by_source.tex       SI: every source for test peptides.
+
+Every cell is the in-range MAE in log P_app units (PAMPA_norm error times two),
+mean over the 10 splits on the first line and standard deviation on the second.
+The better mode is bold where a two-sided paired Wilcoxon signed-rank test
+over the splits gives p < 0.05.
+
+Summary rows, as defined in the Methods:
+  Small / Large sources   mean of the per-source MAEs in the group, each source
+                          weighted equally, computed split by split. A source
+                          with no in-range pair in a split (Wang in R3, 5 of
+                          10 splits) drops out of that split's mean.
+  All seven, pooled       every test pair or peptide in one pool: the
+                          whole-benchmark figure from ``perf_metrics.csv``.
+"""
+
+import pathlib
+
+import numpy as np
+import pandas as pd
+from scipy.stats import wilcoxon
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+
+BACKBONES = [
+    ("Chemprop",    "chemprop2d_7sources_h1024_cos1000"),
+    ("GIN-VN",      "gin_vn_7sources_h1024_cos1000"),
+    ("GraphGPS",    "graphgps_lr3e4_7sources_h1024_cos1000"),
+    ("AttentiveFP", "attentivefp_7sources_h1024_cos1000"),
+]
+SMALL = [("taechalertpaisarn", "Taechalert."), ("naylor", "Naylor"), ("wang", "Wang"),
+         ("faris", "Faris"), ("furukawa", "Furukawa")]
+LARGE = [("kelly", "Kelly"), ("townsend", "Townsend")]
+LEVELS = {
+    "r2":    ("delta", "R2_test"),
+    "r3":    ("delta", "R3_test"),
+    "ytest": ("y", None),
+}
+N_SPLITS = 10
+NORM_TO_LOGP = 2.0
+SMALL_LABEL = r"\textbf{Small sources}"
+SMALL_NOTE = r"{\scriptsize ($<$1{,}000 peptides)}"
+LARGE_LABEL = r"\textbf{Large sources}"
+LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
+ALL_LABEL = r"\textbf{All seven, pooled}"
+
+
+def write_all_tables(out_dir: pathlib.Path) -> None:
+    """Build every table body and write it next to the manuscript."""
+    maes = {level: load_level(level) for level in LEVELS}
+
+    summary_blocks = [
+        (r"$R_2^{\text{test}}$ pairs: training anchor and unseen peptide", maes["r2"]),
+        (r"$R_3^{\text{test}}$ pairs: both peptides unseen", maes["r3"]),
+        (r"Test peptides: one value per peptide, anchor-averaged in pair mode", maes["ytest"]),
+    ]
+    write(out_dir / "single_vs_pair_summary.tex", summary_table(summary_blocks))
+    for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
+        write(out_dir / f"{name}.tex", by_source_table(maes[level]))
+
+
+def summary_table(blocks: list) -> str:
+    """Three blocks of four rows: small sources, Kelly, Townsend, all pooled."""
+    lines = table_header()
+    for title, mae in blocks:
+        lines.append(r"\midrule")
+        lines.append(rf"\multicolumn{{9}}{{@{{}}l}}{{\textit{{{title}}}}}\\[2pt]")
+        lines += row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
+        lines += row("Kelly", "", source_vectors(mae, "kelly"))
+        lines += row("Townsend", "", source_vectors(mae, "townsend"))
+        lines += row(ALL_LABEL, "", source_vectors(mae, "all"))
+    lines += [r"\bottomrule", r"\end{tabular*}"]
+    return "\n".join(lines) + "\n"
+
+
+def by_source_table(mae: pd.DataFrame) -> str:
+    """Table 3's layout: each small source, their mean, each large source, their mean, all pooled."""
+    lines = table_header() + [r"\midrule"]
+    for key, label in SMALL:
+        lines += row(label, "", source_vectors(mae, key))
+    lines += [r"\midrule"] + row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
+    lines += [r"\midrule"]
+    for key, label in LARGE:
+        lines += row(label, "", source_vectors(mae, key))
+    lines += [r"\midrule"] + row(LARGE_LABEL, LARGE_NOTE, group_vectors(mae, [k for k, _ in LARGE]))
+    lines += [r"\midrule"] + row(ALL_LABEL, "", source_vectors(mae, "all"))
+    lines += [r"\bottomrule", r"\end{tabular*}"]
+    return "\n".join(lines) + "\n"
+
+
+def table_header() -> list:
+    """Column heads shared by every table: four backbones, single and pair under each."""
+    heads = " & ".join(rf"\multicolumn{{2}}{{c}}{{\textbf{{{name}}}}}" for name, _ in BACKBONES)
+    return [
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}",
+        r"\toprule",
+        rf"\multirow{{2}}{{*}}{{\textbf{{Source}}}} & {heads}\\",
+        r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}",
+        " & " + " & ".join(["Single & Pair"] * len(BACKBONES)) + r"\\",
+    ]
+
+
+def row(label: str, note: str, vectors: dict) -> list:
+    """Two LaTeX lines: means (better one bold if significant), then standard deviations."""
+    means, stds = [], []
+    for name, _ in BACKBONES:
+        single, pair = vectors[name]
+        better = significant_winner(single, pair)
+        for mode, values in (("single", single), ("pair", pair)):
+            text = f"{np.mean(values):.3f}"
+            means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
+            stds.append(rf"{{\scriptsize $\pm{np.std(values, ddof=1):.3f}$}}")
+    return [f"{label} & " + " & ".join(means) + r"\\",
+            f"{note}& " + " & ".join(stds) + r"\\[2pt]"]
+
+
+def significant_winner(single: np.ndarray, pair: np.ndarray):
+    """'single' or 'pair' when the paired Wilcoxon test gives p < 0.05, else None."""
+    if wilcoxon(single, pair).pvalue >= 0.05:
+        return None
+    return "pair" if np.mean(pair) < np.mean(single) else "single"
+
+
+def source_vectors(mae: pd.DataFrame, source: str) -> dict:
+    """Per-split (single, pair) MAE vectors for one source, over the splits it appears in."""
+    vectors = {}
+    for name, _ in BACKBONES:
+        cell = mae[(mae["backbone"] == name) & (mae["source"] == source)].sort_values("split")
+        vectors[name] = (cell["single"].to_numpy(), cell["pair"].to_numpy())
+    return vectors
+
+
+def group_vectors(mae: pd.DataFrame, sources: list) -> dict:
+    """Per-split mean over the group's sources, each source weighted equally."""
+    vectors = {}
+    for name, _ in BACKBONES:
+        cell = mae[(mae["backbone"] == name) & (mae["source"].isin(sources))]
+        by_split = cell.groupby("split")[["single", "pair"]].mean().sort_index()
+        if len(by_split) != N_SPLITS:
+            raise ValueError(f"{name}: group {sources} is empty in some split")
+        vectors[name] = (by_split["single"].to_numpy(), by_split["pair"].to_numpy())
+    return vectors
+
+
+def load_level(level: str) -> pd.DataFrame:
+    """One row per (backbone, split, source) with single and pair MAE, in log P_app."""
+    frames = []
+    for name, run in BACKBONES:
+        single = level_rows(f"single_{run}", level).rename(columns={"mae": "single"})
+        pair = level_rows(f"pair_{run}", level).rename(columns={"mae": "pair"})
+        merged = pd.merge(single, pair, on=["split", "source"], how="outer", validate="one_to_one")
+        if merged[["single", "pair"]].isna().any().any():
+            raise ValueError(f"{name} {level}: a source-split cell exists in one mode only")
+        frames.append(merged.assign(backbone=name))
+    return pd.concat(frames, ignore_index=True)
+
+
+def level_rows(run_dir: str, level: str) -> pd.DataFrame:
+    """In-range MAE per split and source for one run at one level."""
+    kind, regime = LEVELS[level]
+    metrics = pd.read_csv(_REPO_ROOT / "experiments" / run_dir / "perf_metrics.csv")
+    keep = ((metrics["level"] == kind) & (metrics["bucket"] == "in_range")
+            & (metrics["subset"] == "all"))
+    keep &= (metrics["regime"] == regime) if regime else (metrics["group"] == "test")
+    table = metrics.loc[keep, ["split", "source", "mae"]].copy()
+    table["mae"] *= NORM_TO_LOGP
+    return table
+
+
+def write(path: pathlib.Path, text: str) -> None:
+    path.write_text(text)
+    print(f"wrote {path.relative_to(_REPO_ROOT)}")
+
+
+if __name__ == "__main__":
+    OUT_DIR = _REPO_ROOT / "manuscript" / "tables"
+
+    write_all_tables(OUT_DIR)

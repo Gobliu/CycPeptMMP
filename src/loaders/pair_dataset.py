@@ -66,6 +66,11 @@ BUCKETS = ("in_range", "out_range")
 # ---------------------------------------------------------------------------
 # Source validation + per-source filtering (shared by both featurizations)
 # ---------------------------------------------------------------------------
+# Largest pair distance a graph can hold: the longest peptide in the benchmark
+# is 10 residues, so every position can differ at most 10 times.
+MUTATION_DISTANCES = range(1, 11)
+
+
 def _validate_sources(sources: dict[str, dict]) -> None:
     if not sources:
         raise ValueError(
@@ -81,9 +86,10 @@ def _validate_sources(sources: dict[str, dict]) -> None:
             if key not in cfg:
                 raise ValueError(f"sources[{name!r}] missing required key {key!r}")
         cutoff = cfg["pair_dist_cutoff"]
-        if cutoff not in (1, 2, 3):
+        if cutoff not in MUTATION_DISTANCES:
             raise ValueError(
-                f"sources[{name!r}].pair_dist_cutoff must be 1, 2, or 3; got {cutoff}"
+                f"sources[{name!r}].pair_dist_cutoff must be in "
+                f"{min(MUTATION_DISTANCES)}..{max(MUTATION_DISTANCES)}; got {cutoff}"
             )
 
 

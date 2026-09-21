@@ -36,7 +36,7 @@
 
 \begin{abstract}
 \noindent\textbf{Background:} Macrocyclic peptides are promising therapeutics for intracellular targets, but optimizing their passive membrane permeability ($\log P_{\text{app}}$) is a major challenge. Standard single-molecule regressors struggle with the high conformational flexibility of macrocycles, small datasets from individual labs ($N < 700$), and systematic assay offsets between laboratories. While pairwise difference learning works well for small molecules, existing methods use circular fingerprint (ECFP) cutoffs that ignore macrocyclic sequence topology, backbone $N$-methylation, and $\text{D}/\text{L}$ stereochemical flips.\\
-\textbf{Results:} We introduce \textbf{MacroMMP}, a matched molecular pair framework designed for cyclic peptides. MacroMMP builds a 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) and evaluates 5,426 cyclic peptides from 7 literature sources across 10 independent random splits (80/10/10) on four GNN architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). Pooled over all seven libraries neither mode is ahead, but the comparison splits by library size: in the five libraries below 1,000 peptides pair mode lowers per-peptide error in every backbone, by 0.022 to 0.044 $\log P_{\text{app}}$ units and in 8 to 10 of the 10 splits, whereas the two larger libraries reverse it. Under simulated inter-lab assay shifts ($\delta \in [-1.0, +1.0]\log$), pair mode remains invariant, whereas single mode error increases $2.8\times$ ($0.165 \to 0.458$). Multi-anchor prediction variance also correlates with test error ($r = +0.155$, $p = 4.1 \times 10^{-29}$), providing a simple uncertainty metric.\\
+\textbf{Results:} We introduce \textbf{MacroMMP}, a matched molecular pair framework designed for cyclic peptides. MacroMMP builds a 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap) and evaluates 5,426 cyclic peptides from 7 literature sources across 10 independent random splits (80/10/10) on four GNN architectures (Chemprop D-MPNN, GIN-VN, GraphGPS Transformer, and AttentiveFP). Pooled over all seven libraries neither mode is ahead, but the comparison splits by library size: averaged over the five libraries below 1,000 peptides, pair mode lowers per-peptide error in every backbone, by 0.029 to 0.060 $\log P_{\text{app}}$ units and in 7 to 10 of the 10 splits, whereas the two larger libraries reverse it. Under simulated inter-lab assay shifts ($\delta \in [-1.0, +1.0]\log$), pair mode remains invariant, whereas single mode error increases $2.8\times$ ($0.165 \to 0.458$). Multi-anchor prediction variance also correlates with test error ($r = +0.155$, $p = 4.1 \times 10^{-29}$), providing a simple uncertainty metric.\\
 \textbf{Conclusions:} Pairwise modeling on macrocyclic mutation graphs cancels assay offsets and resolves subtle SAR differences between analogs, providing a practical framework for cyclic peptide lead optimization.
 
 \vspace{0.8em}
@@ -214,7 +214,7 @@ All backbones share Chemprop's default optimization recipe: Adam, with the learn
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-While models are trained on mean squared error for smooth gradient optimization, global evaluation reports Mean Absolute Error (MAE) for direct physical interpretability in $\log P_{\text{app}}$ units (following the same censored residual criteria), alongside standard global Spearman rank correlation across pooled test predictions.
+While models are trained on mean squared error for smooth gradient optimization, global evaluation reports Mean Absolute Error (MAE) for direct physical interpretability in $\log P_{\text{app}}$ units (following the same censored residual criteria), alongside standard global Spearman rank correlation across pooled test predictions. Every result is reported per source. Where sources are grouped by size, the group value is the mean of the per-source values, each source weighted equally, because pooling would let the largest source in a group set the group's value (Furukawa holds 670 of the 1{,}070 peptides below the 1{,}000-peptide line). The whole-benchmark value is the exception: it pools every test peptide, as a reader reproducing the benchmark would.
 
 To reconstruct absolute scalar permeability and quantify prediction uncertainty at test time, an unseen query peptide $q$ connected to reference training anchors $\mathcal{A}_q$ receives individual predictions $\hat{y}_q^{(i)} = y_i - \Delta \hat{y}_{iq}$ from each anchor $i \in \mathcal{A}_q$. The multi-anchor consensus prediction and predictive spread (for $|\mathcal{A}_q| \ge 2$) are computed as:
 \begin{equation}
@@ -248,62 +248,32 @@ Fragmentation recovers at most 7.6\% of the matched pairs. Every backbone bond o
 
 \subsection*{No Overall Winner: the Pair Advantage Is Confined to the Smaller Libraries}
 
-Pooled over all seven libraries, neither mode is ahead: per-peptide errors differ by at most 0.011 log units in any backbone, and no difference reaches significance (Table~\ref{tab:library_split}, last row). Splitting the same predictions by library shows why. In the five libraries below 1,000 peptides, pair mode is ahead in every backbone, by 0.022 to 0.044 log units and in 8 to 10 of the 10 splits. In the two larger libraries it is behind, and Townsend alone accounts for that reversal. Ordering the rows by library size makes the transition visible: pair mode holds every significant cell up to Furukawa, the two modes tie on Kelly, and single mode holds every significant cell from Townsend on.
+Pooled over all seven libraries, neither mode is ahead: per-peptide errors differ by at most 0.011 log units in any backbone, and no difference reaches significance (Table~\ref{tab:single_vs_pair_summary}, last row). Splitting the same predictions by library shows why. Averaged over the five libraries below 1,000 peptides, each weighted equally, pair mode is ahead in every backbone, by 0.029 to 0.060 log units and in 7 to 10 of the 10 splits. Averaged the same way over the two larger libraries it is behind in every backbone, by 0.001 to 0.014 log units, and Townsend alone accounts for that reversal. Ordering the sources by size (Supplementary Table S3) makes the transition visible: pair mode holds every significant cell up to Furukawa, the two modes tie on Kelly, and single mode holds every significant cell from Townsend on.
 
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Per-peptide error by source, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, each source gives the mean on the first line and the standard deviation over the 10 splits on the second; lower is better. Sources are ordered by size, smallest first; peptide counts are given in Table~\ref{tab:dataset_summary}. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
-\label{tab:library_split}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
-\toprule
-\multirow{2}{*}{\textbf{Source}} & \multicolumn{2}{c}{\textbf{Chemprop}} & \multicolumn{2}{c}{\textbf{GIN-VN}} & \multicolumn{2}{c}{\textbf{GraphGPS}} & \multicolumn{2}{c}{\textbf{AttentiveFP}}\\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
- & Single & Pair & Single & Pair & Single & Pair & Single & Pair\\
-\midrule
-Taechalert. & $0.348$ & $0.276$ & $0.420$ & $\mathbf{0.324}$ & $0.297$ & $0.259$ & $0.396$ & $0.405$\\
- & {\scriptsize $\pm0.087$} & {\scriptsize $\pm0.099$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.090$} & {\scriptsize $\pm0.085$} & {\scriptsize $\pm0.103$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.117$}\\[2pt]
-Naylor & $0.315$ & $\mathbf{0.227}$ & $0.248$ & $\mathbf{0.193}$ & $0.265$ & $\mathbf{0.199}$ & $0.328$ & $\mathbf{0.235}$\\
- & {\scriptsize $\pm0.096$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.073$} & {\scriptsize $\pm0.068$} & {\scriptsize $\pm0.071$} & {\scriptsize $\pm0.077$} & {\scriptsize $\pm0.135$} & {\scriptsize $\pm0.070$}\\[2pt]
-Wang & $0.401$ & $0.419$ & $0.505$ & $0.449$ & $0.480$ & $0.392$ & $0.481$ & $0.471$\\
- & {\scriptsize $\pm0.133$} & {\scriptsize $\pm0.213$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.187$} & {\scriptsize $\pm0.127$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.162$} & {\scriptsize $\pm0.191$}\\[2pt]
-Faris & $0.365$ & $\mathbf{0.287}$ & $0.465$ & $\mathbf{0.401}$ & $0.382$ & $0.345$ & $0.525$ & $0.494$\\
- & {\scriptsize $\pm0.036$} & {\scriptsize $\pm0.042$} & {\scriptsize $\pm0.053$} & {\scriptsize $\pm0.067$} & {\scriptsize $\pm0.078$} & {\scriptsize $\pm0.049$} & {\scriptsize $\pm0.106$} & {\scriptsize $\pm0.062$}\\[2pt]
-Furukawa & $0.167$ & $0.163$ & $0.201$ & $\mathbf{0.171}$ & $0.180$ & $\mathbf{0.156}$ & $0.247$ & $\mathbf{0.230}$\\
- & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.027$}\\[2pt]
-\midrule
-\textbf{Small sources} & $0.237$ & $\mathbf{0.208}$ & $0.284$ & $\mathbf{0.240}$ & $0.246$ & $\mathbf{0.213}$ & $0.327$ & $0.305$\\
-{\scriptsize ($<$1{,}000 peptides)}& {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.016$}\\[2pt]
-\midrule
-Kelly & $0.253$ & $0.250$ & $0.284$ & $0.272$ & $0.269$ & $0.259$ & $0.337$ & $0.323$\\
- & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.022$}\\[2pt]
-Townsend & $\mathbf{0.278}$ & $0.310$ & $\mathbf{0.310}$ & $0.341$ & $0.279$ & $0.291$ & $\mathbf{0.313}$ & $0.339$\\
- & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.024$}\\[2pt]
-\midrule
-\textbf{Large sources} & $\mathbf{0.270}$ & $0.290$ & $\mathbf{0.302}$ & $0.318$ & $0.276$ & $0.281$ & $\mathbf{0.321}$ & $0.334$\\
-{\scriptsize ($\ge$1{,}000 peptides)}& {\scriptsize $\pm0.010$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.016$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.015$}\\[2pt]
-\midrule
-All seven & $0.263$ & $0.274$ & $0.298$ & $0.303$ & $0.270$ & $0.268$ & $0.322$ & $0.328$\\
- & {\scriptsize $\pm0.009$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.013$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.011$} & {\scriptsize $\pm0.019$} & {\scriptsize $\pm0.012$}\\[2pt]
-\bottomrule
-\end{tabular*}
+\caption{\textbf{Single versus pair mode on test pairs and test peptides, across 10 random splits.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. The three blocks score the same models three ways. $R_2^{\text{test}}$ and $R_3^{\text{test}}$ score one prediction per matched pair: pair mode predicts the difference directly, while single mode subtracts its prediction for the unseen peptide from the anchor's measured value ($R_2$) or subtracts its two predictions ($R_3$). The test-peptide block scores one value per peptide, which pair mode obtains by averaging the estimates from all of the peptide's training anchors. Small sources is the mean of the per-source MAEs of Taechalertpaisarn, Naylor, Wang, Faris and Furukawa, each source weighted equally; in $R_3^{\text{test}}$ Wang has in-range pairs in 5 of the 10 splits and drops out of the mean in the other five. All seven, pooled, scores every test pair or peptide together and is the whole-benchmark figure. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$. Every source is shown separately in Supplementary Tables S1--S3.}
+\label{tab:single_vs_pair_summary}
+\input{tables/single_vs_pair_summary.tex}
 \end{table*}
 
 \subsection*{Small/Dense Library Advantage}
 
-Breaking down performance by literature source dataset confirms that pair mode yields its largest gains on small, densely sampled literature series ($N \le 670$ peptides), winning 18 out of 20 benchmark comparisons (90\% win rate) (Figure~\ref{fig:fig3_scaling}):
+Breaking down the same per-peptide predictions by source shows where the pooled tie comes from (Figure~\ref{fig:fig3_scaling}). Averaged over the four backbones, pair mode is ahead on every source below 1{,}000 peptides, and the gain falls as the source grows:
 \begin{itemize}
-    \item \textbf{Wang ($N = 62$):} Pair mode reduces $R_3$ prediction error by 37.8\% ($0.3312 \to 0.2060$ MAE).
-    \item \textbf{Taechalertpaisarn ($N = 50$):} Error reduced by 21.7\% ($0.2505 \to 0.1962$ MAE).
-    \item \textbf{Naylor ($N = 54$):} Error reduced by 14.1\% ($0.2081 \to 0.1787$ MAE).
-    \item \textbf{Faris ($N = 234$):} Error reduced by 13.4\% ($0.2889 \to 0.2503$ MAE).
+    \item \textbf{Taechalertpaisarn ($N = 50$):} $0.365 \to 0.316 \log P_{\text{app}}$, a gain of $0.049$.
+    \item \textbf{Naylor ($N = 54$):} $0.289 \to 0.214$, a gain of $0.075$.
+    \item \textbf{Wang ($N = 62$):} $0.467 \to 0.433$, a gain of $0.034$, the one small source where the gain is not significant; its test fold holds four in-range peptides, each with about five training anchors.
+    \item \textbf{Faris ($N = 234$):} $0.434 \to 0.382$, a gain of $0.053$.
+    \item \textbf{Furukawa ($N = 670$):} $0.199 \to 0.180$, a gain of $0.019$.
 \end{itemize}
-On the large Townsend dataset ($N = 2{,}960$), where single-compound regressors approach saturation, pair mode performance converges with single mode ($0.118$ vs.\ $0.123$ MAE). This confirms that combinatorial matched-pair expansion provides effective data augmentation for small literature datasets.
+Counting each source and backbone as one comparison, pair mode wins 18 of the 20 cells on these five sources. Above 1{,}000 peptides the gain closes and then reverses: $0.010$ on Kelly ($N = 1{,}396$) and $-0.025$ on Townsend ($N = 2{,}960$), where single mode is ahead in all four backbones. Matched-pair expansion therefore acts as data augmentation that pays off while a source is small and costs accuracy once it is large enough to train a per-peptide regressor on its own.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig3.pdf}
-\caption{\textbf{Small/dense library advantage across literature source datasets.} (\textbf{a}) Raw physical MAE comparison between single mode and pair mode across the 7 literature source subsets, demonstrating significant baseline error reductions on small series. (\textbf{b}) Multi-backbone advantage as a function of dataset size, illustrating the decaying advantage from small series to large libraries.}
+\includegraphics[width=0.95\textwidth]{figures/fig3_per_peptide.pdf}
+\caption{\textbf{Per-peptide error by source, single versus pair mode.} (\textbf{a}) Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, averaged over the four backbones; error bars are the standard error over the 10 splits. Stars mark a two-sided paired Wilcoxon signed-rank test over the 10 splits on the backbone-averaged error ($^{*}p < 0.05$, $^{**}p < 0.01$), blue where pair mode is better and grey where single mode is. (\textbf{b}) Pair-mode gain, single minus pair, for the same predictions: bars give the mean over the four backbones and markers give each backbone separately. Sources run smallest to largest; peptide and pair counts are those of Table~\ref{tab:dataset_summary}.}
 \label{fig:fig3_scaling}
 \end{figure*}
 
