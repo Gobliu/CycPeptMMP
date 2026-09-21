@@ -94,7 +94,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by library size, smallest first; each row is one disjoint subgraph, and Kelly is split by lariat ring closure, and L1--L4 are the series names from the original report, with L2 and L3 sharing one closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by source size, smallest first, and each row is one disjoint subgraph. Kelly is split by lariat ring closure: its rings run from a threonine side chain at position 2, 3 or 4 onto the C-terminal residue 10 (HELM $n$:R3--10:R2), which are series L4, L2 with L3, and L1 of the original report. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -105,9 +105,9 @@ Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
 Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
-Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
-Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
+Kelly, $2\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 85 & 1{,}360 & 16.0\\
+Kelly, $3\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 213 & 6{,}081 & 28.5\\
+Kelly, $4\!\to\!10$~\cite{kelly2021geometrically} & 10 & Lariat & 1{,}098 & 51{,}508 & 46.9\\
 Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
 \midrule
@@ -253,34 +253,35 @@ Pooled over all seven libraries, neither mode is ahead: per-peptide errors diffe
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Per-peptide error by library, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, each library gives the mean on the first line and the standard deviation over the 10 splits on the second; lower is better. Libraries are ordered by size, smallest first, with their peptide counts in parentheses. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
+\caption{\textbf{Per-peptide error by source, single versus pair mode, across 10 random splits.} Mean absolute error on in-range test peptides in $\log P_{\text{app}}$ units, each source gives the mean on the first line and the standard deviation over the 10 splits on the second; lower is better. Sources are ordered by size, smallest first; peptide counts are given in Table~\ref{tab:dataset_summary}. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$; where neither is bold the two modes are statistically indistinguishable.}
 \label{tab:library_split}
 \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
 \toprule
-& \multicolumn{2}{c}{\textbf{Chemprop}} & \multicolumn{2}{c}{\textbf{GIN-VN}} & \multicolumn{2}{c}{\textbf{GraphGPS}} & \multicolumn{2}{c}{\textbf{AttentiveFP}}\\
+\multirow{2}{*}{\textbf{Source}} & \multicolumn{2}{c}{\textbf{Chemprop}} & \multicolumn{2}{c}{\textbf{GIN-VN}} & \multicolumn{2}{c}{\textbf{GraphGPS}} & \multicolumn{2}{c}{\textbf{AttentiveFP}}\\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
-\textbf{Library} & Single & Pair & Single & Pair & Single & Pair & Single & Pair\\
+ & Single & Pair & Single & Pair & Single & Pair & Single & Pair\\
 \midrule
-Taechalert.\ (50) & $0.348$ & $0.276$ & $0.420$ & $\mathbf{0.324}$ & $0.297$ & $0.259$ & $0.396$ & $0.405$\\
+Taechalert. & $0.348$ & $0.276$ & $0.420$ & $\mathbf{0.324}$ & $0.297$ & $0.259$ & $0.396$ & $0.405$\\
  & {\scriptsize $\pm0.087$} & {\scriptsize $\pm0.099$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.090$} & {\scriptsize $\pm0.085$} & {\scriptsize $\pm0.103$} & {\scriptsize $\pm0.104$} & {\scriptsize $\pm0.117$}\\[2pt]
-Naylor (54) & $0.315$ & $\mathbf{0.227}$ & $0.248$ & $\mathbf{0.193}$ & $0.265$ & $\mathbf{0.199}$ & $0.328$ & $\mathbf{0.235}$\\
+Naylor & $0.315$ & $\mathbf{0.227}$ & $0.248$ & $\mathbf{0.193}$ & $0.265$ & $\mathbf{0.199}$ & $0.328$ & $\mathbf{0.235}$\\
  & {\scriptsize $\pm0.096$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.073$} & {\scriptsize $\pm0.068$} & {\scriptsize $\pm0.071$} & {\scriptsize $\pm0.077$} & {\scriptsize $\pm0.135$} & {\scriptsize $\pm0.070$}\\[2pt]
-Wang (62) & $0.401$ & $0.419$ & $0.505$ & $0.449$ & $0.480$ & $0.392$ & $0.481$ & $0.471$\\
+Wang & $0.401$ & $0.419$ & $0.505$ & $0.449$ & $0.480$ & $0.392$ & $0.481$ & $0.471$\\
  & {\scriptsize $\pm0.133$} & {\scriptsize $\pm0.213$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.187$} & {\scriptsize $\pm0.127$} & {\scriptsize $\pm0.144$} & {\scriptsize $\pm0.162$} & {\scriptsize $\pm0.191$}\\[2pt]
-Faris (234) & $0.365$ & $\mathbf{0.287}$ & $0.465$ & $\mathbf{0.401}$ & $0.382$ & $0.345$ & $0.525$ & $0.494$\\
+Faris & $0.365$ & $\mathbf{0.287}$ & $0.465$ & $\mathbf{0.401}$ & $0.382$ & $0.345$ & $0.525$ & $0.494$\\
  & {\scriptsize $\pm0.036$} & {\scriptsize $\pm0.042$} & {\scriptsize $\pm0.053$} & {\scriptsize $\pm0.067$} & {\scriptsize $\pm0.078$} & {\scriptsize $\pm0.049$} & {\scriptsize $\pm0.106$} & {\scriptsize $\pm0.062$}\\[2pt]
-Furukawa (670) & $0.167$ & $0.163$ & $0.201$ & $\mathbf{0.171}$ & $0.180$ & $\mathbf{0.156}$ & $0.247$ & $\mathbf{0.230}$\\
+Furukawa & $0.167$ & $0.163$ & $0.201$ & $\mathbf{0.171}$ & $0.180$ & $\mathbf{0.156}$ & $0.247$ & $\mathbf{0.230}$\\
  & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.027$}\\[2pt]
 \midrule
-\textbf{Small ($<$1{,}000)} & $0.237$ & $\mathbf{0.208}$ & $0.284$ & $\mathbf{0.240}$ & $0.246$ & $\mathbf{0.213}$ & $0.327$ & $0.305$\\
- & {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.016$}\\[2pt]
-Kelly (1{,}396) & $0.253$ & $0.250$ & $0.284$ & $0.272$ & $0.269$ & $0.259$ & $0.337$ & $0.323$\\
+\textbf{Small sources} & $0.237$ & $\mathbf{0.208}$ & $0.284$ & $\mathbf{0.240}$ & $0.246$ & $\mathbf{0.213}$ & $0.327$ & $0.305$\\
+{\scriptsize ($<$1{,}000 peptides)}& {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.025$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.016$}\\[2pt]
+\midrule
+Kelly & $0.253$ & $0.250$ & $0.284$ & $0.272$ & $0.269$ & $0.259$ & $0.337$ & $0.323$\\
  & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.028$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.027$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.022$}\\[2pt]
-Townsend (2{,}960) & $\mathbf{0.278}$ & $0.310$ & $\mathbf{0.310}$ & $0.341$ & $0.279$ & $0.291$ & $\mathbf{0.313}$ & $0.339$\\
+Townsend & $\mathbf{0.278}$ & $0.310$ & $\mathbf{0.310}$ & $0.341$ & $0.279$ & $0.291$ & $\mathbf{0.313}$ & $0.339$\\
  & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.020$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.023$} & {\scriptsize $\pm0.021$} & {\scriptsize $\pm0.015$} & {\scriptsize $\pm0.032$} & {\scriptsize $\pm0.024$}\\[2pt]
 \midrule
-\textbf{Large ($\ge$1{,}000)} & $\mathbf{0.270}$ & $0.290$ & $\mathbf{0.302}$ & $0.318$ & $0.276$ & $0.281$ & $\mathbf{0.321}$ & $0.334$\\
- & {\scriptsize $\pm0.010$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.016$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.015$}\\[2pt]
+\textbf{Large sources} & $\mathbf{0.270}$ & $0.290$ & $\mathbf{0.302}$ & $0.318$ & $0.276$ & $0.281$ & $\mathbf{0.321}$ & $0.334$\\
+{\scriptsize ($\ge$1{,}000 peptides)}& {\scriptsize $\pm0.010$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.016$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.018$} & {\scriptsize $\pm0.012$} & {\scriptsize $\pm0.024$} & {\scriptsize $\pm0.015$}\\[2pt]
 \midrule
 All seven & $0.263$ & $0.274$ & $0.298$ & $0.303$ & $0.270$ & $0.268$ & $0.322$ & $0.328$\\
  & {\scriptsize $\pm0.009$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.013$} & {\scriptsize $\pm0.014$} & {\scriptsize $\pm0.017$} & {\scriptsize $\pm0.011$} & {\scriptsize $\pm0.019$} & {\scriptsize $\pm0.012$}\\[2pt]
