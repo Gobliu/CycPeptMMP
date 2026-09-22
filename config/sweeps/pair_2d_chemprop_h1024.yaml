@@ -1,7 +1,7 @@
-# Sweep: Pair 2D Chemprop with hidden_dim=1024 (7 sources)
+# Sweep: Pair 2D Chemprop at D=128, readout h=1024, cosine 2000, patience 300 (7 sources)
 mode: pair
-run_name: pair_chemprop2d_7sources_h1024
-experiments_dir: experiments/pair_chemprop2d_7sources_h1024
+run_name: pair_chemprop2d_7sources_h1024_cos2000
+experiments_dir: experiments/pair_chemprop2d_7sources_h1024_cos2000
 splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 paths:
@@ -59,6 +59,6 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
-  lr_cosine_epochs: 1000   # LR schedule unchanged from the 1000-epoch runs; only the cap moves
+  lr_cosine_epochs: 2000   # cosine to epoch 2000, then hold to the cap
   max_epochs: 5000
-  patience: 100
+  patience: 300

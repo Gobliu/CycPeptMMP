@@ -50,7 +50,7 @@ backbone:
     hidden_dim: 128
     num_layers: 2
     num_timesteps: 2
-    dropout: 0.0
+    dropout: 0.2
   gin_vn:
     num_layers: 5
     emb_dim: 128
@@ -90,5 +90,5 @@ training:
   final_lr: 1.0e-4
   lr_cosine_epochs: 1000   # LR schedule unchanged from the 1000-epoch runs; only the cap moves
   max_epochs: 5000
-  patience: 100
+  patience: 300
   balance_censored_sides: false

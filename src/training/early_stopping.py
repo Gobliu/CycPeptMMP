@@ -21,17 +21,41 @@ class EarlyStopping:
     ``metric_key`` names the metric inside the per-epoch dict — e.g.
     ``R2_val/MAE`` for regression, ``R2_val/BCE`` for direction — so the
     objective decides what "better" means and this class stays agnostic.
+
+    Patience only counts once the learning rate has reached its floor, at
+    epoch ``lr_cosine_epochs`` (the cosine length already includes warmup,
+    see ``src/training/lr_schedule.py``). Before that the counter stays at 0,
+    so every run trains through the full decay and then has to go
+    ``patience`` epochs at the final learning rate without improving before
+    it stops: the shortest possible run is ``lr_cosine_epochs + patience``
+    epochs. Improvements before the floor still save checkpoints. The rule
+    exists because single mode selects on a few hundred validation peptides:
+    a lucky epoch at near-peak learning rate used to set a record that the
+    next ``patience`` epochs could not beat, ending runs before the decay.
     """
 
-    def __init__(self, patience: int, ckpt_path: pathlib.Path, metric_key: str) -> None:
+    def __init__(
+        self,
+        patience: int,
+        ckpt_path: pathlib.Path,
+        metric_key: str,
+        lr_cosine_epochs: int,
+    ) -> None:
         if patience < 1:
             raise ValueError(f"patience must be >= 1; got {patience}")
+        if lr_cosine_epochs < 0:
+            raise ValueError(f"lr_cosine_epochs must be >= 0; got {lr_cosine_epochs}")
         self.patience = patience
         self.ckpt_path = ckpt_path
         self.metric_key = metric_key
+        self.lr_cosine_epochs = lr_cosine_epochs
         self.best_value = float("inf")
         self.best_epoch = -1
         self._epochs_since_best = 0
+        logging.info(
+            "Early stopping: patience %d, counted from epoch %d (learning-rate floor).",
+            patience, lr_cosine_epochs,
+        )
 
     @property
     def should_stop(self) -> bool:
@@ -59,7 +83,10 @@ class EarlyStopping:
                 "then exit as if it had converged."
             )
         if not value < self.best_value:
-            self._epochs_since_best += 1
+            if epoch < self.lr_cosine_epochs:
+                self._epochs_since_best = 0
+            else:
+                self._epochs_since_best += 1
             return False
 
         self.best_value = value

@@ -1,0 +1,64 @@
+# Sweep: Single 2D GraphGPS at D=128, readout h=1024, LR 3.0e-4, cosine 1000, patience 300 counted from the LR floor (7 sources)
+mode: single
+run_name: single_graphgps_lr3e4_7sources_h1024_cos1000
+experiments_dir: experiments/single_graphgps_lr3e4_7sources_h1024_cos1000
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+paths:
+  split_csv: data/CycPeptMPDB-4D_7sources.csv
+
+data:
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      pair_dist_cutoff: 3
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      pair_dist_cutoff: 3
+
+backbone:
+  kind: graphgps
+  graphgps:
+    hidden_dim: 128
+    num_layers: 4
+    attn_heads: 4
+    dropout: 0.2
+    rwse_walk_length: 16
+    graph_pool: mean
+
+head:
+  dropout: 0.2
+  hidden_dim: 1024
+
+loss:
+  kind: censored_mse
+  censor_lo: -1.0
+  censor_hi: 1.0
+  alpha: 0.1
+
+training:
+  seed: 42
+  batch_size: 50
+  warmup_epochs: 2
+  init_lr: 3.0e-5
+  max_lr: 3.0e-4
+  final_lr: 3.0e-5
+  lr_cosine_epochs: 1000   # cosine to epoch 1000, then hold; patience counts from here
+  max_epochs: 5000
+  patience: 300
+  balance_censored_sides: false

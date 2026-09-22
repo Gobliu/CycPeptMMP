@@ -38,7 +38,7 @@ backbone:
     hidden_dim: 128
     num_layers: 4
     attn_heads: 4
-    dropout: 0.1
+    dropout: 0.2
     rwse_walk_length: 16
     graph_pool: mean
 
@@ -59,6 +59,6 @@ training:
   init_lr: 3.0e-5
   max_lr: 3.0e-4
   final_lr: 3.0e-5
-  lr_cosine_epochs: 2000
+  lr_cosine_epochs: 1000   # matches the chemprop schedule: cosine to epoch 1000, then hold
   max_epochs: 5000
   patience: 300

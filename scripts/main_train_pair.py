@@ -21,13 +21,14 @@ import pathlib
 import sys
 import torch
 import yaml
+from torch.utils.data import DataLoader
 
 # Anchor the repo root via __file__ — imports work from any cwd.
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config
-from src.loaders import build_pair_dataloader, build_pair_loader
+from src.loaders import build_all_pairs_dataloader, build_pair_dataloader, build_pair_loader
 from src.pair_model import PairModel
 from src.loss import build_objective
 from src.training.early_stopping import EarlyStopping
@@ -83,16 +84,11 @@ def main(config_path: pathlib.Path) -> None:
     for _pool_name, _pool in loader.edge_pools.items():
         objective.assert_edges_valid(_pool, _pool_name)
 
-    # R1 edges (both endpoints in train) form the training pool. One epoch is
-    # one shuffled pass over the anchor peptides, each contributing one of its
-    # incident edges, so peptide exposure is balanced across degrees.
+    # One epoch is one shuffled pass over the anchor peptides, each paired with
+    # one partner; data.pair_sampling decides where the partner comes from.
     # Sampling seeds come from seed_everything above, so training.seed is the
     # only place a seed is set.
-    train_loader = build_pair_dataloader(
-        edges=loader.edge_pools["R1"],
-        collate_fn=loader.collate,
-        batch_size=cfg["training"]["batch_size"],
-    )
+    train_loader = build_train_loader(cfg, loader)
 
     # -------------------------------------------------------------------------
     # 5. Model Architecture & Optimizer
@@ -117,6 +113,7 @@ def main(config_path: pathlib.Path) -> None:
         patience=cfg["training"]["patience"],
         ckpt_path=run_dir / "best_epoch_ckpt.pth",
         metric_key=objective.val_metric_key,
+        lr_cosine_epochs=cfg["training"]["lr_cosine_epochs"],
     )
 
     # -------------------------------------------------------------------------
@@ -137,6 +134,38 @@ def main(config_path: pathlib.Path) -> None:
     )
     logging.info("Done. Best %s: %.4f (epoch %d)",
                  objective.val_metric_key, best, stopper.best_epoch)
+
+
+def build_train_loader(cfg: dict, loader) -> DataLoader:
+    """Training iterator for ``data.pair_sampling`` (absent == ``graph_edges``).
+
+    ``graph_edges``: the partner is one of the anchor's R1 pair-graph
+    neighbours (both endpoints in train, within ``pair_dist_cutoff``).
+    ``all_pairs``: the partner is any training peptide of the same source and
+    ring closure, with no distance limit.
+
+    Validation and test score the pair-graph pools under either sampler.
+    """
+    sampling = cfg["data"].get("pair_sampling") or "graph_edges"
+    batch_size = cfg["training"]["batch_size"]
+    if sampling == "graph_edges":
+        return build_pair_dataloader(
+            edges=loader.edge_pools["R1"],
+            collate_fn=loader.collate,
+            batch_size=batch_size,
+        )
+    if sampling == "all_pairs":
+        peptides = loader.table.peptides
+        train_peptides = peptides[
+            peptides["CycPeptMPDB_ID"].astype(int).isin(set(loader.train_pids))
+        ]
+        return build_all_pairs_dataloader(
+            peptides=train_peptides,
+            collate_fn=loader.collate,
+            batch_size=batch_size,
+            clamp_min_absdiff=cfg["data"]["clamp_min_absdiff"],
+        )
+    raise ValueError(f"unknown data.pair_sampling {sampling!r}")
 
 
 def load_config(config_path: pathlib.Path) -> dict:

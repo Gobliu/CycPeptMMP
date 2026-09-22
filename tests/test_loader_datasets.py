@@ -16,6 +16,9 @@ nothing else checks:
      gone. No test passes a seed directly, because no caller can.
   4. ``drop_last`` -- no trailing one-graph batch, which GIN-VN's virtual-node
      ``BatchNorm1d`` cannot process in train mode.
+  5. All-pairs sampler -- a partner always shares the anchor's source and ring
+     closure, same-end clipped pairs never reach a batch, and ``delta_y`` is
+     computed for the orientation actually drawn.
 """
 
 import pathlib
@@ -24,15 +27,22 @@ import pandas as pd
 import pytest
 import torch
 
+import yaml
+
+from src.config_validation import validate_config
 from src.loaders import (
+    AllPairsDataset,
     PeptideLoader,
     PeptideTable,
     PairEdgeDataset,
     SinglePeptideDataset,
+    build_all_pairs_dataloader,
     build_pair_dataloader,
     build_single_dataloader,
 )
 from src.utils import seed_everything
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 # ---------------------------------------------------------------------------
@@ -226,3 +236,118 @@ def test_pair_dataset_rejects_an_empty_pool():
     empty = pd.DataFrame(columns=["id_i", "id_j", "pampa_i", "pampa_j", "pampa_diff"])
     with pytest.raises(ValueError, match="empty training-pool"):
         PairEdgeDataset(empty, _identity_collate)
+
+
+# ---------------------------------------------------------------------------
+# 6. All-pairs sampler
+# ---------------------------------------------------------------------------
+def _helm(closure: str) -> str:
+    return f"PEPTIDE1{{A.A.A.A.A.A}}$PEPTIDE1,PEPTIDE1,{closure}$$$"
+
+
+@pytest.fixture
+def all_pairs_peptides() -> pd.DataFrame:
+    """Four groups that each exercise one partner rule.
+
+    kelly / 6-ring   1, 2, 3, 4 -- 3 and 4 are both clipped at +1, so that
+                                   pair has no direction and is dropped
+    kelly / 7-ring   5, 6       -- 5 is clipped and |5 - 6| = 0.1 <= 0.21,
+                                   so neither has a partner
+    wang  / 6-ring   7, 8       -- same closure as group 1, other source
+    """
+    rows = [
+        (1, "kelly", "1:R1-6:R2", 0.0),
+        (2, "kelly", "1:R1-6:R2", 0.3),
+        (3, "kelly", "1:R1-6:R2", 1.0),
+        (4, "kelly", "1:R1-6:R2", 1.0),
+        (5, "kelly", "1:R1-7:R2", -1.0),
+        (6, "kelly", "1:R1-7:R2", -0.9),
+        (7, "wang",  "1:R1-6:R2", 0.1),
+        (8, "wang",  "1:R1-6:R2", 0.15),
+    ]
+    return pd.DataFrame({
+        "CycPeptMPDB_ID": [r[0] for r in rows],
+        "Source":         [r[1] for r in rows],
+        "HELM":           [_helm(r[2]) for r in rows],
+        "PAMPA_norm":     [r[3] for r in rows],
+    })
+
+
+_EXPECTED_PARTNERS = {
+    1: {2, 3, 4},
+    2: {1, 3, 4},
+    3: {1, 2},
+    4: {1, 2},
+    7: {8},
+    8: {7},
+}
+
+
+def _anchor_pids(dataset):
+    return [int(dataset.pids[pos]) for pos in dataset.anchors]
+
+
+def test_all_pairs_partners_follow_source_closure_and_clip_rules(all_pairs_peptides):
+    dataset = AllPairsDataset(all_pairs_peptides, _identity_collate, clamp_min_absdiff=0.21)
+    seen = {pid: set() for pid in _anchor_pids(dataset)}
+    for _ in range(200):
+        for i in range(len(dataset)):
+            anchor, partner = dataset[i]
+            seen[int(dataset.pids[anchor])].add(int(dataset.pids[partner]))
+    assert seen == _EXPECTED_PARTNERS
+
+
+def test_all_pairs_peptide_without_a_partner_is_not_an_anchor(all_pairs_peptides):
+    dataset = AllPairsDataset(all_pairs_peptides, _identity_collate, clamp_min_absdiff=0.21)
+    assert sorted(_anchor_pids(dataset)) == sorted(_EXPECTED_PARTNERS)
+
+
+def test_all_pairs_epoch_uses_every_anchor_exactly_once(all_pairs_peptides):
+    loader = build_all_pairs_dataloader(
+        all_pairs_peptides, _identity_collate, batch_size=2, clamp_min_absdiff=0.21,
+    )
+    anchors_seen = []
+    for pids, idx_A, *_ in loader:
+        anchors_seen += [pids[k] for k in idx_A.tolist()]
+    assert sorted(anchors_seen) == sorted(_EXPECTED_PARTNERS)
+
+
+def test_all_pairs_delta_y_matches_the_drawn_orientation(all_pairs_peptides):
+    pampa = dict(zip(all_pairs_peptides["CycPeptMPDB_ID"], all_pairs_peptides["PAMPA_norm"]))
+    loader = build_all_pairs_dataloader(
+        all_pairs_peptides, _identity_collate, batch_size=2, clamp_min_absdiff=0.21,
+    )
+    for pids, idx_A, idx_B, delta_y, pampa_i, pampa_j in loader:
+        y_A = torch.tensor([pampa[pids[k]] for k in idx_A.tolist()], dtype=torch.float32)
+        y_B = torch.tensor([pampa[pids[k]] for k in idx_B.tolist()], dtype=torch.float32)
+        assert torch.equal(pampa_i, y_A)
+        assert torch.equal(pampa_j, y_B)
+        assert torch.allclose(delta_y, y_A - y_B)
+
+
+def test_all_pairs_same_seed_replays_and_different_seeds_diverge(all_pairs_peptides):
+    def run(seed):
+        seed_everything(seed)
+        loader = build_all_pairs_dataloader(
+            all_pairs_peptides, _identity_collate, batch_size=2, clamp_min_absdiff=0.21,
+        )
+        return [[tuple(pids) for pids, *_ in loader] for _ in range(3)]
+
+    assert run(0) == run(0)
+    assert run(0) != run(1)
+
+
+def test_all_pairs_rejects_a_pool_with_no_valid_pair(all_pairs_peptides):
+    lone_group = all_pairs_peptides[all_pairs_peptides["CycPeptMPDB_ID"].isin([5, 6])]
+    with pytest.raises(ValueError, match="no training peptide has a valid partner"):
+        AllPairsDataset(lone_group, _identity_collate, clamp_min_absdiff=0.21)
+
+
+def test_config_accepts_known_pair_samplings_only():
+    cfg = yaml.safe_load((_REPO_ROOT / "config" / "train.yaml").read_text())
+    for sampling in ("graph_edges", "all_pairs", None):
+        cfg["data"]["pair_sampling"] = sampling
+        validate_config(cfg)
+    cfg["data"]["pair_sampling"] = "all_pair"
+    with pytest.raises(ValueError, match="pair_sampling"):
+        validate_config(cfg)

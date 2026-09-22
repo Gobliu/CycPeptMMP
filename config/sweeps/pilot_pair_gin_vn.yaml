@@ -49,5 +49,6 @@ training:
   init_lr: 1.0e-4
   max_lr: 1.0e-3
   final_lr: 1.0e-4
+  lr_cosine_epochs: 15   # equals max_epochs: plain warmup+cosine, no hold
   max_epochs: 15
   patience: 15

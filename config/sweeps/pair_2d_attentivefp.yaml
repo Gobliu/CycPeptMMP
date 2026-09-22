@@ -38,8 +38,7 @@ backbone:
     hidden_dim: 128
     num_layers: 2
     num_timesteps: 2
-    dropout: 0.1
-
+    dropout: 0.2
 head:
   kind: concat_diff_hadamard
   dropout: 0.2
@@ -59,4 +58,4 @@ training:
   final_lr: 1.0e-4
   lr_cosine_epochs: 1000   # LR schedule unchanged from the 1000-epoch runs; only the cap moves
   max_epochs: 5000
-  patience: 100
+  patience: 300

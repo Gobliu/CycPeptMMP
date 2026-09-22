@@ -14,6 +14,7 @@ from src.loaders.pair_dataset import (
     load_edge_pools,
     load_pair_graph_pids,
 )
+from src.loaders.all_pairs_dataset import AllPairsDataset, build_all_pairs_dataloader
 from src.loaders.single_dataset import SinglePeptideDataset, build_single_dataloader
 from src.loaders.loader_factory import build_pair_loader, build_single_loader
 
@@ -56,6 +57,8 @@ __all__ = [
     "edge_bucket",
     "load_edge_pools",
     "load_pair_graph_pids",
+    "AllPairsDataset",
+    "build_all_pairs_dataloader",
     "SinglePeptideDataset",
     "build_single_dataloader",
     "build_pair_loader",

@@ -70,7 +70,7 @@ def test_pair_objectives_require_the_clipped_edge_filter():
 # ---------------------------------------------------------------------------
 def test_early_stopping_checkpoints_only_on_improvement(tmp_path):
     ckpt = tmp_path / "best.pth"
-    stopper = EarlyStopping(patience=2, ckpt_path=ckpt, metric_key="R2_val/MAE")
+    stopper = EarlyStopping(patience=2, ckpt_path=ckpt, metric_key="R2_val/MAE", lr_cosine_epochs=0)
     model, opt = nn.Linear(2, 1), _optimizer(0.1)
 
     assert stopper.update({"R2_val/MAE": 0.5}, model, opt, 0) is True
@@ -84,7 +84,7 @@ def test_early_stopping_checkpoints_only_on_improvement(tmp_path):
 
 def test_early_stopping_fires_after_patience(tmp_path):
     stopper = EarlyStopping(patience=2, ckpt_path=tmp_path / "b.pth",
-                            metric_key="R2_val/MAE")
+                            metric_key="R2_val/MAE", lr_cosine_epochs=0)
     model, opt = nn.Linear(2, 1), _optimizer(0.1)
     stopper.update({"R2_val/MAE": 0.5}, model, opt, 0)
     assert not stopper.should_stop
@@ -94,10 +94,42 @@ def test_early_stopping_fires_after_patience(tmp_path):
     assert stopper.should_stop
 
 
+def test_early_stopping_patience_waits_for_the_lr_floor(tmp_path):
+    """Before epoch lr_cosine_epochs the counter stays at 0, however long the run has gone without improving."""
+    stopper = EarlyStopping(patience=2, ckpt_path=tmp_path / "b.pth",
+                            metric_key="R2_val/MAE", lr_cosine_epochs=5)
+    model, opt = nn.Linear(2, 1), _optimizer(0.1)
+    stopper.update({"R2_val/MAE": 0.5}, model, opt, 0)          # lucky early epoch
+    for epoch in range(1, 5):                                     # four flat epochs before the floor
+        stopper.update({"R2_val/MAE": 0.6}, model, opt, epoch)
+        assert not stopper.should_stop
+    stopper.update({"R2_val/MAE": 0.6}, model, opt, 5)          # first epoch at the floor counts
+    assert not stopper.should_stop
+    stopper.update({"R2_val/MAE": 0.6}, model, opt, 6)
+    assert stopper.should_stop                                    # shortest run: floor + patience = 7 epochs
+    assert stopper.best_epoch == 0 and stopper.best_value == 0.5  # the early checkpoint is still the best
+
+
+def test_early_stopping_improvement_after_the_floor_restarts_patience(tmp_path):
+    stopper = EarlyStopping(patience=2, ckpt_path=tmp_path / "b.pth",
+                            metric_key="R2_val/MAE", lr_cosine_epochs=3)
+    model, opt = nn.Linear(2, 1), _optimizer(0.1)
+    for epoch, value in enumerate([0.5, 0.6, 0.6, 0.6, 0.4, 0.45]):
+        stopper.update({"R2_val/MAE": value}, model, opt, epoch)
+    assert stopper.best_epoch == 4 and not stopper.should_stop   # one flat epoch since the improvement
+    stopper.update({"R2_val/MAE": 0.45}, model, opt, 6)
+    assert stopper.should_stop
+
+
+def test_early_stopping_rejects_a_negative_floor(tmp_path):
+    with pytest.raises(ValueError, match="lr_cosine_epochs must be >= 0"):
+        EarlyStopping(patience=2, ckpt_path=tmp_path / "b.pth", metric_key="R2_val/MAE", lr_cosine_epochs=-1)
+
+
 def test_early_stopping_fails_loudly_on_a_missing_metric(tmp_path):
     """A typo'd metric key must not read as 'never improved'."""
     stopper = EarlyStopping(patience=1, ckpt_path=tmp_path / "b.pth",
-                            metric_key="R2_val/BCE")
+                            metric_key="R2_val/BCE", lr_cosine_epochs=0)
     with pytest.raises(KeyError, match="R2_val/BCE"):
         stopper.update({"R2_val/MAE": 0.5}, nn.Linear(2, 1), _optimizer(0.1), 0)
 
@@ -105,7 +137,7 @@ def test_early_stopping_fails_loudly_on_a_missing_metric(tmp_path):
 def test_early_stopping_rejects_a_non_finite_metric(tmp_path):
     """NaN compares false to every best, so unchecked it reads as 'no improvement'."""
     stopper = EarlyStopping(patience=1, ckpt_path=tmp_path / "b.pth",
-                            metric_key="R2_val/MAE")
+                            metric_key="R2_val/MAE", lr_cosine_epochs=0)
     with pytest.raises(FloatingPointError, match="R2_val/MAE is nan"):
         stopper.update({"R2_val/MAE": float("nan")}, nn.Linear(2, 1), _optimizer(0.1), 0)
     assert not (tmp_path / "b.pth").exists()
@@ -150,7 +182,7 @@ def test_save_checkpoint_replaces_the_file_atomically(tmp_path, monkeypatch):
 def test_early_stopping_writes_what_load_checkpoint_reads(tmp_path):
     """EarlyStopping must go through save_checkpoint, so writer and reader cannot drift."""
     ckpt = tmp_path / "best.pth"
-    stopper = EarlyStopping(patience=2, ckpt_path=ckpt, metric_key="R2_val/MAE")
+    stopper = EarlyStopping(patience=2, ckpt_path=ckpt, metric_key="R2_val/MAE", lr_cosine_epochs=0)
     stopper.update({"R2_val/MAE": 0.5, "epoch": 4}, nn.Linear(2, 1), _optimizer(0.1), 4)
 
     state = load_checkpoint(ckpt, device="cpu")
@@ -214,7 +246,7 @@ def test_lr_schedule_warms_up_then_decays():
     opt = _optimizer(1e-3)
     sched = build_lr_schedule(opt, {"max_lr": 1e-3, "init_lr": 1e-4,
                                     "final_lr": 1e-4, "warmup_epochs": 2,
-                                    "max_epochs": 10})
+                                    "max_epochs": 10, "lr_cosine_epochs": 10})
     lrs = _lr_trace(opt, sched, 10)
     assert lrs[0] == pytest.approx(1e-4)      # starts at init_lr
     assert lrs[2] == pytest.approx(1e-3)      # peaks at max_lr after warmup
@@ -225,7 +257,7 @@ def test_lr_schedule_warms_up_then_decays():
 def test_lr_schedule_holds_final_lr_past_the_cosine_horizon():
     """lr_cosine_epochs < max_epochs must flatten, not stretch or revive."""
     opt = _optimizer(1e-3)
-    sched = build_lr_schedule(opt, {"max_lr": 1e-3, "final_lr": 1e-4,
+    sched = build_lr_schedule(opt, {"max_lr": 1e-3, "init_lr": 1e-3, "final_lr": 1e-4,
                                     "warmup_epochs": 0, "max_epochs": 8,
                                     "lr_cosine_epochs": 4})
     lrs = _lr_trace(opt, sched, 8)
@@ -236,7 +268,16 @@ def test_lr_schedule_holds_final_lr_past_the_cosine_horizon():
 def test_lr_schedule_rejects_a_horizon_past_the_cap():
     with pytest.raises(ValueError, match="lr_cosine_epochs"):
         build_lr_schedule(_optimizer(1e-3),
-                          {"max_lr": 1e-3, "max_epochs": 5, "lr_cosine_epochs": 10})
+                          {"max_lr": 1e-3, "init_lr": 1e-4, "final_lr": 1e-4,
+                           "warmup_epochs": 0, "max_epochs": 5, "lr_cosine_epochs": 10})
+
+
+def test_lr_schedule_has_no_fallback_for_a_missing_cosine_horizon():
+    """lr_cosine_epochs used to default to max_epochs; a forgotten key must now raise."""
+    with pytest.raises(KeyError, match="lr_cosine_epochs"):
+        build_lr_schedule(_optimizer(1e-3),
+                          {"max_lr": 1e-3, "init_lr": 1e-4, "final_lr": 1e-4,
+                           "warmup_epochs": 0, "max_epochs": 5})
 
 
 def test_lr_schedule_rejects_a_warmup_that_leaves_no_cosine():
@@ -244,4 +285,4 @@ def test_lr_schedule_rejects_a_warmup_that_leaves_no_cosine():
     with pytest.raises(ValueError, match="cosine phase needs at least one epoch"):
         build_lr_schedule(_optimizer(1e-3),
                           {"max_lr": 1e-3, "init_lr": 1e-4, "final_lr": 1e-4,
-                           "warmup_epochs": 2, "max_epochs": 2})
+                           "warmup_epochs": 2, "max_epochs": 2, "lr_cosine_epochs": 2})

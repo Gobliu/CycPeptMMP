@@ -308,18 +308,31 @@ def test_uncensored_metrics_are_nan_when_every_sample_is_censored():
 def test_eval_batch_size_is_validated_when_present():
     from src.config_validation import _validate_training
     base = {"seed": 0, "batch_size": 8, "warmup_epochs": 1, "init_lr": 1e-5,
-            "max_lr": 1e-3, "final_lr": 1e-6, "max_epochs": 2, "patience": 1}
+            "max_lr": 1e-3, "final_lr": 1e-6, "lr_cosine_epochs": 2, "max_epochs": 2, "patience": 1}
     _validate_training(base)                              # absent is fine
     _validate_training({**base, "eval_batch_size": 32})   # positive is fine
     with pytest.raises(ValueError, match="eval_batch_size must be > 0"):
         _validate_training({**base, "eval_batch_size": 0})
 
 
+def test_lr_cosine_epochs_is_required():
+    """No fallback to max_epochs: a config without the key must fail validation."""
+    from src.config_validation import _validate_training
+    base = {"seed": 0, "batch_size": 8, "warmup_epochs": 1, "init_lr": 1e-5,
+            "max_lr": 1e-3, "final_lr": 1e-6, "lr_cosine_epochs": 2, "max_epochs": 2, "patience": 1}
+    _validate_training(base)
+    missing = {k: v for k, v in base.items() if k != "lr_cosine_epochs"}
+    with pytest.raises((KeyError, ValueError), match="lr_cosine_epochs"):
+        _validate_training(missing)
+    with pytest.raises(ValueError, match="lr_cosine_epochs must be in 1..max_epochs"):
+        _validate_training({**base, "lr_cosine_epochs": 3})
+
+
 def test_learning_rates_are_bounded_by_max_lr():
     """init_lr and final_lr may be 0 but not above the peak; the peak must be positive."""
     from src.config_validation import _validate_training
     base = {"seed": 0, "batch_size": 8, "warmup_epochs": 1, "init_lr": 1e-5,
-            "max_lr": 1e-3, "final_lr": 1e-6, "max_epochs": 2, "patience": 1}
+            "max_lr": 1e-3, "final_lr": 1e-6, "lr_cosine_epochs": 2, "max_epochs": 2, "patience": 1}
     _validate_training({**base, "init_lr": 0, "final_lr": 0})       # zero floors are fine
     _validate_training({**base, "init_lr": 1e-3, "final_lr": 1e-3})  # equal to the peak is fine
     with pytest.raises(ValueError, match="max_lr must be > 0"):

@@ -31,6 +31,8 @@ from typing import Optional
 
 import pandas as pd
 
+from src.helm import parse_helm_connectivity
+
 
 @dataclass(frozen=True)
 class Residue:
@@ -103,7 +105,7 @@ class PairGraphSpec:
 # ``load_source_peptides``.
 #   peptide_id         CycPeptMPDB_ID, the key every downstream table uses
 #   sequence           list of monomer tokens, one per position
-#   helm_connectivity  bare ring closure, e.g. "1:R1-6:R2" (see parse_helm_connectivity)
+#   helm_connectivity  bare ring closure, e.g. "1:R1-6:R2" (see src/helm.py)
 #   pampa_norm         normalized permeability in [-1, 1]
 PEPTIDE_COLUMNS = ("peptide_id", "sequence", "helm_connectivity", "pampa_norm")
 
@@ -424,30 +426,6 @@ def ring_pair_dis(
         if total < best[0]:
             best = (total, r, breakdown)
     return best
-
-
-def parse_helm_connectivity(helm: str) -> str:
-    """Extract the bare ring closure from a HELM string.
-
-    In ``PEPTIDE7067{...}$PEPTIDE7067,PEPTIDE7067,2:R3-10:R2$$$`` the block
-    between the first and second ``$`` lists the connections, and its last
-    comma-separated field, ``2:R3-10:R2``, is the closure. Each end reads
-    ``position:attachment point``, with positions counted from 1 including
-    any cap, and R1 = N-terminus, R2 = C-terminus, R3 = side chain. So
-    ``1:R1-6:R2`` is a head-to-tail ring of six, and ``2:R3-10:R2`` is a
-    lariat whose position-2 side chain closes onto the C-terminus of
-    position 10.
-
-    Assumes a single connection per peptide, which holds for every peptide
-    in the 7-sources CSV.
-
-    Raises:
-        ValueError: The string has no connection block.
-    """
-    parts = helm.split("$")
-    if len(parts) < 2:
-        raise ValueError(f"no connectivity block in HELM: {helm}")
-    return parts[1].split(",")[-1]
 
 
 # ---------------------------------------------------------------------------

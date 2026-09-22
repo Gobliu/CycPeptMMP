@@ -17,6 +17,10 @@ _BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
 # Single mode has one head (ScalarHead) and ignores this key.
 _HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadamard")
 
+# Pair training samplers, mirroring build_train_loader in
+# scripts/main_train_pair.py. Single mode ignores this key.
+_PAIR_SAMPLINGS = ("graph_edges", "all_pairs")
+
 # Loss kinds, mirroring the registries in src/loss/__init__.py.
 # `mse` was removed — censored_mse subsumes it (see _validate_loss).
 # `significance_bce` was retired to archive/ — see that README.
@@ -114,6 +118,13 @@ def _validate_data_common(d: dict) -> None:
     if d.get("held_out_source") is not None and not isinstance(d["held_out_source"], str):
         raise ValueError(
             f"data.held_out_source must be a Source string or null; got {d['held_out_source']!r}"
+        )
+
+    # Optional Pair training sampler. null/absent == graph_edges.
+    if d.get("pair_sampling") is not None and d["pair_sampling"] not in _PAIR_SAMPLINGS:
+        raise ValueError(
+            f"data.pair_sampling must be one of {list(_PAIR_SAMPLINGS)} or null; "
+            f"got {d['pair_sampling']!r}"
         )
 
     # Optional out-range edge filter for Pair training. null/absent == off.

@@ -28,7 +28,8 @@ _FEATURE_DIM = 8
 _N_PEPTIDES = 12
 _SINGLE_LOSS_CFG = {"loss": {"kind": "censored_mse", "censor_lo": -1.0, "censor_hi": 1.0}}
 _PAIR_LOSS_CFG = {"loss": {"kind": "censored_mse"}}
-_SCHEDULE_CFG = {"max_lr": 1e-3, "max_epochs": 3, "warmup_epochs": 0, "final_lr": 1e-4}
+_SCHEDULE_CFG = {"max_lr": 1e-3, "init_lr": 1e-3, "final_lr": 1e-4, "warmup_epochs": 0,
+                 "max_epochs": 3, "lr_cosine_epochs": 3}
 
 
 class DummyLoader:
@@ -153,6 +154,7 @@ def _train(tmp_path, model, train_loader, loader, objective, max_epochs, eval_po
     stopper = EarlyStopping(
         patience=2, ckpt_path=tmp_path / "best_epoch_ckpt.pth",
         metric_key=objective.val_metric_key,
+        lr_cosine_epochs=_SCHEDULE_CFG["lr_cosine_epochs"],
     )
     best = run_training(
         model=model,

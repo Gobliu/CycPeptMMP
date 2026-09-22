@@ -110,6 +110,7 @@ def main(config_path: pathlib.Path) -> None:
         patience=cfg["training"]["patience"],
         ckpt_path=run_dir / "best_epoch_ckpt.pth",
         metric_key=objective.val_metric_key,
+        lr_cosine_epochs=cfg["training"]["lr_cosine_epochs"],
     )
 
     # -------------------------------------------------------------------------
