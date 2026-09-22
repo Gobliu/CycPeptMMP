@@ -59,23 +59,22 @@ Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source
 
 Pairwise difference frameworks in small molecules, such as PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{gao2023deepdelta}, typically train on all combinatorial pairs ($\mathcal{O}(N^2)$). In contrast, MacroMMP restricts training pairs to local mutation graph edges ($d \le 3$) sharing the same ring closure. To evaluate whether this $10\times$ sparsification discards informative training signal, we retrained pair mode Chemprop across all 10 random splits on the unconstrained pool of all training pairs sharing a source and ring closure, with no distance limit (Table~\ref{tab:si_all_pairs}). Node-uniform sampling, early stopping, and the test pools ($d \le 3$) were unchanged, so only the training partner pool differed: approximately 2.1 million pairs per split instead of 0.2 million.
 
-Test MAE on local edits was unchanged within split-to-split variation: in-range MAE on $R_2^{\text{test}}$ was $0.260 \pm 0.009$ with matched pairs and $0.263 \pm 0.013$ with all pairs ($p = 0.557$), and on $R_3^{\text{test}}$ was $0.363 \pm 0.020$ and $0.372 \pm 0.017$ ($p = 0.193$), with no significant difference at any individual distance $d \in \{1, 2, 3\}$. The all-pairs model was not under-trained: each run drew at least 5.5 million pairs ($2.7\times$ its pool) and converged at a similar point (mean best epoch 1{,}291 vs.\ 1{,}391). However, on small libraries in $R_3^{\text{test}}$ (where neither peptide is seen during training), unrestricted pairing significantly degraded directional accuracy from $92.6\% \pm 8.2\%$ to $86.3\% \pm 11.3\%$ ($p = 0.037$). Pairs more than three edits apart therefore add no predictive signal for local analog optimization while introducing sequence noise that impairs directional ranking on novel scaffolds; the mutation graph concentrates the relevant signal in a tenth of the pairwise comparisons.
+Test MAE on local edits was unchanged within split-to-split variation: in-range MAE on $R_2^{\text{test}}$ was $0.260 \pm 0.010$ with matched pairs and $0.263 \pm 0.013$ with all pairs ($p = 0.557$), and on $R_3^{\text{test}}$ was $0.363 \pm 0.021$ and $0.372 \pm 0.018$ ($p = 0.193$), with no significant difference at any individual distance $d \in \{1, 2, 3\}$. The all-pairs model was not under-trained: each run drew at least 5.5 million pairs ($2.7\times$ its pool) and converged at a similar point (mean best epoch 1{,}291 vs.\ 1{,}391). Pairs more than three edits apart therefore add no predictive signal for local edits, and the mutation graph keeps that signal in a tenth of the pairwise comparisons.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Pair mode Chemprop trained on $d \le 3$ matched graph edges versus all intra-source pairs.} Mean and standard deviation over 10 random splits. In-range MAE is in $\log P_{\text{app}}$ units. $p$-values are from a two-sided paired Wilcoxon signed-rank test over the 10 splits. Directional accuracy on $R_3^{\text{test}}$ is the macro-average over the five small libraries ($N < 1{,}000$).}
+\caption{\textbf{Pair mode Chemprop trained on $d \le 3$ matched graph edges versus all intra-source pairs.} Mean and standard deviation over 10 random splits. In-range MAE is in $\log P_{\text{app}}$ units. $p$-values are from a two-sided paired Wilcoxon signed-rank test over the 10 splits.}
 \label{tab:si_all_pairs}
 \begin{tabular}{lccc}
 \toprule
 \textbf{Metric / Setting} & \textbf{Matched Graph ($d \le 3$)} & \textbf{All Pairs} & \textbf{$p$-value}\\
 \midrule
 Training pair pool per split & $\sim 205{,}000$ & $\sim 2{,}070{,}000$ & ---\\
-Best validation epoch (mean) & $1{,}391 \pm 415$ & $1{,}291 \pm 384$ & 0.375\\
-$R_2^{\text{test}}$ MAE (pooled) & $0.260 \pm 0.009$ & $0.263 \pm 0.013$ & 0.557\\
-$R_3^{\text{test}}$ MAE (pooled) & $0.363 \pm 0.020$ & $0.372 \pm 0.017$ & 0.193\\
-$y_{\text{test}}$ Peptide MAE (pooled) & $0.274 \pm 0.013$ & $0.280 \pm 0.013$ & 0.131\\
-$R_3^{\text{test}}$ Directional Accuracy (small libraries) & $92.6\% \pm 8.2\%$ & $86.3\% \pm 11.3\%$ & \textbf{0.037}\\
+Best validation epoch (mean) & $1{,}391 \pm 425$ & $1{,}291 \pm 356$ & 0.695\\
+$R_2^{\text{test}}$ MAE (pooled) & $0.260 \pm 0.010$ & $0.263 \pm 0.013$ & 0.557\\
+$R_3^{\text{test}}$ MAE (pooled) & $0.363 \pm 0.021$ & $0.372 \pm 0.018$ & 0.193\\
+$y_{\text{test}}$ Peptide MAE (pooled) & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ & 0.131\\
 \bottomrule
 \end{tabular}
 \end{table}
