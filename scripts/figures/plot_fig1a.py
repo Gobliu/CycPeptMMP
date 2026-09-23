@@ -72,7 +72,7 @@ def render_panel_a(ax: plt.Axes) -> None:
     ax.text(26.0, 44.0, "$N$-methylation", ha="center", va="center", **font_kwargs)
     ax.text(74.0, 44.0, "D/L flip", ha="center", va="center", **font_kwargs)
     ax.text(26.0, 31.0, "Sidechain swap", ha="center", va="center", **font_kwargs)
-    ax.text(74.0, 31.0, "Peptoid swap", ha="center", va="center", **font_kwargs)
+    ax.text(74.0, 31.0, "Mainchain swap", ha="center", va="center", **font_kwargs)
 
 def build_fig1a(out_path: pathlib.Path, dpi: int = 300) -> None:
     fig, ax = plt.subplots(figsize=(9.2, 5.8), dpi=dpi)

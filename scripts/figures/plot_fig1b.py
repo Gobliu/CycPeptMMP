@@ -19,18 +19,19 @@ _PALETTE = {
     "N-methylation": "#D55E00",   # Vermillion
     "D/L flip":      "#0072B2",   # Blue
     "Sidechain swap": "#009E73",  # Bluish Green
-    "Peptoid swap":   "#E69F00",  # Orange
+    "Mainchain swap": "#E69F00",  # Orange
 }
 
-_AXIS_ORDER = ["N-methylation", "D/L flip", "Sidechain swap", "Peptoid swap"]
-_AXIS_LABELS = ["$N$-methylation", "D/L flip", "Sidechain\nswap", "Peptoid\nswap"]
+_AXIS_ORDER = ["N-methylation", "D/L flip", "Sidechain swap", "Mainchain swap"]
+_AXIS_LABELS = ["$N$-methylation", "D/L flip", "Sidechain\nswap", "Mainchain\nswap"]
 
 _RAW_TYPE_MAP = {
     "methyl": "N-methylation",
     "stereo": "D/L flip",
     "side_chain": "Sidechain swap",
-    "main_chain": "Peptoid swap",
+    "main_chain": "Mainchain swap",
 }
+
 
 def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
     """Load single-step mutation pairs across 7 sources."""
@@ -97,6 +98,10 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
 
     ax.set_xticks(positions)
     ax.set_xticklabels(_AXIS_LABELS, fontsize=12.5, fontweight="bold", color="#111111")
+    for pos, vals in zip(positions, grouped_data):
+        ax.text(pos, 2.78, f"n = {len(vals):,}", ha="center", va="top",
+                fontsize=12.5, color="#444444",
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.6))
     ax.set_ylim(-0.05, 2.85)
     ax.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0, 2.5])
     ax.set_yticklabels(["0.0", "0.5", "1.0", "1.5", "2.0", "2.5"], fontsize=12.0)

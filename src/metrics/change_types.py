@@ -21,7 +21,7 @@ _AXIS_TO_CHANGE_TYPE = {
     "stereo":     "stereo",     # D/L flip
     "methyl":     "methyl",     # N-methylation
     "side_chain": "sidechain",  # sidechain swap
-    "main_chain": "peptoid",    # peptoid swap
+    "main_chain": "mainchain",  # mainchain swap
 }
 
 CHANGE_TYPE_AXES = (*_AXIS_TO_CHANGE_TYPE.values(), "multi")

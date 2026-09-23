@@ -16,7 +16,7 @@ def test_classify_edge_change_type():
     assert classify_edge_change_type([{"axes": ["stereo"]}]) == "stereo"
     assert classify_edge_change_type([{"axes": ["methyl"]}]) == "methyl"
     assert classify_edge_change_type([{"axes": ["side_chain"]}]) == "sidechain"
-    assert classify_edge_change_type([{"axes": ["main_chain"]}]) == "peptoid"
+    assert classify_edge_change_type([{"axes": ["main_chain"]}]) == "mainchain"
 
 
 def test_classify_edge_change_type_multi():

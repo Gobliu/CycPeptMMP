@@ -72,7 +72,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Breakdown of sequence lengths, macrocyclic topologies, peptide nodes, and 4-axis matched molecular pair (MMP) edges ($d \le 3$). Rows are ordered by source size, smallest first, and each row is one disjoint subgraph. Kelly is split by lariat ring closure, given in the topology column as $n\!\to\!10$: the ring runs from a threonine side chain at position $n$ onto the C-terminal residue 10 (HELM $n$:R3--10:R2). L1--L4 are the series names of the original report; L2 and L3 share a closure. Faris rings carry a side-chain bridge that fixes residue numbering, so they are aligned by position rather than by rotation.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Each row is one disjoint subgraph of the 4-axis mutation graph, and MMP edges are matched pairs with $d \le 3$. For Kelly, $n\!\to\!10$ means the ring closes from the threonine side chain at position $n$ onto residue 10; L1--L4 are the series names of the original report.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -101,7 +101,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{$N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
     \item \textbf{$\text{D}/\text{L}$ flip} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
     \item \textbf{Sidechain swap} (e.g., $\text{Ala} \leftrightarrow \text{Val}$): tunes overall lipophilicity and steric masking of the polar peptide core.
-    \item \textbf{Peptoid swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): shifts side-chain display from $\text{C}\alpha$ to the backbone nitrogen, altering backbone dynamics.
+    \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): exchanges the main-chain unit between $\alpha$-amino acid, peptoid and $\beta$-amino acid, moving the side chain onto the backbone nitrogen or lengthening the backbone, and altering backbone dynamics.
 \end{itemize}
 
 For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many modifications occur at position $k$. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) a total distance $d(i, j) \le 3$, evaluated as the minimum over all $L$ cyclic rotations for circular head-to-tail peptides without an anchoring bridge unit, and by fixed positional alignment for lariats (Kelly) and bridged peptides (Faris); and (4) for lariat peptides, the same ring closure, i.e.\ the ring is closed between the same two positions. For circular peptides, condition (2) already implies the same closure, but lariats of the same length can close at different positions. Ring closure is treated as a precondition rather than a fifth mutation axis: moving the closure reshapes the entire macrocycle instead of editing a single residue, so lariats with different closures are never paired at any distance. In this dataset, condition (4) splits the Kelly lariats into three groups whose rings close from a threonine side chain onto the C-terminal residue, with the threonine at three different positions. This divides the dataset into 10 disjoint subgraphs across the 7 literature sources, with Townsend split by length and Kelly by ring closure (Table~\ref{tab:dataset_summary}), yielding 323,887 matched pairs (edges) in total (Figure~\ref{fig:fig1_taxonomy}b).
@@ -109,7 +109,7 @@ For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig1.pdf}
-\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation taxonomy: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and peptoid swap. Unlike circular fingerprints, this taxonomy explicitly accounts for closed macrocyclic sequence topology, backbone $N$-methylation, and stereochemistry. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
+\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation taxonomy: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and mainchain swap. Unlike circular fingerprints, this taxonomy explicitly accounts for closed macrocyclic sequence topology, backbone $N$-methylation, and stereochemistry. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB.}
 \label{fig:fig1_taxonomy}
 \end{figure*}
 

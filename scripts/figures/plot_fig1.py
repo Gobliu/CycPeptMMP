@@ -70,7 +70,7 @@ _PALETTE = {
     "N-methylation": "#D55E00",   # Vermillion
     "D/L flip":      "#0072B2",   # Blue
     "Sidechain swap": "#009E73",  # Bluish Green
-    "Peptoid swap":   "#E69F00",  # Orange
+    "Mainchain swap": "#E69F00",  # Orange
 }
 
 # Exact ink extent of the Panel A schematic in data coordinates, taken from the placement
@@ -78,14 +78,14 @@ _PALETTE = {
 _PANEL_A_XLIM = (2.0, 97.5)
 _PANEL_A_YLIM = (0.0, 74.0)
 
-_AXIS_ORDER = ["N-methylation", "D/L flip", "Sidechain swap", "Peptoid swap"]
-_AXIS_LABELS = ["$N$-methylation", "D/L flip", "Sidechain\nswap", "Peptoid\nswap"]
+_AXIS_ORDER = ["N-methylation", "D/L flip", "Sidechain swap", "Mainchain swap"]
+_AXIS_LABELS = ["$N$-methylation", "D/L flip", "Sidechain\nswap", "Mainchain\nswap"]
 
 _RAW_TYPE_MAP = {
     "methyl": "N-methylation",
     "stereo": "D/L flip",
     "side_chain": "Sidechain swap",
-    "main_chain": "Peptoid swap",
+    "main_chain": "Mainchain swap",
 }
 
 
@@ -254,7 +254,7 @@ def render_panel_a(ax: plt.Axes, alpha_threshold: int) -> None:
     ax.text(26.0, 44.0, "$N$-methylation", ha="center", va="center", **font_kwargs)
     ax.text(74.0, 44.0, "D/L flip", ha="center", va="center", **font_kwargs)
     ax.text(26.0, 31.0, "Sidechain swap", ha="center", va="center", **font_kwargs)
-    ax.text(74.0, 31.0, "Peptoid swap", ha="center", va="center", **font_kwargs)
+    ax.text(74.0, 31.0, "Mainchain swap", ha="center", va="center", **font_kwargs)
 
 
 def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
@@ -300,6 +300,10 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
 
     ax.set_xticks(positions)
     ax.set_xticklabels(_AXIS_LABELS, fontsize=_FONT_PT["tick_label"], fontweight="bold", color="#111111")
+    for pos, vals in zip(positions, grouped_data):
+        ax.text(pos, 2.78, f"n = {len(vals):,}", ha="center", va="top",
+                fontsize=_FONT_PT["tick_label"], color="#444444",
+                bbox=dict(facecolor="white", edgecolor="none", pad=0.6))
     ax.set_ylim(-0.05, 2.85)
     ax.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0, 2.5])
     ax.set_yticklabels(["0.0", "0.5", "1.0", "1.5", "2.0", "2.5"], fontsize=_FONT_PT["tick_label"])
