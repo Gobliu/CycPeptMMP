@@ -59,7 +59,7 @@
 \subsection*{Dataset Curation and Pre-processing}
 We screened all sources curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB [ref, 13 benchmark paper]. Eventually, seven sources were selected based on this standard~\cite{townsend2020passive, kelly2021geometrically, furukawa2016passive, faris2024membrane, wang2015exploring, naylor2018lipophilic, taechalertpaisarn2022new}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-Duplicates were identified by CycPeptMPDB's structurally unique identifier (SUI). Within a literature source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clamping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 SUIs, 4 peptides, shared between Naylor and Wang).
+Duplicates were identified by CycPeptMPDB's structurally unique identifier. Within a literature source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clamping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
 The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$ and mapped to a zero-centered scale:
 \begin{equation}
@@ -320,7 +320,6 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
     \item \textbf{RWSE:} Random Walk Structural Encodings
     \item \textbf{OGB:} Open Graph Benchmark
     \item \textbf{SAR:} Structure--Activity Relationship
-    \item \textbf{SUI:} Structurally Unique Identifier
     \item \textbf{SMILES:} Simplified Molecular Input Line Entry System
     \item \textbf{MAE:} Mean Absolute Error
 \end{itemize}
