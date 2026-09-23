@@ -151,7 +151,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 
 \subsection*{Training Loss Functions}
 
-To account for assay detection limits at the normalized boundaries $y \in \{-1, +1\}$, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ provides a soft regularizing penalty that accommodates predictions beyond assay limits while preventing unbounded drift ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
+To account for assay detection limits at the normalized boundaries $y \in \{-1, +1\}$, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
 
 In single mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch $\mathcal{B}$ of peptides, the loss is:
 \begin{equation}
@@ -176,7 +176,7 @@ where the pairwise censored residual $r_{ij}$ is:
         \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
     \end{cases}
 \end{equation}
-In both modes, the down-weighted case is a prediction that goes beyond a censored target in the direction the assay limit leaves open; for a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$. The opposite case, $y_j > y_i = -1$, makes $\Delta y_{ij}$ an upper bound.
+For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$. The opposite case, $y_j > y_i = -1$, makes $\Delta y_{ij}$ an upper bound.
 
 \subsection*{Data Sampling}
 
