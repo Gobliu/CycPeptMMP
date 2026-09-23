@@ -56,6 +56,15 @@ def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
     return float(np.mean(np.abs(pred - true)))
 
 
+def compute_rmse(pred: np.ndarray, true: np.ndarray) -> float:
+    """Root mean squared error. Agnostic to y vs Delta_y."""
+    pred = np.asarray(pred, dtype=np.float64)
+    true = np.asarray(true, dtype=np.float64)
+    if len(pred) == 0:
+        return float("nan")
+    return float(np.sqrt(np.mean((pred - true) ** 2)))
+
+
 def compute_censored_mae_delta(
     delta_pred: np.ndarray,
     delta_true: np.ndarray,

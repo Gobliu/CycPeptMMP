@@ -14,7 +14,7 @@ Bucket: every Delta row is split by ``bucket``:
                every metric is reported.
     out_range  one endpoint at the assay floor or ceiling (both, at opposite
                ends, for a handful of edges). The observed gap is a one-sided
-               bound on the true gap. ``mae`` and ``spearman`` are left blank,
+               bound on the true gap. ``mae``, ``rmse`` and ``spearman`` are left blank,
                because scoring against a bound as if it were a value means
                nothing. ``pr_auc`` is blank too: every out_range edge clears
                the noise threshold by construction, so after re-orientation
@@ -29,7 +29,7 @@ clipped peptide's own value is a bound too.
 
 Output schema (CSV):
     split, level, regime, group, source, subset, bucket,
-    n, n_pos, mae, censored_mae, spearman, dir_acc, pr_auc
+    n, n_pos, mae, rmse, censored_mae, spearman, dir_acc, pr_auc
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from src.loaders import BUCKETS, clipped_endpoint_mask, edge_bucket, load_edge_p
 from src.metrics import (
     compute_censored_mae_delta,
     compute_mae,
+    compute_rmse,
     compute_pr_auc,
     compute_spearman,
     compute_directional_accuracy,
@@ -67,7 +68,7 @@ Y_CUTOFF = 0.0
 
 CSV_COLUMNS = (
     "split", "level", "regime", "group", "source", "subset", "bucket",
-    "n", "n_pos", "mae", "censored_mae", "spearman", "dir_acc", "pr_auc",
+    "n", "n_pos", "mae", "rmse", "censored_mae", "spearman", "dir_acc", "pr_auc",
 )
 
 
@@ -396,6 +397,7 @@ def _metric_rows_y(split_k: int, y_table: pd.DataFrame) -> List[Dict[str, Any]]:
                 "n": len(pred),
                 "n_pos": n_pos,
                 "mae": compute_mae(pred, true),
+                "rmse": compute_rmse(pred, true),
                 "censored_mae": np.nan,
                 "spearman": compute_spearman(pred, true),
                 "dir_acc": dir_acc,
@@ -429,6 +431,7 @@ def _score_delta(
         "n": len(pred),
         "n_pos": n_pos,
         "mae": compute_mae(pred, true) if measured else np.nan,
+        "rmse": compute_rmse(pred, true) if measured else np.nan,
         "censored_mae": compute_censored_mae_delta(
             pred, true,
             df["pampa_i"].to_numpy(dtype=np.float64),

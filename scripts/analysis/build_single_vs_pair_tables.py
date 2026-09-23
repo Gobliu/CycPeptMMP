@@ -152,12 +152,12 @@ def group_vectors(mae: pd.DataFrame, sources: list) -> dict:
     return vectors
 
 
-def load_level(level: str) -> pd.DataFrame:
-    """One row per (backbone, split, source) with single and pair MAE, in log P_app."""
+def load_level(level: str, metric: str = "mae") -> pd.DataFrame:
+    """One row per (backbone, split, source) with the single and pair value, in log P_app."""
     frames = []
     for name, run in BACKBONES:
-        single = level_rows(f"single_{run}", level).rename(columns={"mae": "single"})
-        pair = level_rows(f"pair_{run}", level).rename(columns={"mae": "pair"})
+        single = level_rows(f"single_{run}", level, metric).rename(columns={metric: "single"})
+        pair = level_rows(f"pair_{run}", level, metric).rename(columns={metric: "pair"})
         merged = pd.merge(single, pair, on=["split", "source"], how="outer", validate="one_to_one")
         if merged[["single", "pair"]].isna().any().any():
             raise ValueError(f"{name} {level}: a source-split cell exists in one mode only")
@@ -165,15 +165,15 @@ def load_level(level: str) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def level_rows(run_dir: str, level: str) -> pd.DataFrame:
-    """In-range MAE per split and source for one run at one level."""
+def level_rows(run_dir: str, level: str, metric: str = "mae") -> pd.DataFrame:
+    """In-range value of ``metric`` per split and source for one run at one level."""
     kind, regime = LEVELS[level]
     metrics = pd.read_csv(_REPO_ROOT / "experiments" / run_dir / "perf_metrics.csv")
     keep = ((metrics["level"] == kind) & (metrics["bucket"] == "in_range")
             & (metrics["subset"] == "all"))
     keep &= (metrics["regime"] == regime) if regime else (metrics["group"] == "test")
-    table = metrics.loc[keep, ["split", "source", "mae"]].copy()
-    table["mae"] *= NORM_TO_LOGP
+    table = metrics.loc[keep, ["split", "source", metric]].copy()
+    table[metric] *= NORM_TO_LOGP
     return table
 
 

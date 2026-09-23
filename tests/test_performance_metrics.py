@@ -12,6 +12,7 @@ from src.metrics.performance_metrics import (
     compute_metrics_delta,
     compute_metrics_y,
     compute_pr_auc,
+    compute_rmse,
     compute_spearman,
     delta_y_to_y,
     y_to_delta_y,
@@ -24,6 +25,20 @@ from src.metrics.performance_metrics import (
 def test_mae_perfect_is_zero():
     pred = np.array([0.1, 0.2, -0.3])
     assert compute_mae(pred, pred) == 0.0
+
+
+def test_rmse_perfect_is_zero():
+    pred = np.array([0.1, 0.2, -0.3])
+    assert compute_rmse(pred, pred) == 0.0
+
+
+def test_rmse_penalises_the_tail_harder_than_mae():
+    """Same total absolute error, concentrated in one point instead of spread."""
+    true = np.zeros(4)
+    spread = np.array([0.4, 0.4, 0.4, 0.4])
+    spiked = np.array([1.6, 0.0, 0.0, 0.0])
+    assert compute_mae(spread, true) == pytest.approx(compute_mae(spiked, true))
+    assert compute_rmse(spiked, true) > compute_rmse(spread, true)
 
 
 def test_spearman_perfect_is_one():
@@ -377,6 +392,7 @@ def test_brier_score():
 def test_compute_mae_and_brier_empty_returns_nan():
     empty = np.array([])
     assert np.isnan(compute_mae(empty, empty))
+    assert np.isnan(compute_rmse(empty, empty))
     assert np.isnan(compute_brier_score(empty, empty))
 
 

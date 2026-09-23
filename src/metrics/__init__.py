@@ -3,6 +3,7 @@
 from src.metrics.performance_metrics import (
     compute_censored_mae_delta,
     compute_mae,
+    compute_rmse,
     compute_spearman,
     compute_pr_auc,
     compute_directional_accuracy,
@@ -23,6 +24,7 @@ __all__ = [
     "TAU",
     "compute_censored_mae_delta",
     "compute_mae",
+    "compute_rmse",
     "compute_spearman",
     "compute_pr_auc",
     "compute_directional_accuracy",
