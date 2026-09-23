@@ -104,9 +104,9 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): keeps the side chain but changes the backbone unit carrying it --- $\alpha$-amino acid, $\beta$-amino acid or peptoid --- moving it onto the backbone nitrogen or adding a carbon to the ring, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four mutation axes differ at position $k$. The pair distance $d(i, j)$ sums that over the $L$ positions, minimised over all $L$ cyclic rotations of $j$: a head-to-tail ring has no first residue, so the two peptides must be aligned before they can be compared, while peptides whose numbering is pinned by an exocyclic tail or a side-chain bridge (Kelly, Faris) are compared as stored. A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) $d(i, j) \le 3$; and (4) for lariat peptides, the same ring closure, since moving the closure reshapes the whole macrocycle rather than editing one residue.
+For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four mutation axes differ at position $k$. The pair distance $d(i, j)$ sums that over the $L$ positions. A head-to-tail ring has no first residue, so $j$ is rotated through all $L$ starting points and the smallest sum is kept. Peptides whose numbering is pinned by an exocyclic tail or a side-chain bridge (Kelly, Faris) are compared as stored.
 
-Together these conditions divide the dataset into 10 disjoint subgraphs across the 7 literature sources, holding 323,887 matched pairs in total (Table~\ref{tab:dataset_summary}).
+A valid matched pair requires: (1) the same literature source; (2) the same sequence length $L$; (3) $d(i, j) \le 3$; and (4) for lariat peptides, the same ring closure, since moving the closure reshapes the whole macrocycle rather than editing one residue. Together these conditions divide the dataset into 10 disjoint subgraphs across the 7 literature sources, holding 323,887 matched pairs in total (Table~\ref{tab:dataset_summary}).
 
 \begin{figure*}[t]
 \centering
