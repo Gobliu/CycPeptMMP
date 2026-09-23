@@ -136,7 +136,7 @@ In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathb
 \begin{equation}
     \mathbf{z}_{ij} = \left[ \mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, (\mathbf{h}_i - \mathbf{h}_j) \,\|\, (\mathbf{h}_i \odot \mathbf{h}_j) \right] \in \mathbb{R}^{4d}
 \end{equation}
-where $\|$ is concatenation and $\odot$ the element-wise (Hadamard) product. The prediction head scores the pair in both orders with a shared MLP of layer widths $4d$ ($\mathbf{z}_{ij}$) $\to 8d \to 8d \to 1$ ($\tilde{\Delta}_{ij}$), and combines the two:
+where $\|$ is concatenation and $\odot$ the element-wise (Hadamard) product. A shared MLP of layer widths $4d$ ($\mathbf{z}_{ij}$) $\to 8d \to 8d \to 1$ ($\tilde{\Delta}_{ij}$) predicts both orderings, and the two are combined:
 \begin{equation}
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \tilde{\Delta}_{ij} - \tilde{\Delta}_{ji} \right)
 \end{equation}
@@ -145,7 +145,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
-\caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}_i$, and an MLP maps it to the predicted $\hat{y}_i$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP scores each as $\tilde{\Delta}_{ij}$ and $\tilde{\Delta}_{ji}$. Subtracting and halving them enforces $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ and $\Delta \hat{y}_{ii} = 0$.}
+\caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}_i$, and an MLP maps it to the predicted $\hat{y}_i$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP predicts $\tilde{\Delta}_{ij}$ and $\tilde{\Delta}_{ji}$. Subtracting and halving them enforces $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ and $\Delta \hat{y}_{ii} = 0$.}
 \label{fig:fig2_architecture}
 \end{figure*}
 
