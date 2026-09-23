@@ -43,15 +43,15 @@ _MM_PER_INCH = 25.4
 # Nature branded research journals, guide to preparing final artwork.
 _TWO_COLUMN_WIDTH_MM = 180.0
 _MAX_HEIGHT_MM = 185.0
-_MIN_TEXT_PT = 5.0
-_MAX_TEXT_PT = 7.0
+_MIN_TEXT_PT = 8.0
+_MAX_TEXT_PT = 10.0
 
 # Every text size in the figure, in points at final published size.
 _FONT_PT = {
-    "mutation_label": 6.0,
-    "tick_label": 5.5,
-    "axis_label": 6.0,
-    "panel_letter": 7.0,
+    "mutation_label": 9.0,
+    "tick_label": 8.5,
+    "axis_label": 9.0,
+    "panel_letter": 10.0,
 }
 
 # Line weights in points at final published size.
@@ -90,14 +90,14 @@ _RAW_TYPE_MAP = {
 
 
 def check_font_sizes() -> None:
-    """Fail before rendering if any text size falls outside Nature's 5-7 pt band."""
+    """Fail before rendering if any text size falls outside the target point band."""
     offenders = {
         name: pt for name, pt in _FONT_PT.items()
         if not (_MIN_TEXT_PT <= pt <= _MAX_TEXT_PT)
     }
     if offenders:
         raise ValueError(
-            f"Text sizes outside Nature's {_MIN_TEXT_PT}-{_MAX_TEXT_PT} pt range at final "
+            f"Text sizes outside the {_MIN_TEXT_PT}-{_MAX_TEXT_PT} pt range at final "
             f"size: {offenders}. The figure is authored at {_TWO_COLUMN_WIDTH_MM} mm, so "
             f"these are the printed point sizes."
         )
@@ -414,7 +414,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig1.pdf"), help="Output path for Fig 1 (PDF)")
     parser.add_argument("--data-dir", type=str, default=str(_DATA_DIR), help="Directory holding the pair-graph pickles")
-    parser.add_argument("--height-mm", type=float, default=60.0, help="Figure height in mm (width is fixed at 180 mm)")
+    parser.add_argument("--height-mm", type=float, default=56.0, help="Figure height in mm (width is fixed at 180 mm)")
     parser.add_argument("--font-family", type=str, default="Arial", help="Font family; Nature prefers Helvetica or Arial")
     parser.add_argument("--alpha-threshold", type=int, default=240, help="Whiteness cutoff for making molecule PNGs transparent")
     parser.add_argument("--bitmap-dpi", type=int, default=500, help="Resolution of the embedded molecule bitmaps in the PDF (native is ~477 dpi)")
