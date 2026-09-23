@@ -101,7 +101,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{$N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
     \item \textbf{$\text{D}/\text{L}$ flip} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
     \item \textbf{Sidechain swap} (e.g., $\text{Ala} \leftrightarrow \text{Val}$): tunes overall lipophilicity and steric masking of the polar peptide core.
-    \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): exchanges the main-chain unit between $\alpha$-amino acid, $\beta$-amino acid and peptoid, adding a carbon to the ring or moving the side chain onto the backbone nitrogen, altering backbone dynamics.
+    \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): keeps the side chain but changes the backbone unit carrying it --- $\alpha$-amino acid, $\beta$-amino acid or peptoid --- moving it onto the backbone nitrogen or adding a carbon to the ring, altering backbone dynamics.
 \end{itemize}
 
 Figure~\ref{fig:fig1_taxonomy}b shows the permeability shift each axis produces across single-modification pairs.
@@ -113,7 +113,7 @@ Together these conditions divide the dataset into 10 disjoint subgraphs across t
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig1.pdf}
-\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and empirical permeability dynamic range.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation taxonomy: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and mainchain swap. Unlike circular fingerprints, this taxonomy explicitly accounts for closed macrocyclic sequence topology, backbone $N$-methylation, and stereochemistry. (\textbf{b}) Empirical permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB, with $n$ printed above each violin. The mainchain violin is much the thinnest because isolating that axis requires the same side chain on both main-chain units: 307 pairs meet it, and 295 of those swap the $\beta$-amino acid $\text{bHph}$ for the peptoid $\text{Bn\_Gly}$ in Townsend.}
+\caption{\textbf{The 4-axis macrocyclic mutation taxonomy and the permeability shifts each axis produces.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation taxonomy: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and mainchain swap. (\textbf{b}) Measured permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB, with the number of pairs ($n$) above each violin.}
 \label{fig:fig1_taxonomy}
 \end{figure*}
 
