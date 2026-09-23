@@ -50,8 +50,8 @@ _BACKBONE_INFO = [
 
 # 7 sources metadata: key -> (short_label, n_str, e_str)
 _SOURCES = [
-    ("naylor",            "Naylor",      "54",   "602"),
     ("taechalertpaisarn", "Taechalert.", "50",   "885"),
+    ("naylor",            "Naylor",      "54",   "602"),
     ("wang",              "Wang",        "62",   "173"),
     ("faris",             "Faris",       "234",  "4.4k"),
     ("furukawa",          "Furukawa",    "670",  "108k"),
@@ -59,7 +59,7 @@ _SOURCES = [
     ("townsend",          "Townsend",    "3.0k", "151k"),
 ]
 
-def load_data():
+def load_data(regime: str):
     records = []
     for short_b, full_b, col, mark, p_dir, s_dir in _BACKBONE_INFO:
         df_p = pd.read_csv(_REPO_ROOT / 'experiments' / p_dir / 'perf_metrics.csv')
@@ -72,12 +72,12 @@ def load_data():
         merged['backbone'] = short_b
         records.append(merged)
     all_df = pd.concat(records, ignore_index=True)
-    return all_df[(all_df['level'] == 'delta') & (all_df['regime'] == 'R2_test')
+    return all_df[(all_df['level'] == 'delta') & (all_df['regime'] == regime)
                   & (all_df['subset'] == 'all') & (all_df['bucket'] == 'in_range')]
 
-def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
-    df_r2 = load_data()
-    
+def build_figure(regime: str, regime_label: str, out_png: pathlib.Path, out_pdf: pathlib.Path):
+    df_r2 = load_data(regime)
+
     # 7.2 in width (183 mm), 5.9 in height (150 mm)
     fig, (ax_a, ax_b) = plt.subplots(2, 1, figsize=(7.2, 5.9), dpi=300,
                                      gridspec_kw={"height_ratios": [1.0, 1.15], "hspace": 0.35,
@@ -92,14 +92,16 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     s_means, s_sems = [], []
     p_means, p_sems = [], []
     
+    # Average the four backbones within a split first, so the bar is the macro
+    # mean over backbones and the error bar is the spread over the 10 splits --
+    # the convention of Table 2. Pooling all backbone x split values instead
+    # would treat the four backbones on one split as independent samples.
     for src_k, _, _, _ in _SOURCES:
-        sub = df_r2[df_r2['source'] == src_k]
-        s_vals = sub['mae_single'] * 2.0
-        p_vals = sub['mae_pair'] * 2.0
-        s_means.append(s_vals.mean())
-        s_sems.append(s_vals.std() / np.sqrt(len(s_vals)))
-        p_means.append(p_vals.mean())
-        p_sems.append(p_vals.std() / np.sqrt(len(p_vals)))
+        by_split = df_r2[df_r2['source'] == src_k].groupby('split')[['mae_single', 'mae_pair']].mean() * 2.0
+        s_means.append(by_split['mae_single'].mean())
+        s_sems.append(by_split['mae_single'].std() / np.sqrt(len(by_split)))
+        p_means.append(by_split['mae_pair'].mean())
+        p_sems.append(by_split['mae_pair'].std() / np.sqrt(len(by_split)))
 
     # Plot Side-by-Side Bars in Panel a
     ax_a.bar(x - bar_width/2, s_means, width=bar_width, yerr=s_sems, color="#B0B0B0",
@@ -109,13 +111,13 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
              edgecolor="#111111", linewidth=0.8, capsize=2.5, error_kw=dict(lw=0.8, capthick=0.8),
              label="Pair Mode (Ours)", zorder=2)
 
-    # Statistical significance stars
+    # Significance stars: two-sided paired Wilcoxon signed-rank test over the 10
+    # splits, as in Table 2. Blue marks a win for pair mode and grey one for
+    # single mode, so a loss is as visible as a win.
     for i, (src_k, _, _, _) in enumerate(_SOURCES):
-        sub = df_r2[df_r2['source'] == src_k]
-        s_v = sub['mae_single'] * 2.0
-        p_v = sub['mae_pair'] * 2.0
-        _, p_val = stats.ttest_rel(s_v, p_v)
-        
+        by_split = df_r2[df_r2['source'] == src_k].groupby('split')[['mae_single', 'mae_pair']].mean()
+        _, p_val = stats.wilcoxon(by_split['mae_single'] - by_split['mae_pair'])
+
         y_max = max(s_means[i] + s_sems[i], p_means[i] + p_sems[i]) + 0.025
         if p_val < 0.001:
             sig = "***"
@@ -125,18 +127,22 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
             sig = "*"
         else:
             sig = "ns"
-            
-        if sig != "ns" and s_means[i] > p_means[i]:
-            ax_a.text(x[i], y_max, sig, ha="center", va="bottom", fontsize=8.0, fontweight="bold", color="#0072B2")
+
+        if sig != "ns":
+            colour = _COLOR_PAIR if s_means[i] > p_means[i] else "#444444"
+            ax_a.text(x[i], y_max, sig, ha="center", va="bottom", fontsize=8.0,
+                      fontweight="bold", color=colour)
 
     ax_a.set_xticks(x)
     ax_a.set_xticklabels([f"{lbl}" for _, lbl, _, _ in _SOURCES], fontsize=7.2, fontweight="bold")
     ax_a.set_ylabel(r"Physical MAE ($\log P_{\mathrm{app}}$)", fontsize=8.0, fontweight="bold", labelpad=6)
     ax_a.text(-0.06, 1.07, "a", transform=ax_a.transAxes, fontsize=11.0, fontweight="bold", va="top")
-    ax_a.set_title(r"Lead-Optimization Performance by Literature Source ($R_2$ Test MAE)",
+    ax_a.set_title(f"Lead-Optimization Performance by Literature Source ({regime_label} Test MAE)",
                    fontsize=8.5, fontweight="bold", loc="left", pad=8)
-    ax_a.set_ylim(0.00, 0.48)
-    ax_a.set_yticks([0.00, 0.10, 0.20, 0.30, 0.40])
+    # Headroom above the tallest bar for the significance stars and the legend.
+    a_top = _round_up(max(m + s for m, s in zip(s_means, s_sems)) * 1.15, 0.05)
+    ax_a.set_ylim(0.00, a_top)
+    ax_a.set_yticks(np.round(np.arange(0.0, a_top, 0.10), 2))
     ax_a.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_a.set_axisbelow(True)
     ax_a.legend(loc="upper right", ncol=2, frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=6.8)
@@ -155,7 +161,8 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
 
     for src_k, _, _, _ in _SOURCES:
         sub = df_r2[df_r2['source'] == src_k]
-        diffs = (sub['mae_single'] - sub['mae_pair']) * 2.0
+        by_split = sub.groupby('split')[['mae_single', 'mae_pair']].mean() * 2.0
+        diffs = by_split['mae_single'] - by_split['mae_pair']
         pooled_gains.append(diffs.mean())
         pooled_sems.append(diffs.std() / np.sqrt(len(diffs)))
 
@@ -170,7 +177,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     bar_cols = [_COLOR_PAIR_LIGHT if g > 0 else "#EDEDED" for g in pooled_gains]
     ax_b.bar(x, pooled_gains, width=0.48, yerr=pooled_sems, color=bar_cols,
              edgecolor="#444444", linewidth=0.8, capsize=2.5, error_kw=dict(lw=0.8, capthick=0.8),
-             zorder=2, label=r"Pooled Mean Gain ($\pm\mathrm{SEM}$)")
+             zorder=2, label=r"Mean over backbones ($\pm\mathrm{SEM}$ over splits)")
 
     # 2. Overlaid individual backbone jitter points
     jitter_offsets = [-0.15, -0.05, 0.05, 0.15]
@@ -193,9 +200,17 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     ax_b.set_title(r"Multi-Backbone Pair Mode Advantage Across Literature Subsets ($\Delta\mathrm{MAE}$)",
                    fontsize=8.5, fontweight="bold", loc="left", pad=9)
     
-    ax_b.set_ylim(-0.060, 0.135)
-    ax_b.set_yticks([-0.05, 0.00, 0.05, 0.10])
-    ax_b.set_yticklabels(["-0.05", "0.00", "+0.05", "+0.10"], fontsize=6.8)
+    # Limits follow the data: every backbone marker and error bar stays inside the
+    # frame, with extra headroom on top for the legend.
+    drawn = [g for vals in bb_gain_matrix.values() for g in vals]
+    drawn += [g + s for g, s in zip(pooled_gains, pooled_sems)]
+    drawn += [g - s for g, s in zip(pooled_gains, pooled_sems)]
+    b_bottom = -_round_up(-min(drawn) * 1.10, 0.05)
+    b_top = _round_up(max(drawn) * 1.55, 0.05)
+    ax_b.set_ylim(b_bottom, b_top)
+    ticks = np.round(np.arange(b_bottom, b_top, 0.05), 2)
+    ax_b.set_yticks(ticks)
+    ax_b.set_yticklabels([f"{t:+.2f}".replace("+0.00", "0.00") for t in ticks], fontsize=6.8)
     ax_b.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_b.set_axisbelow(True)
 
@@ -214,9 +229,21 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     plt.close()
     print(f"Generated Figure 3 (Option B Implemented) ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
 
+def _round_up(value: float, step: float) -> float:
+    """Smallest multiple of ``step`` at or above ``value``."""
+    return float(np.ceil(value / step) * step)
+
+
 if __name__ == "__main__":
     out_dir = _REPO_ROOT / "figs"
-    build_figure(
-        out_png=out_dir / "fig3_cos1000.png",
-        out_pdf=out_dir / "fig3_cos1000.pdf"
-    )
+    # One entry per regime: perf_metrics label, axis/title label, file stem.
+    REGIMES = [
+        ("R2_test", r"$R_2$", "fig3_cos1000"),
+    ]
+    for regime, regime_label, stem in REGIMES:
+        build_figure(
+            regime=regime,
+            regime_label=regime_label,
+            out_png=out_dir / f"{stem}.png",
+            out_pdf=out_dir / f"{stem}.pdf",
+        )
