@@ -165,7 +165,7 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, when a clamped endpoint is involved, the observed difference must exceed experimental variability ($|\Delta y_{ij}| > 0.21$) [ref] to be retained during training, acting as a one-sided bound. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, a clamped endpoint makes the observed difference a one-sided bound rather than a measurement. Such a pair is kept only if $|\Delta y_{ij}| > 0.21$, above experimental variability [ref]. Below that, a censored $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
 \end{equation}
