@@ -142,8 +142,6 @@ where $\|$ is concatenation and $\odot$ the element-wise (Hadamard) product. The
 \end{equation}
 using an MLP with layer widths $4d$ (pair feature $\mathbf{z}_{ij}$) $\to 8d \to 8d \to 1$ (prediction). Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction.
 
-Each backbone follows its reference implementation~\cite{heid2024chemprop, hu2020ogb, fey2019pyg, li2021dgllifesci}; Supplementary Table S5 gives the per-backbone settings.
-
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
@@ -188,7 +186,7 @@ In pair mode, training operates on matched peptide pairs. Because edge count sca
 
 \subsection*{Training and Implementation Details}
 
-All backbones share Chemprop's default optimization recipe: Adam, with the learning rate warmed up over two epochs from $10^{-4}$ to a peak of $10^{-3}$ and then decayed to $10^{-4}$. We change the decay from exponential to cosine, reaching $10^{-4}$ at epoch 1,000 and holding it afterwards; for GraphGPS all three rates are lowered to $3 \times 10^{-5}$, $3 \times 10^{-4}$ and $3 \times 10^{-5}$, and it additionally receives random-walk structural encodings of length 16. Mini-batch size is 50 instead of 64, and instead of a fixed 50 epochs, training runs for up to 5,000 epochs with early stopping when validation loss fails to improve for 300 consecutive epochs. Training uses random seed 42 in every split. Models are implemented in PyTorch 2.10 with Chemprop 2.2 and PyTorch Geometric 2.7, and molecules are parsed with RDKit 2026.03.
+All backbones share Chemprop's default optimization recipe: Adam, with the learning rate warmed up over two epochs from $10^{-4}$ to a peak of $10^{-3}$ and then decayed to $10^{-4}$. We change the decay from exponential to cosine, reaching $10^{-4}$ at epoch 1,000 and holding it afterwards; for GraphGPS all three rates are lowered to $3 \times 10^{-5}$, $3 \times 10^{-4}$ and $3 \times 10^{-5}$, and it additionally receives random-walk structural encodings of length 16. Mini-batch size is 50 instead of 64, and instead of a fixed 50 epochs, training runs for up to 5,000 epochs with early stopping when validation loss fails to improve for 300 consecutive epochs. Training uses random seed 42 in every split. Models are implemented in PyTorch 2.10 with Chemprop 2.2 and PyTorch Geometric 2.7, and molecules are parsed with RDKit 2026.03. Each backbone follows its reference implementation~\cite{heid2024chemprop, hu2020ogb, fey2019pyg, li2021dgllifesci}; Supplementary Table S5 gives the per-backbone settings.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
