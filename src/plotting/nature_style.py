@@ -35,12 +35,16 @@ PALETTE = {
 _FONT_CANDIDATES = ("Arial", "Liberation Sans", "Helvetica", "DejaVu Sans")
 
 
-def check_font_sizes(font_pt: dict) -> None:
-    """Fail before rendering if any text size falls outside Nature's 5-7 pt band."""
-    offenders = {name: pt for name, pt in font_pt.items() if not (MIN_TEXT_PT <= pt <= MAX_TEXT_PT)}
+def check_font_sizes(font_pt: dict, min_pt: float = MIN_TEXT_PT, max_pt: float = MAX_TEXT_PT) -> None:
+    """Fail before rendering if any text size falls outside the caller's point band.
+
+    Defaults to Nature's 5-7 pt. A figure bound for a journal that sets no cap
+    passes its own band instead.
+    """
+    offenders = {name: pt for name, pt in font_pt.items() if not (min_pt <= pt <= max_pt)}
     if offenders:
         raise ValueError(
-            f"Text sizes outside Nature's {MIN_TEXT_PT}-{MAX_TEXT_PT} pt range at final "
+            f"Text sizes outside the {min_pt}-{max_pt} pt range at final "
             f"size: {offenders}. Figures here are authored at final size, so these are the "
             f"printed point sizes."
         )

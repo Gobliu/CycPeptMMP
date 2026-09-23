@@ -39,18 +39,18 @@ _FIGS_DIR = _REPO_ROOT / "figs"
 _WIDTH_MM = ns.TWO_COLUMN_WIDTH_MM
 _HEIGHT_MM = 99.0
 
-# Point sizes at final published size; range-checked against Nature's 5-7 pt band.
-# Nature caps text at 7 pt, so everything sits at the cap except the two longest
-# strings, which are stepped down only as far as needed to fit the column.
+# Point sizes at final published size. The target is Journal of Cheminformatics, which
+# sets no cap, so these are sized to read at 180 mm rather than to Nature's 5-7 pt band.
+# The two longest strings are stepped down only as far as needed to fit the column.
 _FONT_PT = {
-    "panel_letter": 7.0,
-    "io_label": 7.0,
-    "box_label": 7.0,
-    "feature_label": 7.0,
-    "composition": 6.5,
-    "output_label": 7.0,
-    "equation": 7.0,
-    "annotation": 6.0,
+    "panel_letter": 10.0,
+    "io_label": 9.0,
+    "box_label": 9.0,
+    "feature_label": 9.0,
+    "composition": 8.5,
+    "output_label": 9.0,
+    "equation": 9.0,
+    "annotation": 8.0,
 }
 
 _LINE_PT = {"box": 0.6, "arrow": 0.7, "merge": 0.6, "cell": 0.25, "tie": 0.5}
@@ -219,7 +219,7 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
 
 def build_fig2(out_path: pathlib.Path, font_family: str, bitmap_dpi: int, companion_png_dpi: int) -> None:
     """Build Figure 2 at final published size and save it as vector PDF plus a PNG companion."""
-    ns.check_font_sizes(_FONT_PT)
+    ns.check_font_sizes(_FONT_PT, min_pt=8.0, max_pt=10.0)
     resolved = ns.apply_style(font_family)
 
     fig, ax = ns.new_figure(_WIDTH_MM, _HEIGHT_MM)
