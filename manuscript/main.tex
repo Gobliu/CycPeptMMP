@@ -176,7 +176,7 @@ where the pairwise censored residual $r_{ij}$ is:
         \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
     \end{cases}
 \end{equation}
-For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$. The opposite case, $y_j > y_i = -1$, makes $\Delta y_{ij}$ an upper bound.
+For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$.
 
 \subsection*{Data Sampling}
 
