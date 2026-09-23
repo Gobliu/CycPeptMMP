@@ -79,6 +79,30 @@ $y_{\text{test}}$ Peptide MAE (pooled) & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ &
 \end{tabular}
 \end{table}
 
+\section*{Backbone settings}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Per-backbone settings, where they depart from the reference implementation.}
+Every backbone uses an output feature width of $d = 128$, below the default of 300 for Chemprop
+and GIN-VN, and feeds a prediction head of width $8d = 1024$ with dropout 0.2 in both modes.
+GIN-VN uses 4 layers instead of 5. AttentiveFP's 2 layers and 2 readout timesteps are the
+DGL-LifeSci defaults~\cite{li2021dgllifesci}, which PyTorch Geometric leaves unset. GraphGPS has
+no single default configuration.}
+\label{tab:si_backbone_settings}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Backbone} & \textbf{Layers} & \textbf{Other} & \textbf{Dropout}\\
+\midrule
+Chemprop    & 3 & norm aggregation                   & 0\\
+GIN-VN      & 4 & mean pooling                       & 0.2\\
+AttentiveFP & 2 & 2 readout timesteps                & 0.2\\
+GraphGPS    & 4 & 4 attention heads, RWSE length 16  & 0.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \bibliographystyle{unsrt}
 \bibliography{references}
 
