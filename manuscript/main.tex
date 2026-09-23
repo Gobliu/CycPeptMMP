@@ -145,7 +145,7 @@ using an MLP with layer widths $4d$ (pair feature $\mathbf{z}_{ij}$) $\to 8d \to
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
-\caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}_i$, and an MLP maps it to the predicted $\hat{y}_i$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP scores each as $\tilde{\Delta}_{ij}$ and $\tilde{\Delta}_{ji}$. Subtracting and halving them makes $\Delta \hat{y}_{ij}$ symmetric by construction.}
+\caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}_i$, and an MLP maps it to the predicted $\hat{y}_i$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP scores each as $\tilde{\Delta}_{ij}$ and $\tilde{\Delta}_{ji}$. Subtracting and halving them enforces $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ and $\Delta \hat{y}_{ii} = 0$.}
 \label{fig:fig2_architecture}
 \end{figure*}
 
