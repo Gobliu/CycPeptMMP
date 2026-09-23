@@ -35,8 +35,8 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 BACKBONES = [
     ("Chemprop",    "chemprop2d_7sources_h1024_cos1000"),
     ("GIN-VN",      "gin_vn_7sources_h1024_cos1000"),
-    ("GraphGPS",    "graphgps_lr3e4_7sources_h1024_cos1000"),
     ("AttentiveFP", "attentivefp_7sources_h1024_cos1000"),
+    ("GraphGPS",    "graphgps_lr3e4_7sources_h1024_cos1000"),
 ]
 SMALL = [("taechalertpaisarn", "Taechalert."), ("naylor", "Naylor"), ("wang", "Wang"),
          ("faris", "Faris"), ("furukawa", "Furukawa")]

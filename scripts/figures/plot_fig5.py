@@ -54,8 +54,8 @@ _BACKBONE_COLORS = {
 _BACKBONES = [
     ("Chemprop (D-MPNN)", "Chemprop\n(D-MPNN)", "single_chemprop2d_7sources",     "pair_chemprop2d_7sources"),
     ("GIN-VN",            "GIN-VN",            "single_gin_vn_7sources",         "pair_gin_vn_7sources"),
-    ("GraphGPS",          "GraphGPS",          "single_graphgps_lr3e4_7sources", "pair_graphgps_lr3e4_7sources"),
-    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_7sources",    "pair_attentivefp_7sources")
+    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_7sources",    "pair_attentivefp_7sources"),
+    ("GraphGPS",          "GraphGPS",          "single_graphgps_lr3e4_7sources", "pair_graphgps_lr3e4_7sources")
 ]
 
 def load_scalar_metrics():
