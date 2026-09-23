@@ -154,7 +154,7 @@ def render_panel_a(ax, y: float) -> None:
     draw_arrow(ax, vec_x + _VEC_W / 2.0, y, 112.0, y, _INK)
     draw_box(ax, 112.0, 148.0, y, box_h, "MLP")
     draw_arrow(ax, 148.0, y, 158.0, y, _INK)
-    ax.text(160.0, y, r"$\log P$", ha="left", va="center", fontsize=_FONT_PT["io_label"], color=_INK)
+    ax.text(160.0, y, r"$\hat{y}_i$", ha="left", va="center", fontsize=_FONT_PT["io_label"], color=_INK)
 
 
 def render_panel_b(ax, y_a: float, y_b: float) -> None:
@@ -164,12 +164,12 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
     mlp_x0, mlp_x1 = 110.0, 132.0
 
     rows = (
-        (y_a, "Peptide A", r"$f_A$", _FEATURE_COLOR["A"],
+        (y_a, "Peptide $i$", r"$\mathbf{h}_i$", _FEATURE_COLOR["A"],
          (_FEATURE_COLOR["A"], _FEATURE_COLOR["B"], _DIFF_COLOR_AB, _PROD_COLOR),
-         r"$f_A\,|\,f_B\,|\,f_A - f_B\,|\,f_A \odot f_B$", r"$\tilde{\Delta}_{AB}$"),
-        (y_b, "Peptide B", r"$f_B$", _FEATURE_COLOR["B"],
+         r"$\mathbf{h}_i\,|\,\mathbf{h}_j\,|\,\mathbf{h}_i - \mathbf{h}_j\,|\,\mathbf{h}_i \odot \mathbf{h}_j$", r"$\tilde{\Delta}_{ij}$"),
+        (y_b, "Peptide $j$", r"$\mathbf{h}_j$", _FEATURE_COLOR["B"],
          (_FEATURE_COLOR["B"], _FEATURE_COLOR["A"], _DIFF_COLOR_BA, _PROD_COLOR),
-         r"$f_B\,|\,f_A\,|\,f_B - f_A\,|\,f_B \odot f_A$", r"$\tilde{\Delta}_{BA}$"),
+         r"$\mathbf{h}_j\,|\,\mathbf{h}_i\,|\,\mathbf{h}_j - \mathbf{h}_i\,|\,\mathbf{h}_j \odot \mathbf{h}_i$", r"$\tilde{\Delta}_{ji}$"),
     )
 
     for y, peptide, feat_label, color, block_colors, composition, out_label in rows:
@@ -213,7 +213,7 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
         ax.plot([142.0, bus_x], [y, y], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     ax.plot([bus_x, bus_x], [y_b, y_a], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     draw_arrow(ax, bus_x, y_mid, bus_x + 3.0, y_mid, _INK)
-    ax.text(157.0, y_mid, r"$\Delta_{AB} = \frac{1}{2}(\tilde{\Delta}_{AB} - \tilde{\Delta}_{BA})$",
+    ax.text(157.0, y_mid, r"$\Delta \hat{y}_{ij} = \frac{1}{2}(\tilde{\Delta}_{ij} - \tilde{\Delta}_{ji})$",
             ha="left", va="center", fontsize=_FONT_PT["equation"], color=_INK)
 
 
