@@ -133,14 +133,14 @@ which captures individual features, directional difference, and multiplicative i
 \begin{equation}
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \text{MLP}(\mathbf{z}_{ij}) - \text{MLP}(\mathbf{z}_{ji}) \right)
 \end{equation}
-using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$. The design guarantees two properties that pairwise models are otherwise trained to approximate~\cite{gao2023deepdelta}: swapping the inputs inverts the prediction, $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$, and a peptide paired with itself predicts no change, $\Delta \hat{y}_{ii} = 0$.
+using a 3-layer MLP with layer widths $4d \to 4d \to 4d \to 1$. The design guarantees two properties that pairwise models are otherwise trained to approximate~\cite{gao2023deepdelta}: symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$).
 
 Each backbone follows its reference implementation, namely Chemprop~\cite{heid2024chemprop}, the OGB virtual-node GIN baseline~\cite{hu2020ogb}, and the PyTorch Geometric~\cite{fey2019pyg} implementations of GraphGPS and AttentiveFP, except for the following changes. All backbones use a hidden dimension of $d = 128$, below the default of 300 for Chemprop and GIN-VN. GIN-VN uses 4 layers instead of 5. AttentiveFP uses 2 layers and 2 readout timesteps, the DGL-LifeSci defaults~\cite{li2021dgllifesci}, which PyTorch Geometric leaves unset. GraphGPS has no single default configuration, so we set 4 layers with 4 attention heads. Dropout was tuned per backbone: 0.2 for GIN-VN, GraphGPS and AttentiveFP, and 0 for Chemprop, with 0.2 in the prediction head of both modes.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
-\caption{\textbf{Siamese relational graph neural network architecture and exact anti-symmetric difference head.} Given a pair of cyclic peptides $(i, j)$, identical weight-sharing GNN encoders (Chemprop D-MPNN, GIN-VN, GraphGPS, or AttentiveFP) generate permutation- and sequence-aware graph embeddings $\mathbf{h}_i, \mathbf{h}_j$. The 4-block concatenated representation $[\mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, \mathbf{h}_i - \mathbf{h}_j \,\|\, \mathbf{h}_i \odot \mathbf{h}_j]$ explicitly encodes individual graph identities, directional transformation vectors, and multiplicative Hadamard interactions. An anti-symmetric MLP head guarantees $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ by construction.}
+\caption{\textbf{Siamese relational graph neural network architecture and exact anti-symmetric difference head.} Given a pair of cyclic peptides $(i, j)$, identical weight-sharing GNN encoders (Chemprop D-MPNN, GIN-VN, GraphGPS, or AttentiveFP) generate permutation- and sequence-aware graph embeddings $\mathbf{h}_i, \mathbf{h}_j$. The 4-block concatenated representation $[\mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, \mathbf{h}_i - \mathbf{h}_j \,\|\, \mathbf{h}_i \odot \mathbf{h}_j]$ explicitly encodes individual graph identities, directional transformation vectors, and multiplicative Hadamard interactions.}
 \label{fig:fig2_architecture}
 \end{figure*}
 
@@ -160,7 +160,7 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, when a clamped endpoint is involved ($y_i \in \{-1, +1\}$ or $y_j \in \{-1, +1\}$), the observed difference must exceed experimental assay noise ($|\Delta y_{ij}| > 0.21$) to be retained during training, acting as a one-sided bound. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, when a clamped endpoint is involved, the observed difference must exceed experimental variability ($|\Delta y_{ij}| > 0.21$) [ref] to be retained during training, acting as a one-sided bound. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
 \end{equation}
@@ -171,7 +171,7 @@ where the pairwise censored residual $r_{ij}$ is:
         \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
     \end{cases}
 \end{equation}
-In both modes, the down-weighted case is a prediction that goes beyond a censored target in the direction the assay limit leaves open; for a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$. The opposite case, $y_j > y_i = -1$, makes $\Delta y_{ij}$ an upper bound and swaps the two branches.
+In both modes, the down-weighted case is a prediction that goes beyond a censored target in the direction the assay limit leaves open; for a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose $y_i > y_j = -1$: peptide $j$ reached the assay floor, hence the observed $\Delta y_{ij}$ is a lower bound on the true difference. A prediction below that bound, $\Delta \hat{y}_{ij} < \Delta y_{ij}$, is fully penalized, while one above it is penalized with weight $\alpha$. The opposite case, $y_j > y_i = -1$, makes $\Delta y_{ij}$ an upper bound.
 
 \subsection*{Data Sampling}
 
