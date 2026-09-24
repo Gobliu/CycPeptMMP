@@ -72,7 +72,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Each row is one disjoint subgraph of the 4-axis mutation graph, and MMP edges are matched pairs with $d \le 3$. For Kelly, $n\!\to\!10$ means the ring closes from the threonine side chain at position $n$ onto residue 10; L1--L4 are the series names of the original report. For Faris, \emph{thioether-cyclized} means the ring closes through a side chain rather than head-to-tail: the sulfur of the position-9 $N$-methyl-cysteine carries an acetyl bridge that acylates residue 1, and its exocyclic ethyl ester fixes the residue numbering. Length counts CycPeptMPDB monomers, so that thioether unit counts once and the Faris peptides appear as 9 where the original report calls them 10-mers.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the position-$n$ threonine side chain onto residue 10; L1--L4 are the original series names. Faris closes through a thioether from the position-9 cysteine side chain, not head-to-tail. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -104,7 +104,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): keeps the side chain but changes the backbone unit carrying it --- $\alpha$-amino acid, $\beta$-amino acid or peptoid --- moving it onto the backbone nitrogen or adding a carbon to the ring, altering backbone dynamics.
 \end{itemize}
 
-For any two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four mutation axes differ at position $k$. The pair distance $d(i, j)$ sums that over the $L$ positions. A head-to-tail ring has no first residue, so $j$ is rotated through all $L$ starting points and the smallest sum is kept. Peptides whose numbering is pinned by an exocyclic tail or a side-chain bridge (Kelly, Faris) are compared as stored.
+For two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four mutation axes differ at position $k$; the pair distance $d(i, j)$ sums that over the $L$ positions. Head-to-tail rings have no canonical first residue, so there $d(i, j)$ is the smallest such sum over the $L$ rotations of $j$ against $i$. Where an exocyclic tail (Kelly) or a side-chain closure (Faris) fixes the numbering, the two peptides are compared position by position and no rotation is tried.
 
 A valid matched pair requires: (1) the same source; (2) the same sequence length $L$; (3) $d(i, j) \le 3$; and (4) for lariat peptides, the same ring closure, since moving the closure reshapes the whole macrocycle rather than editing one residue. Together these conditions divide the dataset into 10 disjoint subgraphs across the 7 sources, holding 323,887 matched pairs in total (Table~\ref{tab:dataset_summary}).
 
