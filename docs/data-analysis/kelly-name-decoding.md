@@ -22,7 +22,7 @@ L<library>_<f0>.<f1>.<f2>.<f3>.<f4>[.<f5>]
 | L3      |   128 | same as L2                                                     | same                                                                                                                                                                 |
 | L4      |    85 | same as L2                                                     | same                                                                                                                                                                 |
 
-Source: Kelly 2021 SI (`references/Kelly_2021_si_001.pdf`) — Scheme S1 on page S9
+Source: Kelly 2021 SI (`references/Kelly_2021_lariat_si.pdf`) — Scheme S1 on page S9
 for L2–L4, Tables S5 and S9 (around page S25–S26) for L1.
 
 ## Library scaffolds (fixed positions)

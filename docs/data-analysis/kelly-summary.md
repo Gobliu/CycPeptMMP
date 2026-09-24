@@ -8,7 +8,7 @@ per-position encoding see [`kelly-name-decoding.md`](kelly-name-decoding.md).
 
 - Paper: Kelly et al. 2021 (Lokey lab) — lariat-style cyclic peptide library
   designed for permeability optimisation.
-- SI files in `references/Kelly_2021_si_001.pdf` (and the matching
+- SI files in `references/Kelly_2021_lariat_si.pdf` (and the matching
   Excel SI in the same folder).
 - In CycPeptMPDB: rows where `Source == "2021_Kelly"`. **1,396 peptides
   total.**

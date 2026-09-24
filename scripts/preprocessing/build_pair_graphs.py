@@ -350,7 +350,7 @@ FARIS_SPEC = PairGraphSpec(
 # All length-6 PAMPA peptides are head-to-tail amide cyclic (HELM 1:R1-6:R2).
 # Monomer chemistry from Taechalertpaisarn et al., J. Med. Chem. 2022, "A New
 # Amino Acid for Improving Permeability and Solubility in Macrocyclic Peptides
-# through Side Chain-to-Backbone Hydrogen Bonding" (SI: jm2c00010_si_001.pdf).
+# through Side Chain-to-Backbone Hydrogen Bonding" (SI: Taechalertpaisarn_2022_amino_acid_si.pdf).
 # The four specialty residues Pye / Gln(NMe2) / Asn(Pyr) / Asn(NMe2) are all
 # Glu/Asp side-chain amide variants, not pyridyl-alanines (the original token
 # "Pye" abbreviates 'pyrrolidinyl glutamate', not pyridyl-Glu).

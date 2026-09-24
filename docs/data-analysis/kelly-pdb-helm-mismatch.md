@@ -79,6 +79,6 @@ columns are the reliable signal.
 ## Files
 
 - Source data: `/home/liuw/GitHub/Data/CycPeptMPDB_4D/{Hexane,Water}/{Structures,Trajectories}/`
-- Kelly SI: `references/Kelly_2021_si_001.pdf` (text), `references/Kelly_2021_si_002.xlsx` (L1.6+L2-L4), `references/Kelly_2021_si_004.xlsx` (all L1 sublibs).
+- Kelly SI: `references/Kelly_2021_lariat_si.pdf` (text), `references/Kelly_2021_lariat_si_data1.xlsx` (L1.6+L2-L4), `references/Kelly_2021_lariat_si_data3.xlsx` (all L1 sublibs).
 - Cache builder: `scripts/preprocess_trajectories.py` (`KNOWN_BAD_KELLY_IDS`).
 - Train-time loader: `src/three_d_loader.py` (drops incident edges).

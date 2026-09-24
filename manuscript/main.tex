@@ -57,11 +57,11 @@
 \section*{Methods}
 
 \subsection*{Dataset Curation and Pre-processing}
-We screened all sources curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability reported in CycPeptMPDB [ref, 13 benchmark paper]. Eventually, seven sources were selected based on this standard~\cite{townsend2020passive, kelly2021geometrically, furukawa2016passive, faris2024membrane, wang2015exploring, naylor2018lipophilic, taechalertpaisarn2022new}, with further details provided in Table~\ref{tab:dataset_summary}.
+We screened all sources curated by CycPeptMPDB~\cite{li2023cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability of PAMPA measurements in CycPeptMPDB~\cite{liu2025benchmark}. Eventually, seven sources were selected based on this standard~\cite{townsend2020passive, kelly2021lariat, furukawa2016peptomer, faris2024saddle, wang2015islands, naylor2018lpe, taechalertpaisarn2022aminoacid}, with further details provided in Table~\ref{tab:dataset_summary}.
 
 Duplicates were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clamping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$ as a measured lower than that is error-prone and of limited practical value. The clampped valude was further mapped to a zero-centered scale:
+Following our previous benchmark~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. The clamped value was then mapped to a zero-centered scale:
 \begin{equation}
     y \;=\; \log P_{\text{app}}^{\text{norm}}
       \;=\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
@@ -72,20 +72,20 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Each row is one disjoint subgraph of the 4-axis mutation graph, and MMP edges are matched pairs with $d \le 3$. For Kelly, $n\!\to\!10$ means the ring closes from the threonine side chain at position $n$ onto residue 10; L1--L4 are the series names of the original report.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Each row is one disjoint subgraph of the 4-axis mutation graph, and MMP edges are matched pairs with $d \le 3$. For Kelly, $n\!\to\!10$ means the ring closes from the threonine side chain at position $n$ onto residue 10; L1--L4 are the series names of the original report. For Faris, \emph{thioether-cyclized} means the ring closes through a side chain rather than head-to-tail: the sulfur of the position-9 $N$-methyl-cysteine carries an acetyl bridge that acylates residue 1, and its exocyclic ethyl ester fixes the residue numbering. Length counts CycPeptMPDB monomers, so that thioether unit counts once and the Faris peptides appear as 9 where the original report calls them 10-mers.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
 \textbf{Source} & \textbf{Length} & \textbf{Topology} & \textbf{Peptide Nodes} & \textbf{MMP Edges} & \textbf{Edges / Node}\\
 \midrule
-Taechalert.~\cite{taechalertpaisarn2022new} & 6 & Circular & 50 & 885 & 17.7\\
-Naylor~\cite{naylor2018lipophilic} & 6 & Circular & 54 & 602 & 11.1\\
-Wang~\cite{wang2015exploring} & 6 & Circular & 62 & 173 & 2.8\\
-Faris~\cite{faris2024membrane} & 9 & Circular, bridged & 234 & 4{,}433 & 18.9\\
-Furukawa~\cite{furukawa2016passive} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Kelly L4~\cite{kelly2021geometrically} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
-Kelly L2, L3~\cite{kelly2021geometrically} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
-Kelly L1~\cite{kelly2021geometrically} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
+Taechalert.~\cite{taechalertpaisarn2022aminoacid} & 6 & Circular & 50 & 885 & 17.7\\
+Naylor~\cite{naylor2018lpe} & 6 & Circular & 54 & 602 & 11.1\\
+Wang~\cite{wang2015islands} & 6 & Circular & 62 & 173 & 2.8\\
+Faris~\cite{faris2024saddle} & 9 & Circular, thioether & 234 & 4{,}433 & 18.9\\
+Furukawa~\cite{furukawa2016peptomer} & 6 & Circular & 670 & 107{,}943 & 161.1\\
+Kelly L4~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
+Kelly L2, L3~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
+Kelly L1~\cite{kelly2021lariat} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
 Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
 \midrule
@@ -96,7 +96,7 @@ Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
 
-In cyclic peptide design, several empirical design principles and synthetic strategies have been established to improve passive membrane permeability~\cite{dougherty2019membrane,nielsen2017synthetic}. We formalize these modifications into four orthogonal \textbf{mutation axes} (Figure~\ref{fig:fig1_taxonomy}):
+In cyclic peptide design, several empirical design principles and synthetic strategies have been established to improve passive membrane permeability~\cite{dougherty2019penetration,nielsen2017synthetic}. We formalize these modifications into four orthogonal \textbf{mutation axes} (Figure~\ref{fig:fig1_taxonomy}):
 \begin{itemize}
     \item \textbf{$N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
     \item \textbf{$\text{D}/\text{L}$ flip} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
@@ -125,7 +125,7 @@ We evaluate all models across 10 independent random splits with different random
 
 \subsection*{Model Architecture: Single and Pair Modes}
 
-Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ is the backbone's output feature width, set to 128 for all four. We evaluate four standard 2D graph backbones, so the single-versus-pair comparison does not rest on one architecture: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019chemprop}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2018how}; AttentiveFP, a graph attention network~\cite{xiong2019pushing}; and GraphGPS, a graph transformer with random-walk structural encodings~\cite{rampasek2022recipe}. Every backbone reads a 2D molecular graph built from SMILES with RDKit~\cite{landrum2026rdkit}. Although no 3D information is used, stereochemistry (the $\text{D}/\text{L}$ flip axis) is encoded as an atom feature at each stereocentre. Hence no backbone is stereo-blind.
+Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ is the backbone's output feature width, set to 128 for all four. We evaluate four standard 2D graph backbones, so the single-versus-pair comparison does not rest on one architecture: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019dmpnn}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2019gin, gilmer2017mpnn}; AttentiveFP, a graph attention network~\cite{xiong2019attentivefp}; and GraphGPS, a graph transformer with random-walk structural encodings~\cite{rampasek2022graphgps}. Every backbone reads a 2D molecular graph built from SMILES with RDKit~\cite{landrum2026rdkit}. Although no 3D information is used, stereochemistry (the $\text{D}/\text{L}$ flip axis) is encoded as an atom feature at each stereocentre. Hence no backbone is stereo-blind.
 
 In single mode, the backbone feature passes directly through an MLP with layer widths $d$ ($\mathbf{h}_i$) $\to 8d \to 8d \to 1$ ($\hat{y}_i$):
 \begin{equation}
@@ -165,7 +165,7 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$ [ref]. Below that, a censored $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a censored $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
 \end{equation}
@@ -186,7 +186,7 @@ In pair mode, training operates on matched peptide pairs. Because edge count sca
 
 \subsection*{Training and Implementation Details}
 
-All backbones share Chemprop's default optimization recipe: Adam, with the learning rate warmed up over two epochs from $10^{-4}$ to a peak of $10^{-3}$ and then decayed to $10^{-4}$. We change the decay from exponential to cosine, reaching $10^{-4}$ at epoch 1,000 and holding it afterwards; for GraphGPS all three rates are lowered to $3 \times 10^{-5}$, $3 \times 10^{-4}$ and $3 \times 10^{-5}$, and it additionally receives random-walk structural encodings of length 16. Mini-batch size is 50 instead of 64, and instead of a fixed 50 epochs, training runs for up to 5,000 epochs with early stopping when validation loss fails to improve for 300 consecutive epochs. Training uses random seed 42 in every split. Models are implemented in PyTorch 2.10 with Chemprop 2.2 and PyTorch Geometric 2.7, and molecules are parsed with RDKit 2026.03. Each backbone follows its reference implementation~\cite{heid2024chemprop, hu2020ogb, fey2019pyg, li2021dgllifesci}; Supplementary Table S5 gives the per-backbone settings.
+All backbones share Chemprop's default optimization recipe: Adam, with the learning rate warmed up over two epochs from $10^{-4}$ to a peak of $10^{-3}$ and then decayed to $10^{-4}$. We change the decay from exponential to cosine, reaching $10^{-4}$ at epoch 1,000 and holding it afterwards; for GraphGPS all three rates are lowered to $3 \times 10^{-5}$, $3 \times 10^{-4}$ and $3 \times 10^{-5}$, and it additionally receives random-walk structural encodings of length 16. Mini-batch size is 50 instead of 64, and instead of a fixed 50 epochs, training runs for up to 5,000 epochs with early stopping when validation loss fails to improve for 300 consecutive epochs. Training uses random seed 42 in every split. Models are implemented in PyTorch 2.10 with Chemprop 2.2.3 and PyTorch Geometric 2.7, and molecules are parsed with RDKit 2026.03. Each backbone follows its reference implementation~\cite{graff2025chempropv2, hu2020ogb, fey2019pyg, li2021dgllifesci}; Supplementary Table S5 gives the per-backbone settings.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -204,7 +204,7 @@ To reconstruct absolute scalar permeability and quantify prediction uncertainty 
 
 \subsection*{Fragment-Based Matched Pairs Miss the Macrocyclic Transformations}
 
-The standard way to enumerate matched molecular pairs cuts each molecule at acyclic single bonds, indexes the result as a constant core plus a variable fragment, and pairs molecules that share a core~\cite{hussain2010computationally}. We ran that procedure over the same 5,426 peptides with RDKit's MMPA fragmenter~\cite{landrum2026rdkit}, keeping only same-source pairs whose variable fragment covers at most 40\% of the heavy atoms, and compared the result with the 4-axis mutation graph (Table~\ref{tab:fragment_mmp}).
+The standard way to enumerate matched molecular pairs cuts each molecule at acyclic single bonds, indexes the result as a constant core plus a variable fragment, and pairs molecules that share a core~\cite{hussain2010mmp}. We ran that procedure over the same 5,426 peptides with RDKit's MMPA fragmenter~\cite{landrum2026rdkit}, keeping only same-source pairs whose variable fragment covers at most 40\% of the heavy atoms, and compared the result with the 4-axis mutation graph (Table~\ref{tab:fragment_mmp}).
 
 \begin{table}[htbp]
 \centering

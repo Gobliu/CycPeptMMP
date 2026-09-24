@@ -8,7 +8,7 @@ set we have built from it.
 - Paper: Townsend et al. 2020 (Lokey lab) — *The passive permeability
   landscape around geometrically diverse hexa- and heptapeptide
   macrocycles*.
-- SI: `references/Townsend_2020_si.pdf` (Section 2.2 / Figure S1 give the
+- SI: `references/Townsend_2020_passive_si.pdf` (Section 2.2 / Figure S1 give the
   split-pool synthesis layout for the hexamer and heptamer libraries;
   Section 5.2, Tables S4–S7 and Figures SI 5.2.1–5.2.3 contain the
   authors' own matched-pair analysis).
