@@ -5,8 +5,10 @@ from src.loaders.peptide_table import PeptideTable
 from src.loaders.base_loader import PeptideLoader
 from src.loaders.pair_dataset import (
     BUCKETS,
+    EdgeUniformPairDataset,
     PairEdgeDataset,
     REGIMES,
+    build_edge_uniform_dataloader,
     build_pair_dataloader,
     clipped_endpoint_mask,
     collate_edges,
@@ -49,8 +51,10 @@ __all__ = [
     "PeptideTable",
     "PeptideLoader",
     "BUCKETS",
+    "EdgeUniformPairDataset",
     "PairEdgeDataset",
     "REGIMES",
+    "build_edge_uniform_dataloader",
     "build_pair_dataloader",
     "clipped_endpoint_mask",
     "collate_edges",

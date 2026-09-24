@@ -19,7 +19,7 @@ _HEAD_KINDS = ("concat", "diff_mean_cos", "concat_hadamard", "concat_diff_hadama
 
 # Pair training samplers, mirroring build_train_loader in
 # scripts/main_train_pair.py. Single mode ignores this key.
-_PAIR_SAMPLINGS = ("graph_edges", "all_pairs")
+_PAIR_SAMPLINGS = ("graph_edges", "all_pairs", "edge_uniform")
 
 # Loss kinds, mirroring the registries in src/loss/__init__.py.
 # `mse` was removed — censored_mse subsumes it (see _validate_loss).

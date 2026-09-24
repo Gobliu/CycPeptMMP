@@ -21,6 +21,7 @@ nothing else checks:
      computed for the orientation actually drawn.
 """
 
+import collections
 import pathlib
 
 import pandas as pd
@@ -34,6 +35,7 @@ from src.loaders import (
     AllPairsDataset,
     PeptideLoader,
     PeptideTable,
+    EdgeUniformPairDataset,
     PairEdgeDataset,
     SinglePeptideDataset,
     build_all_pairs_dataloader,
@@ -115,6 +117,49 @@ def test_hub_peptide_does_not_dominate_anchor_slots(hub_edges):
     dataset = PairEdgeDataset(hub_edges, _identity_collate)
     assert dataset.anchors.count(1) == 1
     assert dataset.anchors.count(20) == 1
+
+
+# ---------------------------------------------------------------------------
+# 1b. Edge-uniform exposure -- the ablation arm
+# ---------------------------------------------------------------------------
+def test_edge_uniform_keeps_the_anchor_epoch_length(hub_edges):
+    """Length must stay the anchor count, not the edge count.
+
+    Indexing by edge would give 12 here against 15, and on the real R1 pool
+    ~205k against ~4.3k: a 47x change in steps per epoch, which would move the
+    cosine schedule and the epoch-counted early-stopping patience along with
+    the draw distribution. Then the run would no longer isolate the sampler.
+    """
+    node_uniform = PairEdgeDataset(hub_edges, _identity_collate)
+    edge_uniform = EdgeUniformPairDataset(hub_edges, _identity_collate)
+    assert len(edge_uniform) == len(node_uniform) == 15
+    assert len(edge_uniform) != len(hub_edges)
+
+
+def test_edge_uniform_draws_every_row_about_equally(hub_edges):
+    """Draws are uniform over rows, so exposure follows degree."""
+    torch.manual_seed(0)
+    dataset = EdgeUniformPairDataset(hub_edges, _identity_collate)
+    counts = collections.Counter(dataset[0] for _ in range(12_000))
+
+    assert set(counts) == set(range(len(hub_edges))), "every edge must be reachable"
+    # 12 rows, 12,000 draws -> 1,000 each; a wide band keeps this seed-robust.
+    assert min(counts.values()) > 700 and max(counts.values()) < 1_300
+
+
+def test_edge_uniform_ignores_the_anchor_index(hub_edges):
+    """``i`` sets how many draws an epoch makes, not which edge each returns.
+
+    Anchor 20 has exactly one incident edge, so node-uniform can only ever
+    return that row for it; edge-uniform returns rows from the whole pool.
+    """
+    torch.manual_seed(0)
+    node_uniform = PairEdgeDataset(hub_edges, _identity_collate)
+    edge_uniform = EdgeUniformPairDataset(hub_edges, _identity_collate)
+    i = node_uniform.anchors.index(20)
+
+    assert {node_uniform[i] for _ in range(50)} == {10}
+    assert len({edge_uniform[i] for _ in range(50)}) > 1
 
 
 # ---------------------------------------------------------------------------

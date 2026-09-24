@@ -28,7 +28,12 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.config_validation import validate_config
-from src.loaders import build_all_pairs_dataloader, build_pair_dataloader, build_pair_loader
+from src.loaders import (
+    build_all_pairs_dataloader,
+    build_edge_uniform_dataloader,
+    build_pair_dataloader,
+    build_pair_loader,
+)
 from src.pair_model import PairModel
 from src.loss import build_objective
 from src.training.early_stopping import EarlyStopping
@@ -143,6 +148,10 @@ def build_train_loader(cfg: dict, loader) -> DataLoader:
     neighbours (both endpoints in train, within ``pair_dist_cutoff``).
     ``all_pairs``: the partner is any training peptide of the same source and
     ring closure, with no distance limit.
+    ``edge_uniform``: the same R1 edge pool as ``graph_edges``, but each draw
+    is uniform over edges rather than over anchors, so exposure follows degree.
+    The epoch keeps the anchor-count number of batches, so only the draw
+    distribution differs.
 
     Validation and test score the pair-graph pools under either sampler.
     """
@@ -164,6 +173,12 @@ def build_train_loader(cfg: dict, loader) -> DataLoader:
             collate_fn=loader.collate,
             batch_size=batch_size,
             clamp_min_absdiff=cfg["data"]["clamp_min_absdiff"],
+        )
+    if sampling == "edge_uniform":
+        return build_edge_uniform_dataloader(
+            edges=loader.edge_pools["R1"],
+            collate_fn=loader.collate,
+            batch_size=batch_size,
         )
     raise ValueError(f"unknown data.pair_sampling {sampling!r}")
 

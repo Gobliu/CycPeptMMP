@@ -20,7 +20,12 @@ Public surface
 * ``PairEdgeDataset(edges, collate_fn)`` — map-style over *anchor
   peptides*; each item is one edge drawn uniformly from that anchor's
   neighbours.
-* ``build_pair_dataloader(...)`` — that dataset wired to a ``DataLoader``.
+* ``EdgeUniformPairDataset(edges, collate_fn)`` — same length, but each
+  item is one edge drawn uniformly from the whole pool, so exposure
+  follows degree. The ablation arm for ``data.pair_sampling:
+  edge_uniform``.
+* ``build_pair_dataloader(...)`` / ``build_edge_uniform_dataloader(...)``
+  — either dataset wired to a ``DataLoader``.
 """
 
 from __future__ import annotations
@@ -414,6 +419,36 @@ class PairEdgeDataset(Dataset):
         )
 
 
+class EdgeUniformPairDataset(PairEdgeDataset):
+    """One item = one edge drawn uniformly from the whole R1 pool.
+
+    The counterfactual to ``PairEdgeDataset``, which exists to test the draw
+    rule that class is built to avoid. Indexing by anchor gives every peptide
+    the same expected exposure; drawing uniformly over edges exposes a peptide
+    in proportion to its degree, so a source contributes in proportion to its
+    edge count rather than its peptide count. Over the seven sources that is a
+    21x swing against Wang (1.14% of peptides, 0.05% of edges) and a 2.7x gain
+    for Furukawa.
+
+    ``__len__`` is inherited, so it stays the anchor count and an epoch keeps
+    the same number of batches as node-uniform. That is the point: setting it to
+    ``len(self.edges)`` would multiply steps per epoch by ~47 and move the
+    cosine schedule, the early-stopping patience (counted in epochs) and the
+    total update count together, so the run would no longer isolate the draw
+    distribution. Do not "fix" it.
+
+    ``collate`` and the RNG discipline come from the parent unchanged.
+    """
+
+    def __getitem__(self, i: int) -> int:
+        """Row index of one edge drawn uniformly from the whole pool.
+
+        ``i`` is ignored: the anchor index sets only how many draws an epoch
+        makes, not which edge a draw returns.
+        """
+        return self._rng.randrange(len(self.edges))
+
+
 def build_pair_dataloader(
     edges: pd.DataFrame,
     collate_fn: Callable[[List[int]], object],
@@ -441,7 +476,24 @@ def build_pair_dataloader(
     forked worker would carry a copy of ``PairEdgeDataset._rng`` and redraw the
     same edges without a ``worker_init_fn``.
     """
-    dataset = PairEdgeDataset(edges, collate_fn)
+    return _epoch_dataloader(PairEdgeDataset(edges, collate_fn), batch_size)
+
+
+def build_edge_uniform_dataloader(
+    edges: pd.DataFrame,
+    collate_fn: Callable[[List[int]], object],
+    batch_size: int,
+) -> DataLoader:
+    """``build_pair_dataloader`` with the edge-uniform draw rule.
+
+    Same batch count, seeding and ``DataLoader`` settings, so a run differs
+    from the node-uniform one only in which edges the draws return.
+    """
+    return _epoch_dataloader(EdgeUniformPairDataset(edges, collate_fn), batch_size)
+
+
+def _epoch_dataloader(dataset: PairEdgeDataset, batch_size: int) -> DataLoader:
+    """The shared epoch iterator; see ``build_pair_dataloader`` for the why."""
     generator = torch.Generator()
     generator.manual_seed(torch.initial_seed())
     return DataLoader(
