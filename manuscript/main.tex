@@ -180,9 +180,11 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 
 \subsection*{Data Sampling}
 
-In single mode, data sampling operates on individual peptides: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
+Single mode uses standard mini-batch sampling: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
 
-In pair mode, training operates on matched peptide pairs. Because edge count scales quadratically with dataset size, uniform edge sampling introduces severe sample imbalance across subgraphs (Table~\ref{tab:dataset_summary}), where large subgraphs disproportionately dominate mini-batches and leave smaller series under-represented. To prevent this distortion and preserve the sampling distribution of single mode, pair mode uses node-uniform sampling: anchor peptides are sampled in the same way as single mode, and for each anchor peptide, an incident edge is drawn uniformly at random from its matched neighbors. Consequently, each training peptide is visited exactly once as an anchor and approximately once as a partner (passing through the backbone roughly twice per epoch compared to once in single mode), maintaining source-level representation balance and matching the per-epoch step budget of single mode. In very rare cases, a training peptide has no matched partner within the training set and therefore cannot serve as an anchor. Training on all intra-source pairs, the pairing used by PADRE and DeepDelta, gives the same test accuracy on $d \le 3$ pairs as training on the graph edges, a tenth as many (Supplementary Table S4).
+Pair mode draws from the matched pairs with both endpoints in the training set. Drawing from that pool uniformly over edges would weight each source by its edge count rather than its peptide count, and the two differ sharply: 2.8 edges per node in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
+
+Sampling is therefore node-uniform: anchors are drawn as in single mode, and each anchor contributes one incident edge picked uniformly from its matched neighbours. Every training peptide is then seen once as an anchor and about once as a partner, so a source weighs on training by its peptide count rather than its edge count, and an epoch runs the same number of steps as single mode. A training peptide with no matched partner inside the training set cannot serve as an anchor; this is rare. Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table S4.
 
 \subsection*{Training and Implementation Details}
 
