@@ -61,7 +61,7 @@ We screened all sources curated by CycPeptMPDB~\cite{liu2025cycpeptmpdb} from th
 
 Duplicates were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements before clamping and normalization (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all 10 splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$ and mapped to a zero-centered scale:
+The original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$ as a measured lower than that is error-prone and of limited practical value. The clampped valude was further mapped to a zero-centered scale:
 \begin{equation}
     y \;=\; \log P_{\text{app}}^{\text{norm}}
       \;=\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
@@ -151,7 +151,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 
 \subsection*{Training Loss Functions}
 
-To account for assay detection limits at the normalized boundaries $y \in \{-1, +1\}$, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
+To account for assay detection limits at the normalized boundaries, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
 
 In single mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch $\mathcal{B}$ of peptides, the loss is:
 \begin{equation}
