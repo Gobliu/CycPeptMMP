@@ -52,6 +52,22 @@
 \section*{Background}
 
 % TODO: rewrite (see manuscript/TODO.md)
+% TODO [classification-based pairwise models, 1 of 3]: where the censored-data
+%   bottleneck is motivated, name the alternative in one sentence and move on --
+%   no argument against it here. The alternative: two censored values with
+%   non-overlapping intervals still admit an exact ordering, so a classifier can
+%   learn from data regression discards. Cite fralish2024bounded (DeltaClassifier,
+%   RSC Med Chem 2024, 15:2474, doi 10.1039/d4md00325j), bib entry not yet added.
+%   PDF: references/Fralish_2024_bounded_datapoints.pdf.
+% TODO [nelen2025matched, 1 of 2]: motivate pair mode with the measured fact, not
+%   an assumption. Nelen et al. quantified it in ChEMBL32: matched pairs agree
+%   within 0.3 pChEMBL units 44-46% of the time against 33-36% for direct
+%   measurements, and pairs disagreeing by more than 1.0 unit fall from 27-30% to
+%   12-15% (66-79% and 6-8% after maximal curation, at the cost of dropping
+%   372,683 compound pairs to 1,773). They train no model -- it is a data-quality
+%   analysis, so it supports the design without pre-empting our results.
+%   Also read Landrum & Riniker 2024, which Nelen builds on and which established
+%   the cross-assay noise problem; cited nowhere in our bib yet.
 \textit{[To be added.]}
 
 \section*{Methods}
@@ -165,6 +181,16 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
+% TODO [classification-based pairwise models, 2 of 3]: add the factual precedent
+%   for the 0.21 constant here -- procedure only, no comparison, no claim of
+%   advantage. Fralish 2024 uses the same device: "only molecular pairs with
+%   differences greater than 0.1 pIC50 were used for training and testing"
+%   (DeltaClassifier, p.150). VERIFIED FALSE, do not write it: "the filter applies
+%   to training only; all test pairs are retained". load_edge_pools applies
+%   clamp_min_absdiff at src/loaders/pair_dataset.py:230-243 and buckets regimes
+%   afterwards at 245-255, so it drops censored edges from R2_test and R3_test too
+%   -- same scope as theirs. To earn that sentence the filter must move after
+%   bucketing, which changes every pair-mode test number and means rerunning.
 In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a censored $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
@@ -180,11 +206,43 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 
 \subsection*{Data Sampling}
 
-Single mode uses standard mini-batch sampling: each training epoch shuffles the training set without replacement into mini-batches of size $N$.
+% TODO [pair sampling precedent]: the prior-work framing was removed from this
+%   Methods subsection -- it belongs in the Introduction. Findings from the
+%   reference sweep, for whoever writes that paragraph:
+%   The citable sampling claim is "previous pairwise models USUALLY draw training
+%   pairs uniformly from their pair set" (tynes2021pairwise, fralish2023deepdelta,
+%   belaid2024weighted, zadorozhny2025sqrdl -- SQRL's Eq. 2 is an unweighted sum
+%   over the pool; the others enumerate all pairs). "Usually" is load-bearing:
+%   Zhang 2023 is a counter-example, so the unhedged version is false.
+%   VERIFIED FALSE, do not write it: "previous work samples uniformly from all
+%   MATCHED pairs". That describes their POOL, and their pools are not matched
+%   pairs -- they pair exhaustively, where every molecule has n-1 partners and the
+%   exposure imbalance does not arise. Sources checked:
+%   tynes2021pairwise, fralish2023deepdelta, belaid2024weighted all pair
+%   exhaustively (all-vs-all), where every molecule has n-1 partners and exposure
+%   is already equal -- nothing to criticize. fralish2026pairwise (review, Front
+%   Drug Discov 6:1859068, p.4) states exhaustive pairing IS the field default and
+%   calls similarity-restricted pairing a recent departure. nelen2025matched trains
+%   no model at all.
+%   The only sparse-pair-graph model that trains: zadorozhny2025sqrdl (SQRL),
+%   similarity threshold d(x_i,x_j) <= alpha (Eq. 1), then an unweighted sum over
+%   the whole pair set (Eq. 2), no per-molecule normalization. It never states a
+%   sampler, so "uniformly" cannot be quoted -- only the unweighted objective.
+%   BIGGER ISSUE: Zhang 2023 (J Cheminform 15:75, references/Zhang_2023_siamese_
+%   pairing.pdf, NOT in references.bib) is prior art for the anchor-based fix this
+%   paragraph presents -- "only the compound pair which has the highest similarity
+%   per column ... was taken to train", giving N pairs instead of N^2/2. Must be
+%   cited and differentiated (they pick the single most-similar partner once; we
+%   redraw a uniform partner per epoch), not grouped under "previous work".
+%   Naming: the PDF is Zadorozhny_2025_SQRDL.pdf and the bib key is
+%   zadorozhny2025sqrdl, but the paper's own acronym is SQRL throughout. Fix both.
+Single mode samples peptides uniformly, visiting each training peptide once per epoch in random order. Pair mode needs more care. Previous pairwise models usually draw training pairs uniformly from their pair set~\cite{tynes2021pairwise, fralish2023deepdelta, belaid2024weighted, zadorozhny2025sqrdl}. On a matched-pair graph that exposes a peptide as often as it has matched partners, and that count varies 57-fold across sources: 2.8 per peptide in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
 
-Pair mode draws from the matched pairs with both endpoints in the training set. Drawing from that pool uniformly over edges would weight each source by its edge count rather than its peptide count, and the two differ sharply: 2.8 edges per node in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
-
-Sampling is therefore node-uniform: anchors are drawn as in single mode, and each anchor contributes one incident edge picked uniformly from its matched neighbours. Every training peptide is then seen once as an anchor and about once as a partner, so a source weighs on training by its peptide count rather than its edge count, and an epoch runs the same number of steps as single mode. A training peptide with no matched partner inside the training set cannot serve as an anchor; this is rare. Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table S4.
+We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch. A training peptide is dropped from pair training when no pair it forms with another training peptide survives this filter. This happens to 4 to 10 peptides per split, all of them in Wang. % TODO [ablation pointer]: this names only the all-pairs arm, which changes the POOL.
+%   The arm that tests this paragraph's claim -- how you draw from a fixed pool -- is
+%   edge-uniform: config/sweeps/pair_2d_chemprop_edge_uniform_h1024_cos1000.yaml and
+%   pair_2d_gin_vn_edge_uniform_h1024.yaml. Name edge-uniform first, all-pairs second.
+Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table S4.
 
 \subsection*{Training and Implementation Details}
 
@@ -258,6 +316,18 @@ Counting each source and backbone as one comparison, pair mode wins 18 of the 20
 \label{fig:fig3_scaling}
 \end{figure*}
 
+% TODO [nelen2025matched, 2 of 2]: here Nelen constrains the claim rather than
+%   supporting it. Robustness of paired differences to inter-assay variability is
+%   already established (see the Background note), so this section cannot present
+%   invariance as the discovery. State what is new -- macrocyclic peptides and
+%   PAMPA rather than small-molecule potency, and a multi-source benchmark where
+%   the offset is controlled rather than inferred -- and state the limitation
+%   ourselves: Nelen's cancellation is only partial (matched pairs still carry
+%   0.33-0.36 MAE across assays, 12-15% off by more than 1 unit), whereas the
+%   delta injected in prepare_interlab_shifts.py is a single additive constant, so
+%   our cancellation is exact by algebra. Real inter-lab disagreement is not one
+%   constant offset. Untested and a referee will ask: a single-mode baseline with a
+%   learned per-source intercept would absorb an additive delta too.
 \subsection*{Empirical Protection Against Inter-Laboratory Assay Calibration Shifts}
 
 To test robustness against uncalibrated laboratory baseline shifts, we simulated experimental protocol discrepancies by injecting systematic offsets $\delta \in [-1.00, +1.00]\log P_{\text{app}}$ into test source measurements:
@@ -283,6 +353,18 @@ Figure~\ref{fig:uq_calibration} evaluates multi-anchor consensus variance as an 
 This provides medicinal chemists with an actionable, data-driven confidence score without requiring Bayesian ensembles or dropout sampling.
 
 \section*{Discussion}
+
+% TODO [classification-based pairwise models, 3 of 3]: the tradeoff goes here --
+%   interpretation, not procedure. Supportable: classification handles censoring by
+%   discarding magnitude, which suits potency optimization, an inherently
+%   comparative task; passive permeability is not comparative in the same way,
+%   since a peptide must reach about log P_app = -6 to justify synthesis and
+%   ranking two candidates does not say whether either clears that bar. The -6 bar
+%   is citable via liu2025benchmark, which states P >= -6 gives sufficient
+%   permeability for intracellular activity. NOT supportable: any claim that our
+%   evaluation is "unconditional" while theirs is not -- both filter test pairs by
+%   the true difference (see the note at the loss section). No claim of
+%   superiority; keep each sentence checkable.
 
 By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that 2D fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
 \begin{itemize}
