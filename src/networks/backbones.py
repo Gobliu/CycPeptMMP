@@ -15,6 +15,7 @@ above, then add one entry to the registry.
   attentivefp: AttentiveFP encoder over OGB-featurized peptides; GRU readout.
   gin_vn:      GIN with virtual node (GINEConv variant) — OGB canonical 2D baseline.
   graphgps:    GraphGPS hybrid (local MPNN + global attention) + RWSE positional encoding.
+  pna:         Principal Neighbourhood Aggregation — multiple aggregators + degree scalers.
 
 Heavy backbone-specific deps (chemprop / PyG / ogb) are lazy-imported
 inside each class's ``__init__`` so this module can be imported under any
@@ -323,6 +324,123 @@ class _GraphGPSBackbone(nn.Module):
 
 
 # ---------------------------------------------------------------------------
+# Backbone — PNA (PyG)
+# ---------------------------------------------------------------------------
+# The canonical PNA setting (Corso et al., NeurIPS 2020): every layer applies
+# all four aggregators and all three degree scalers, then mixes the twelve
+# results. Varying these is an ablation of PNA, not a hyperparameter of it, so
+# they are fixed here rather than exposed in the config.
+_PNA_AGGREGATORS = ["mean", "min", "max", "std"]
+_PNA_SCALERS = ["identity", "amplification", "attenuation"]
+
+
+class _PNABackbone(nn.Module):
+    """Principal Neighbourhood Aggregation encoder over OGB-featurized peptides.
+
+    The other three backbones all reduce a neighbourhood by summation:
+    chemprop2d sums bond messages, gin_vn and graphgps both sum inside a
+    ``GINEConv``. PNA's claim is that one aggregator cannot separate
+    neighbourhoods a different one would, so each layer runs four aggregators
+    side by side and rescales each by node degree.
+
+    Inputs are PyG ``Batch`` objects with OGB categorical atom/bond features
+    (same featurization as gin_vn — no positional encoding needed). Forward
+    returns ``(n_peptides, emb_dim)`` per-graph embeddings via mean or sum
+    pool; the pair head sees feature vectors, not a scalar prediction.
+
+    ``cfg["deg"]`` is the training-set atom-degree histogram: ``deg[i]`` counts
+    atoms of in-degree ``i``. PNAConv turns it into the constants that
+    normalise its degree scalers, so it is a training-set statistic and must
+    never be computed over val/test peptides. ``scripts/build_pna_degree_histogram.py``
+    writes one per split and ``run_sweep.py`` fills this field in per split; a
+    hand-written single-split config has to carry the list itself. The derived
+    constants land in the checkpoint as the ``avg_deg_lin`` / ``avg_deg_log``
+    buffers, so a reloaded model keeps the histogram it trained with even if
+    the config it is rebuilt from carries a different one.
+
+    ``graph_pool`` is ``mean`` in the shipped configs, matching every other
+    backbone. Sum pooling is tempting here — all four PNA aggregators are
+    scale-invariant, so unlike gin_vn (whose virtual node sums over the graph)
+    nothing else carries molecule size, and at initialisation sum does give a
+    wider spread of pooled features across peptides. That reverses under
+    training. Over 150 steps on split 0, sum started at loss 5.91 against
+    mean's 0.37 — unnormalised sums over ~70 atoms blow up the feature scale
+    for the head to undo — and finished with *less* across-peptide spread than
+    mean (0.330 vs 0.395). Initialisation spread does not predict the trained
+    model here; measure before changing this.
+
+    PyG / ogb imports are lazy so this module can be imported under the
+    chemprop env without triggering an ImportError.
+    """
+
+    def __init__(self, cfg: dict):
+        super().__init__()
+        from torch_geometric.nn import PNAConv, global_add_pool, global_mean_pool
+        from ogb.graphproppred.mol_encoder import AtomEncoder, BondEncoder
+
+        num_layers = int(cfg["num_layers"])
+        emb_dim = int(cfg["emb_dim"])
+        towers = int(cfg["towers"])
+        if num_layers < 2:
+            raise ValueError("PNA needs num_layers >= 2")
+        if emb_dim % towers != 0:
+            raise ValueError(
+                f"backbone.pna.emb_dim ({emb_dim}) must be divisible by "
+                f"towers ({towers})"
+            )
+        deg = torch.tensor(cfg["deg"], dtype=torch.long)
+        if deg.numel() < 2 or int(deg.sum()) <= 0:
+            raise ValueError(
+                f"backbone.pna.deg must be a non-empty degree histogram with a "
+                f"positive total; got {cfg['deg']!r}"
+            )
+
+        self.num_layers = num_layers
+        self.dropout = float(cfg["dropout"])
+        self.atom_encoder = AtomEncoder(emb_dim=emb_dim)
+        self.bond_encoders = nn.ModuleList(
+            [BondEncoder(emb_dim=emb_dim) for _ in range(num_layers)]
+        )
+        self.convs = nn.ModuleList()
+        self.bns = nn.ModuleList()
+        for _ in range(num_layers):
+            self.convs.append(
+                PNAConv(
+                    in_channels=emb_dim,
+                    out_channels=emb_dim,
+                    aggregators=_PNA_AGGREGATORS,
+                    scalers=_PNA_SCALERS,
+                    deg=deg,
+                    edge_dim=emb_dim,
+                    towers=towers,
+                )
+            )
+            self.bns.append(nn.BatchNorm1d(emb_dim))
+
+        graph_pool = cfg["graph_pool"]
+        if graph_pool == "mean":
+            self._graph_pool = global_mean_pool
+        elif graph_pool == "sum":
+            self._graph_pool = global_add_pool
+        else:
+            raise ValueError(
+                f"backbone.pna.graph_pool must be 'mean' or 'sum'; got {graph_pool!r}"
+            )
+        self.out_dim: int = emb_dim
+
+    def forward(self, batch) -> torch.Tensor:
+        h = self.atom_encoder(batch.x)
+        for layer in range(self.num_layers):
+            edge_attr = self.bond_encoders[layer](batch.edge_attr)
+            h = self.convs[layer](h, batch.edge_index, edge_attr)
+            h = self.bns[layer](h)
+            if layer < self.num_layers - 1:
+                h = F.relu(h)
+            h = F.dropout(h, p=self.dropout, training=self.training)
+        return self._graph_pool(h, batch.batch, size=batch.num_graphs)
+
+
+# ---------------------------------------------------------------------------
 # Backbone registry — single source of truth for backbone selection.
 # Adding a new backbone: write the class with `out_dim` + `forward(batch) ->
 # (n_peptides, out_dim)`, then add one entry below. The matching data side
@@ -334,6 +452,7 @@ _BACKBONE_REGISTRY: dict[str, type[nn.Module]] = {
     "attentivefp": _AttentiveFPBackbone,
     "gin_vn":      _GINVNBackbone,
     "graphgps":    _GraphGPSBackbone,
+    "pna":         _PNABackbone,
 }
 
 
@@ -342,11 +461,12 @@ def build_backbone(backbone_cfg: dict) -> nn.Module:
 
     ``backbone_cfg`` shape:
 
-        {"kind": "chemprop2d" | "attentivefp" | "gin_vn" | "graphgps",
+        {"kind": "chemprop2d" | "attentivefp" | "gin_vn" | "graphgps" | "pna",
          "chemprop2d":  {...},
          "attentivefp": {...},
          "gin_vn":      {...},
-         "graphgps":    {...}}
+         "graphgps":    {...},
+         "pna":         {...}}
 
     Only the per-kind block matching ``kind`` is consumed; the others are
     ignored (they're allowed to be present so a single YAML can carry both

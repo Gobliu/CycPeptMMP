@@ -1,0 +1,75 @@
+# Sweep: Single 2D PNA at D=128, readout h=1024, cosine 1000, patience 300 counted from the LR floor (7 sources)
+# Same settings as single_2d_gin_vn_h1024.yaml; only the backbone block differs.
+# backbone.pna.deg is deliberately absent: run_sweep.py fills in this split's training
+# atom-degree histogram from data/pna_degree_histogram.json when it materialises train_config.yaml.
+mode: single
+run_name: single_pna_7sources_h1024_cos1000
+experiments_dir: experiments/single_pna_7sources_h1024_cos1000
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+paths:
+  split_csv: data/CycPeptMPDB-4D_7sources.csv
+
+data:
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      pair_dist_cutoff: 3
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      pair_dist_cutoff: 3
+
+backbone:
+  kind: pna
+  pna:
+    # 1,803,008 backbone params at emb_dim=128 vs 495,876 for gin_vn at the same D:
+    # towers split the width 4 ways and each layer carries 4 aggregators x 3 scalers,
+    # so PNA is 3.6x heavier at matched D. Kept at 128 to match every other arm's D.
+    num_layers: 4
+    emb_dim: 128
+    towers: 4
+    dropout: 0.2
+    # mean, matching every other backbone. PNA's aggregators are all
+    # scale-invariant, which makes sum pooling look better at initialisation,
+    # but that reverses once training starts: over 150 steps on split 0, sum
+    # started at loss 5.91 (vs 0.37 for mean) because unnormalised sums over
+    # ~70 atoms blow up the feature scale, and ended with LESS across-peptide
+    # feature spread (0.330 vs 0.395).
+    graph_pool: mean
+
+head:
+  dropout: 0.2
+  hidden_dim: 1024
+
+loss:
+  kind: censored_mse
+  censor_lo: -1.0
+  censor_hi: 1.0
+  alpha: 0.1
+
+training:
+  seed: 42
+  batch_size: 50
+  warmup_epochs: 2
+  init_lr: 1.0e-4
+  max_lr: 1.0e-3
+  final_lr: 1.0e-4
+  lr_cosine_epochs: 1000   # cosine to epoch 1000, then hold; patience counts from here
+  max_epochs: 5000
+  patience: 300
+  balance_censored_sides: false

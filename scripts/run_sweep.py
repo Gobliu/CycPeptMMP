@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import logging
 import os
 import pathlib
@@ -66,6 +67,7 @@ def main() -> None:
         cfg["data"]["split_k"] = split_k
         cfg.setdefault("paths", {})
         cfg["paths"]["experiments_dir"] = str(split_dir)
+        fill_pna_degree_histogram(cfg, split_k)
 
         with open(split_cfg_path, "w") as f:
             yaml.safe_dump(cfg, f, sort_keys=False)
@@ -104,6 +106,37 @@ def main() -> None:
         _run_cmd(cmd_perf)
 
     logging.info("Sweep complete: %s -> %s", run_name, experiments_base)
+
+
+_PNA_DEGREE_HISTOGRAM_JSON = _REPO_ROOT / "data" / "pna_degree_histogram.json"
+
+
+def fill_pna_degree_histogram(cfg: Dict[str, Any], split_k: int) -> None:
+    """Write this split's training atom-degree histogram into ``backbone.pna.deg``.
+
+    PNAConv derives its degree-scaler constants from ``deg``, which makes it a
+    training-set statistic: each split needs the histogram of its own training
+    peptides, not a shared one. The sweep YAML therefore leaves ``deg`` out and
+    it is filled in here, so the materialised train_config.yaml records exactly
+    which histogram the run used. No-op for every other backbone.
+
+    Regenerate the source file with ``scripts/build_pna_degree_histogram.py``.
+    """
+    if cfg.get("backbone", {}).get("kind") != "pna":
+        return
+    if not _PNA_DEGREE_HISTOGRAM_JSON.exists():
+        raise FileNotFoundError(
+            f"backbone.kind is 'pna' but {_PNA_DEGREE_HISTOGRAM_JSON} is missing; "
+            f"run scripts/build_pna_degree_histogram.py first"
+        )
+    with open(_PNA_DEGREE_HISTOGRAM_JSON) as f:
+        histograms = json.load(f)["splits"]
+    if str(split_k) not in histograms:
+        raise KeyError(
+            f"{_PNA_DEGREE_HISTOGRAM_JSON} has no histogram for split {split_k}; "
+            f"it covers splits {sorted(histograms)}"
+        )
+    cfg["backbone"]["pna"]["deg"] = histograms[str(split_k)]
 
 
 def _run_cmd(cmd: List[str]) -> None:

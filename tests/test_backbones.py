@@ -15,6 +15,7 @@ def test_backbone_registry_completeness():
         "attentivefp",
         "gin_vn",
         "graphgps",
+        "pna",
     }
 
 
@@ -92,6 +93,7 @@ def test_pyg_backbones_construction_and_forward(ensure_ogb):
         ("attentivefp", {"kind": "attentivefp", "attentivefp": {"hidden_dim": 16, "num_layers": 2, "num_timesteps": 2, "dropout": 0.0}}),
         ("gin_vn", {"kind": "gin_vn", "gin_vn": {"emb_dim": 16, "num_layers": 2, "dropout": 0.0, "graph_pool": "mean"}}),
         ("graphgps", {"kind": "graphgps", "graphgps": {"hidden_dim": 16, "num_layers": 2, "attn_heads": 2, "dropout": 0.0, "rwse_walk_length": 4, "graph_pool": "mean"}}),
+        ("pna", {"kind": "pna", "pna": {"emb_dim": 16, "num_layers": 2, "towers": 2, "dropout": 0.0, "graph_pool": "sum", "deg": [0, 2, 4, 1]}}),
     ]
 
     d1 = Data(
@@ -157,3 +159,21 @@ def test_composed_single_model_forward_contract(monkeypatch):
     batch = torch.randn(4, 16)
     pred = model(batch)
     assert pred.shape == (4,)
+
+
+def test_pna_rejects_deg_that_towers_or_histogram_make_invalid(ensure_ogb):
+    """The two PNA-only config errors that would otherwise surface deep inside PyG."""
+    pytest.importorskip("torch_geometric")
+
+    def cfg(**overrides):
+        block = {"emb_dim": 16, "num_layers": 2, "towers": 2,
+                 "dropout": 0.0, "graph_pool": "sum", "deg": [0, 2, 4, 1]}
+        block.update(overrides)
+        return {"kind": "pna", "pna": block}
+
+    with pytest.raises(ValueError, match="must be divisible by"):
+        build_backbone(cfg(towers=5))
+
+    # An all-zero histogram would make PNAConv's degree scalers divide by zero.
+    with pytest.raises(ValueError, match="positive total"):
+        build_backbone(cfg(deg=[0, 0, 0, 0]))

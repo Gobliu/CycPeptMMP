@@ -8,7 +8,7 @@ Two training modes:
 - **Single**: backbone $\to$ per-peptide feature $\to$ `ScalarHead` $\to$ predicted scalar $y$ (`PAMPA_norm`).
 - **Pair**: backbone runs on both peptides $\to$ pair head (`head.kind`: `concat` / `diff_mean_cos` / `concat_hadamard` / `concat_diff_hadamard`) $\to$ model scores the pair antisymmetrically as $0.5 \times (\text{head}(f_A, f_B) - \text{head}(f_B, f_A))$. The score is read as $\Delta y$ (`censored_mse`).
 
-Backbones (4 options, all 2D graph encoders): `chemprop2d`, `gin_vn`, `attentivefp`, `graphgps`.
+Backbones (5 options, all 2D graph encoders): `chemprop2d`, `gin_vn`, `attentivefp`, `graphgps`, `pna`.
 
 ---
 

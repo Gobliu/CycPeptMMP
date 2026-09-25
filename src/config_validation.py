@@ -11,7 +11,7 @@ from typing import Any
 
 # Mirror of `_BACKBONE_REGISTRY` in src/networks/backbones.py.
 # Kept inline (not imported) to avoid pulling torch / chemprop into validation.
-_BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps")
+_BACKBONE_KINDS = ("chemprop2d", "attentivefp", "gin_vn", "graphgps", "pna")
 
 # Pair-head parameterizations; mirrors _PAIR_HEAD_REGISTRY in src/pair_model.py.
 # Single mode has one head (ScalarHead) and ignores this key.
@@ -78,6 +78,8 @@ def validate_config(cfg: Any) -> None:
         _validate_gin_vn(backbone_block)
     elif kind == "graphgps":
         _validate_graphgps(backbone_block)
+    elif kind == "pna":
+        _validate_pna(backbone_block)
 
 
 # ---------------------------------------------------------------------------
@@ -187,6 +189,35 @@ def _validate_graphgps(c: dict) -> None:
         raise ValueError(
             f"backbone.graphgps.graph_pool must be 'mean' or 'sum'; got {pool!r}"
         )
+
+
+def _validate_pna(c: dict) -> None:
+    _require(c, "num_layers", "backbone.pna", int)
+    emb_dim = _require(c, "emb_dim", "backbone.pna", int)
+    towers  = _require(c, "towers",  "backbone.pna", int)
+    _require(c, "dropout",    "backbone.pna", (int, float))
+    if emb_dim % towers != 0:
+        raise ValueError(
+            f"backbone.pna.emb_dim ({emb_dim}) must be divisible by "
+            f"towers ({towers})"
+        )
+    pool = _require(c, "graph_pool", "backbone.pna", str)
+    if pool not in ("mean", "sum"):
+        raise ValueError(
+            f"backbone.pna.graph_pool must be 'mean' or 'sum'; got {pool!r}"
+        )
+    # The training-set atom-degree histogram. run_sweep.py fills this in per
+    # split from data/pna_degree_histogram.json, so a config that reaches
+    # training without it was hand-written and would otherwise silently train
+    # on whatever default PNAConv fell back to.
+    deg = _require(c, "deg", "backbone.pna", list)
+    if len(deg) < 2 or not all(isinstance(n, int) and n >= 0 for n in deg):
+        raise ValueError(
+            f"backbone.pna.deg must be a degree histogram of >= 2 non-negative "
+            f"ints; got {deg!r}"
+        )
+    if sum(deg) <= 0:
+        raise ValueError(f"backbone.pna.deg counts must sum to > 0; got {deg!r}")
 
 
 def _validate_loss(l: dict) -> None:

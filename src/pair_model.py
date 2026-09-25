@@ -1,6 +1,6 @@
 """Siamese-F Pair model: shared backbone + a pair head over the two features.
 
-The backbone layer (chemprop2d / attentivefp / gin_vn / graphgps)
+The backbone layer (chemprop2d / attentivefp / gin_vn / graphgps / pna)
 lives in ``src.networks.backbones``; this module composes it with a pair head
 and provides the ``PairModel`` top-level wrapper.
 

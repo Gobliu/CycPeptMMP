@@ -1,10 +1,11 @@
 """Build the peptide loader that matches a config's ``backbone.kind``.
 
-The four backbone kinds share two data modalities. What actually differs
+The five backbone kinds share two data modalities. What actually differs
 between them is the loader class and its featurization, not the backbone:
 
     chemprop2d           -> ChempropLoader  (chemprop BatchMolGraph)
-    attentivefp, gin_vn  -> PyGLoader       (OGB-featurized PyG Batch)
+    attentivefp, gin_vn,
+    pna                  -> PyGLoader       (OGB-featurized PyG Batch)
     graphgps             -> PyGLoader       + RWSE positional encoding
 
 Pair and Single build the same two classes with different arguments, so
@@ -31,6 +32,7 @@ MODALITY_BY_BACKBONE = {
     "attentivefp": "pyg",
     "gin_vn":      "pyg",
     "graphgps":    "pyg",
+    "pna":         "pyg",
 }
 
 
