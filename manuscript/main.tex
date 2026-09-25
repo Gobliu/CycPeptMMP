@@ -256,11 +256,15 @@ All backbones share one optimization schedule: Adam, with the learning rate warm
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-While models are trained on mean squared error for smooth gradient optimization, global evaluation reports Mean Absolute Error (MAE) for direct physical interpretability in $\log P_{\text{app}}$ units (following the same censored residual criteria), alongside standard global Spearman rank correlation across pooled test predictions. Every result is reported per source. Where sources are grouped by size, the group value is the mean of the per-source values, each source weighted equally, because pooling would let the largest source in a group set the group's value (Furukawa holds 670 of the 1{,}070 peptides below the 1{,}000-peptide line). The whole-benchmark value is the exception: it pools every test peptide, as a reader reproducing the benchmark would.
+Models train on mean squared error and are evaluated with mean absolute error (MAE) in $\log P_{\text{app}}$ units, using the censored residual defined above. Spearman rank correlation is reported alongside it. MAE is computed both per pair and per peptide, in each case only where no endpoint is clamped, because a clamped value is a bound rather than a measurement. Pairs with a clamped endpoint are not discarded: a bound still fixes the sign of the difference, so they are scored separately []. % TODO [clamped-pair metrics]: fill the []. main_perf.py:13-25 keeps two metrics
+%   for out_range pairs and blanks the rest: dir_acc (a gap above the noise threshold
+%   has a certain sign) and censored_mae (zero error on the allowed side of the bound,
+%   full error on the wrong side). Neither is defined or reported anywhere in main.tex
+%   yet, and mae/rmse/spearman/pr_auc are blank for out_range by design.
 
-Each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode predicts each peptide and subtracts, except in $R_2$, where the training peptide contributes its measured value rather than a prediction.
+At the pair level, each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode predicts each peptide and subtracts, except in $R_2$, where the training peptide contributes its measured value rather than a prediction.
 
-To reconstruct absolute scalar permeability and quantify prediction uncertainty at test time, an unseen query peptide $q$ connected to reference training anchors $\mathcal{A}_q$ receives individual predictions $\hat{y}_q^{(i)} = y_i - \Delta \hat{y}_{iq}$ from each anchor $i \in \mathcal{A}_q$. The multi-anchor consensus prediction and predictive spread (for $|\mathcal{A}_q| \ge 2$) are computed as:
+At the peptide level, single mode predicts a peptide directly. Pair mode reaches one through the peptide's training anchors: each anchor $i$ contributes $\hat{y}_q^{(i)} = y_i - \Delta \hat{y}_{iq}$. Pair mode reconstructs only from pairs with no clamped endpoint, so a peptide whose anchors are all clamped has a single-mode prediction but no pair-mode one. For a query peptide $q$ with anchors $\mathcal{A}_q$, the prediction is their mean, and their spread gives an uncertainty estimate when $|\mathcal{A}_q| \ge 2$:
 \begin{equation}
     \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)}, \qquad \sigma_q = \sqrt{\frac{1}{|\mathcal{A}_q| - 1} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2}
 \end{equation}
