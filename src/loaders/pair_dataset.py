@@ -163,8 +163,10 @@ def load_edge_pools(
     """Load multi-source pair-graph PKLs + bucket edges by regime.
 
     Args:
-        split_csv: per-peptide table with ``CycPeptMPDB_ID`` and
-                   ``strat_split_<k>`` columns.
+        split_csv: per-peptide table with ``CycPeptMPDB_ID``, ``PAMPA_norm``
+                   and ``strat_split_<k>`` columns. It is the authority for
+                   the labels: ``pampa_i`` / ``pampa_j`` / ``pampa_diff`` are
+                   recomputed from it, overwriting the graph pickle's copy.
         sources:   {source_name: {graph_pkl, pair_dist_cutoff}}.
         split_k:   which ``strat_split_<k>`` column to use, k in 0..9.
         featurized_pids: optional set of pids present in the loader's peptide
@@ -223,6 +225,17 @@ def load_edge_pools(
                 n_dropped_missing,
             )
 
+    # Labels come from the peptide table, never from the graph pickle. The
+    # builder stores pampa_i / pampa_j / pampa_diff beside the topology, so the
+    # same measurement lives in two files and they can silently disagree: a
+    # recurated or deliberately offset CSV leaves the pickle's copy stale, and
+    # pair mode would then train, early-stop and be scored on the old numbers
+    # while single mode used the new ones. Refreshing here makes the CSV the one
+    # source of truth for every consumer of ``edge_pools`` -- training,
+    # validation, inference and main_perf.py -- and it runs BEFORE the clipped
+    # edge filter below, which reads these same columns.
+    edges = _refresh_pampa_from_table(edges, peptides)
+
     # Clipped-edge filter (opt-in; see clamp_min_absdiff in the docstring).
     # An edge touching a clipped endpoint is kept only when its observed
     # difference clears the noise threshold. Requires pampa_i / pampa_j /
@@ -269,6 +282,52 @@ def load_edge_pools(
         int(n_dropped),
     )
     return edge_pools, peptide_source
+
+
+def _refresh_pampa_from_table(edges: pd.DataFrame, peptides: pd.DataFrame) -> pd.DataFrame:
+    """Recompute ``pampa_i`` / ``pampa_j`` / ``pampa_diff`` from the peptide table.
+
+    The pair-graph pickle carries whatever values its build saw. Those are right
+    only while the CSV has not moved since, so they are overwritten rather than
+    trusted. The count of endpoints that changed is logged: 0 for the canonical
+    table, non-zero for a deliberately altered one, which is the case this
+    exists for. Not an error either way -- an offset table is a legitimate
+    experiment, and the log is what records that the override happened.
+
+    Raises:
+        KeyError: ``PAMPA_norm`` is missing from the table, or an edge endpoint
+            is absent from it, which would otherwise become a NaN label.
+    """
+    if "PAMPA_norm" not in peptides.columns:
+        raise KeyError(
+            "split csv missing column 'PAMPA_norm'; pair edge labels are read from it"
+        )
+    y = dict(zip(
+        peptides["CycPeptMPDB_ID"].astype(int),
+        peptides["PAMPA_norm"].astype(float),
+    ))
+
+    ids_i = edges["id_i"].astype(int)
+    ids_j = edges["id_j"].astype(int)
+    missing = sorted((set(ids_i) | set(ids_j)) - set(y))
+    if missing:
+        raise KeyError(
+            f"{len(missing)} edge endpoint(s) have no PAMPA_norm in the peptide "
+            f"table, e.g. {missing[:5]}"
+        )
+
+    pampa_i = ids_i.map(y).to_numpy(dtype=float)
+    pampa_j = ids_j.map(y).to_numpy(dtype=float)
+    n_moved = int(
+        (pampa_i != edges["pampa_i"].to_numpy(dtype=float)).sum()
+        + (pampa_j != edges["pampa_j"].to_numpy(dtype=float)).sum()
+    )
+    logging.info(
+        "load_edge_pools: PAMPA labels taken from the peptide table; "
+        "%d of %d edge endpoints differ from the graph pickle's stored copy",
+        n_moved, 2 * len(edges),
+    )
+    return edges.assign(pampa_i=pampa_i, pampa_j=pampa_j, pampa_diff=pampa_i - pampa_j)
 
 
 # ---------------------------------------------------------------------------

@@ -3,10 +3,14 @@
 Computes Delta-level and y-level ranking and error metrics across R2/R3 regimes,
 sources, mutation change-type subsets, and the clipped-edge bucket.
 
-Edge universe: the pair-graph edges after the run's own ``data.clamp_min_absdiff``
-filter, read from its ``config.yaml`` -- exactly the edges the model was trained,
-validated and early-stopped on. A single-mode run never touches edges and has no
-such setting, so it takes ``--clamp-min-absdiff`` instead.
+Inputs come from the run's own ``config.yaml``, not from ``src.data_paths``: the
+peptide table (``paths.split_csv``), the pair graphs (``data.sources``) and the
+clipped-edge filter (``data.clamp_min_absdiff``). So a run is always scored on the
+data it was trained, validated and early-stopped on. This matters for any run
+trained on a non-canonical table -- the inter-laboratory shift experiment offsets
+one source -- which the canonical table would score against the wrong truth and
+report as if nothing had shifted. A single-mode run never touches edges and its
+config carries no ``clamp_min_absdiff``, so it takes ``--clamp-min-absdiff``.
 
 Bucket: every Delta row is split by ``bucket``:
 
@@ -47,7 +51,7 @@ import yaml
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-from src.data_paths import SPLIT_CSV, SOURCE_NAMES, PAIR_GRAPH_SOURCES
+from src.data_paths import SOURCE_NAMES
 from src.loaders import BUCKETS, clipped_endpoint_mask, edge_bucket, load_edge_pools
 from src.metrics import (
     compute_censored_mae_delta,
@@ -93,7 +97,7 @@ def main() -> None:
         "--clamp-min-absdiff", type=float, default=0.21,
         help="clipped-edge filter for runs whose config.yaml carries no "
              "data.clamp_min_absdiff (single mode); a pair run always uses the "
-             "value it was trained with (default: 0.21)",
+             "value from its own config (default: 0.21)",
     )
     args = parser.parse_args()
 
@@ -104,54 +108,78 @@ def main() -> None:
     out_path = args.out or args.baseline_dir / "perf_metrics.csv"
 
     # -------------------------------------------------------------------------
-    # 2. Ground-Truth Data Loading
+    # 2. Aggregate Performance Across All 10 Splits
     # -------------------------------------------------------------------------
-    peptides = pd.read_csv(SPLIT_CSV)
-    pampa_true_all = dict(zip(
-        peptides["CycPeptMPDB_ID"].astype(int),
-        peptides["PAMPA_norm"].astype(float),
-    ))
-
-    # -------------------------------------------------------------------------
-    # 3. Aggregate Performance Across All 10 Splits
-    # -------------------------------------------------------------------------
+    # Ground truth is re-read per split because it is the run's own table, and
+    # different runs under one baseline dir need not share it.
     rows: List[Dict[str, Any]] = []
     for split_k in range(10):
         run_dir = args.baseline_dir / f"split{split_k}" / f"run_{args.run_version}"
         if not run_dir.is_dir():
             continue
 
+        split_csv, sources, clamp_min_absdiff = _run_inputs(run_dir, args.clamp_min_absdiff)
+        peptides = pd.read_csv(split_csv)
+        pampa_true = dict(zip(
+            peptides["CycPeptMPDB_ID"].astype(int),
+            peptides["PAMPA_norm"].astype(float),
+        ))
+
         rows.extend(_collect_one_split(
             mode=args.mode, run_dir=run_dir, split_k=split_k,
-            peptides=peptides, pampa_true=pampa_true_all,
-            clamp_min_absdiff=_clamp_min_absdiff_for_run(run_dir, args.clamp_min_absdiff),
+            peptides=peptides, pampa_true=pampa_true,
+            split_csv=split_csv, sources=sources,
+            clamp_min_absdiff=clamp_min_absdiff,
         ))
 
     # -------------------------------------------------------------------------
-    # 4. Save Final Aggregated Metrics Table
+    # 3. Save Final Aggregated Metrics Table
     # -------------------------------------------------------------------------
     df = pd.DataFrame(rows, columns=list(CSV_COLUMNS))
     df.to_csv(out_path, index=False)
     logging.info("wrote %s (%d rows)", out_path, len(df))
 
 
-def _clamp_min_absdiff_for_run(run_dir: pathlib.Path, cli_value: float) -> float:
-    """The clipped-edge filter this run was trained with, or the CLI value when it had none.
+def _run_inputs(
+    run_dir: pathlib.Path, cli_clamp: float,
+) -> tuple[pathlib.Path, dict[str, dict], float]:
+    """The peptide table, pair graphs and clipped-edge filter this run was trained with.
 
-    A pair run must be evaluated on the edge universe its checkpoint was
-    selected on, so ``data.clamp_min_absdiff`` from the saved config wins.
-    Single-mode training never sees edges, so its config carries no value and
-    the CLI one applies; log which was used so the perf table is traceable.
+    All three are read from the run's saved ``config.yaml``, so a run is scored
+    on its own data rather than on whatever ``src.data_paths`` currently points
+    at. A run trained on an offset peptide table would otherwise be scored
+    against the canonical one and report the unshifted result.
+
+    ``data.clamp_min_absdiff`` is absent from a single-mode config, since single
+    training never sees edges, and the CLI value applies instead. Every choice is
+    logged so the perf table stays traceable.
     """
-    with open(run_dir / "config.yaml") as f:
-        cfg = yaml.safe_load(f)
-    value = cfg["data"].get("clamp_min_absdiff")
-    if value is None:
-        logging.info("%s: config.yaml has no data.clamp_min_absdiff; using --clamp-min-absdiff=%.3f",
-                     run_dir, cli_value)
-        return cli_value
-    logging.info("%s: data.clamp_min_absdiff=%.3f from config.yaml", run_dir, value)
-    return float(value)
+    cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
+
+    split_csv = _anchored(cfg["paths"]["split_csv"])
+    sources = {
+        name: {
+            "graph_pkl": _anchored(src["graph_pkl"]),
+            "pair_dist_cutoff": src["pair_dist_cutoff"],
+        }
+        for name, src in cfg["data"]["sources"].items()
+    }
+
+    clamp = cfg["data"].get("clamp_min_absdiff")
+    if clamp is None:
+        logging.info(
+            "%s: config.yaml has no data.clamp_min_absdiff; using --clamp-min-absdiff=%.3f",
+            run_dir, cli_clamp,
+        )
+        clamp = cli_clamp
+    logging.info("%s: split_csv=%s, clamp_min_absdiff=%.3f", run_dir, split_csv, float(clamp))
+    return split_csv, sources, float(clamp)
+
+
+def _anchored(path: str) -> pathlib.Path:
+    """A config path as written, anchored on the repo root when it is relative."""
+    p = pathlib.Path(path)
+    return p if p.is_absolute() else _REPO_ROOT / p
 
 
 def _collect_one_split(
@@ -161,6 +189,8 @@ def _collect_one_split(
     split_k: int,
     peptides: pd.DataFrame,
     pampa_true: dict[int, float],
+    split_csv: pathlib.Path,
+    sources: dict[str, dict],
     clamp_min_absdiff: float,
 ) -> List[Dict[str, Any]]:
     """Evaluate one split run across both Delta (pair) and y (single) levels."""
@@ -177,7 +207,7 @@ def _collect_one_split(
     # applied once, in the loader. Clipped edges are not removed here; they are
     # labelled out_range and scored only with the metrics a bound can answer.
     edge_pools, peptide_source = load_edge_pools(
-        SPLIT_CSV, PAIR_GRAPH_SOURCES, split_k=split_k,
+        split_csv, sources, split_k=split_k,
         clamp_min_absdiff=clamp_min_absdiff,
     )
 

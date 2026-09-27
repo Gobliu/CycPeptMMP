@@ -46,7 +46,11 @@ def toy_graph(tmp_path: pathlib.Path) -> tuple[pathlib.Path, dict]:
     pkl = tmp_path / "toy_pair_graph.pkl"
     _edge_frame().to_pickle(pkl)
     split_csv = tmp_path / "toy_split.csv"
-    pd.DataFrame({"CycPeptMPDB_ID": list(PAMPA), "strat_split_0": "train"}).to_csv(split_csv, index=False)
+    pd.DataFrame({
+        "CycPeptMPDB_ID": list(PAMPA),
+        "PAMPA_norm": list(PAMPA.values()),
+        "strat_split_0": "train",
+    }).to_csv(split_csv, index=False)
     return split_csv, {"toy": {"graph_pkl": str(pkl), "pair_dist_cutoff": 3}}
 
 
@@ -100,7 +104,13 @@ def test_clipped_edge_tolerance_absorbs_float_roundoff(tmp_path: pathlib.Path):
     ])
     df.to_pickle(pkl)
     split_csv = tmp_path / "imprecise_split.csv"
-    pd.DataFrame({"CycPeptMPDB_ID": [10, 20, 30], "strat_split_0": "train"}).to_csv(split_csv, index=False)
+    pd.DataFrame({
+        "CycPeptMPDB_ID": [10, 20, 30],
+        # The same float literals as the edge frame: the loader reads the labels
+        # from here, so this is where the round-off under test has to live.
+        "PAMPA_norm": [-0.9999999999999999, -1.0000000000000002, 0.5],
+        "strat_split_0": "train",
+    }).to_csv(split_csv, index=False)
     sources = {"imp": {"graph_pkl": str(pkl), "pair_dist_cutoff": 3}}
 
     edge_pools, _ = load_edge_pools(split_csv, sources, split_k=0, clamp_min_absdiff=0.21)
