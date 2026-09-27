@@ -396,12 +396,41 @@ def test_compute_mae_and_brier_empty_returns_nan():
     assert np.isnan(compute_brier_score(empty, empty))
 
 
-def test_compute_pr_auc_nan_inputs_returns_nan():
+def test_nan_input_raises_rather_than_blanking_the_metric():
+    """A NaN must not reach a reported number, in any of the metrics."""
     pred_nan = np.array([np.nan, 0.5])
     true = np.array([1.0, -0.5])
-    ap, n_pos = compute_pr_auc(pred_nan, true, cutoff=0.21, reorient=True)
-    assert np.isnan(ap)
-    assert n_pos == 0
+    for call in (
+        lambda: compute_pr_auc(pred_nan, true, cutoff=0.21, reorient=True),
+        lambda: compute_mae(pred_nan, true),
+        lambda: compute_rmse(pred_nan, true),
+        lambda: compute_spearman(pred_nan, true),
+        lambda: compute_directional_accuracy(pred_nan, true),
+    ):
+        with pytest.raises(ValueError, match="NaN"):
+            call()
+
+
+def test_mismatched_lengths_raise():
+    with pytest.raises(ValueError, match="shape"):
+        compute_mae(np.array([0.1, 0.2]), np.array([0.1]))
+
+
+def test_delta_y_to_y_reports_the_anchor_spread():
+    """``y_pred_std`` is the sample sd of the per-anchor estimates, NaN below two."""
+    pampa_true = {1: 0.10, 2: 0.20}
+    preds = pd.DataFrame({
+        "id_i":         [3,    3,    4  ],
+        "id_j":         [1,    2,    1  ],
+        "delta_y_pred": [0.30, 0.10, 0.5],
+    })
+    out = delta_y_to_y(preds, pampa_true, train_pids={1, 2}, query_pids={3, 4}).set_index("pid")
+    # pid 3 estimates: 0.10 + 0.30 = 0.40 and 0.20 + 0.10 = 0.30
+    assert out.loc[3, "y_pred"] == pytest.approx(0.35)
+    assert out.loc[3, "y_pred_std"] == pytest.approx(np.std([0.40, 0.30], ddof=1))
+    # pid 4 has a single anchor, so it has no spread
+    assert out.loc[4, "n_neighbors"] == 1
+    assert np.isnan(out.loc[4, "y_pred_std"])
 
 
 def test_delta_y_to_y_skips_nan_deltas():

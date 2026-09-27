@@ -47,10 +47,36 @@ from src.loss.censored import censored_residual, delta_bound_direction
 _TAU = 0.21
 
 
-def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
-    """Mean absolute error. Agnostic to y vs Delta_y."""
+def _checked(pred: np.ndarray, true: np.ndarray, where: str) -> tuple[np.ndarray, np.ndarray]:
+    """Both inputs as float64 arrays, refusing a shape mismatch or a NaN.
+
+    A NaN reaching a metric does not announce itself: it is averaged into an MAE,
+    or it turns a PR-AUC into a blank cell that reads like "no positives here".
+    Either way a slice of the benchmark quietly stops being scored. Callers drop
+    unscorable rows themselves and report how many, which is what
+    ``main_perf.py`` does for a missing pair prediction.
+
+    An empty slice is not an error and is left to each metric to report as NaN.
+    """
     pred = np.asarray(pred, dtype=np.float64)
     true = np.asarray(true, dtype=np.float64)
+    if pred.shape != true.shape:
+        raise ValueError(
+            f"{where}: pred shape {pred.shape} != true shape {true.shape}"
+        )
+    n_nan = int(np.isnan(pred).sum() + np.isnan(true).sum())
+    if n_nan:
+        raise ValueError(
+            f"{where}: {n_nan} NaN value(s) among {2 * pred.size} inputs. Drop the "
+            "unscorable rows upstream and record how many, rather than letting a "
+            "NaN blank or bias the reported number."
+        )
+    return pred, true
+
+
+def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
+    """Mean absolute error. Agnostic to y vs Delta_y."""
+    pred, true = _checked(pred, true, "compute_mae")
     if len(pred) == 0:
         return float("nan")
     return float(np.mean(np.abs(pred - true)))
@@ -58,8 +84,7 @@ def compute_mae(pred: np.ndarray, true: np.ndarray) -> float:
 
 def compute_rmse(pred: np.ndarray, true: np.ndarray) -> float:
     """Root mean squared error. Agnostic to y vs Delta_y."""
-    pred = np.asarray(pred, dtype=np.float64)
-    true = np.asarray(true, dtype=np.float64)
+    pred, true = _checked(pred, true, "compute_rmse")
     if len(pred) == 0:
         return float("nan")
     return float(np.sqrt(np.mean((pred - true) ** 2)))
@@ -83,8 +108,7 @@ def compute_censored_mae_delta(
     sides, which has no direction and should have been filtered upstream.
     NaN on empty input, like ``compute_mae``.
     """
-    delta_pred = np.asarray(delta_pred, dtype=np.float64)
-    delta_true = np.asarray(delta_true, dtype=np.float64)
+    delta_pred, delta_true = _checked(delta_pred, delta_true, "compute_censored_mae_delta")
     if len(delta_pred) == 0:
         return float("nan")
     is_upper, is_lower = delta_bound_direction(
@@ -99,6 +123,7 @@ def compute_censored_mae_delta(
 
 def compute_spearman(pred: np.ndarray, true: np.ndarray) -> float:
     """Spearman rank correlation. Returns NaN if either input is constant."""
+    pred, true = _checked(pred, true, "compute_spearman")
     if len(pred) < 2:
         return float("nan")
     rho, _ = spearmanr(pred, true)
@@ -114,8 +139,7 @@ def compute_directional_accuracy(
 
     Returns (accuracy, n_decisive).
     """
-    pred = np.asarray(pred, dtype=np.float64)
-    true = np.asarray(true, dtype=np.float64)
+    pred, true = _checked(pred, true, "compute_directional_accuracy")
     decisive = np.abs(true) > cutoff
     n_decisive = int(decisive.sum())
     if n_decisive == 0:
@@ -129,8 +153,7 @@ def compute_brier_score(
     prob_true: np.ndarray,
 ) -> float:
     """Mean squared probability error (Brier score)."""
-    prob_pred = np.asarray(prob_pred, dtype=np.float64)
-    prob_true = np.asarray(prob_true, dtype=np.float64)
+    prob_pred, prob_true = _checked(prob_pred, prob_true, "compute_brier_score")
     if len(prob_pred) == 0:
         return float("nan")
     return float(np.mean((prob_pred - prob_true) ** 2))
@@ -158,11 +181,13 @@ def compute_pr_auc(
         on PAMPA_norm for high-permeability detection.
 
     Returns (ap, n_pos). Random-ranking baseline AP = n_pos / total.
-    Returns (NaN, 0) if no positives are present.
+    Returns (NaN, 0) if the slice is empty or holds no positives -- the two cases
+    where average precision is undefined rather than unavailable. A NaN input
+    raises instead, because blanking the cell is indistinguishable from "no
+    positives" once it reaches the CSV.
     """
-    pred = np.asarray(pred, dtype=np.float64)
-    true = np.asarray(true, dtype=np.float64)
-    if len(pred) == 0 or np.isnan(pred).any() or np.isnan(true).any():
+    pred, true = _checked(pred, true, "compute_pr_auc")
+    if len(pred) == 0:
         return float("nan"), 0
     if reorient:
         flip = true < 0
@@ -327,6 +352,9 @@ def delta_y_to_y(
         columns:
           * ``pid``          — peptide id.
           * ``y_pred``       — mean reconstruction, NaN if no train neighbor.
+          * ``y_pred_std``   — sample standard deviation (ddof=1) of the
+            per-neighbor estimates, the ``sigma_q`` of the Methods. NaN with
+            fewer than two neighbors, where a spread is not defined.
           * ``n_neighbors``  — count of train neighbors used (0 if missing).
     """
     estimates: dict[int, list[float]] = defaultdict(list)
@@ -348,6 +376,7 @@ def delta_y_to_y(
         rows.append({
             "pid":         pid,
             "y_pred":      float(np.mean(vals)) if vals else float("nan"),
+            "y_pred_std":  float(np.std(vals, ddof=1)) if len(vals) >= 2 else float("nan"),
             "n_neighbors": len(vals),
         })
     return pd.DataFrame(rows)

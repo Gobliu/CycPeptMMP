@@ -32,6 +32,8 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
+from src.metrics import load_pair_predictions, reconstruct_from_anchors  # noqa: E402
+
 BACKBONES = {
     "Chemprop":    ("single_chemprop2d_7sources_h1024_cos1000", "pair_chemprop2d_7sources_h1024_cos1000"),
     "GIN-VN":      ("single_gin_vn_7sources_h1024_cos1000", "pair_gin_vn_7sources_h1024_cos1000"),
@@ -51,7 +53,7 @@ def report_floor_detection(splits: range) -> pd.DataFrame:
     rows = []
     for backbone, (single_run, pair_run) in BACKBONES.items():
         for split in splits:
-            scored = score_one_split(single_run, pair_run, split, y_true, source_of)
+            scored = score_one_split(single_run, pair_run, split, peptides, y_true, source_of)
             rows.extend(metric_rows(scored, backbone, split))
     table = pd.DataFrame(rows)
 
@@ -63,12 +65,12 @@ def report_floor_detection(splits: range) -> pd.DataFrame:
 
 
 def score_one_split(single_run: str, pair_run: str, split: int,
-                    y_true: dict, source_of: dict) -> pd.DataFrame:
+                    peptides: pd.DataFrame, y_true: dict, source_of: dict) -> pd.DataFrame:
     """One row per test peptide: truth, source, and both modes' predictions."""
     single = pd.read_csv(_REPO_ROOT / "experiments" / single_run / f"split{split}" / "run_0"
                          / "per_peptide_predictions.csv")
     test = single[single["role"] == "test"]
-    pair_pred = anchor_reconstruction(pair_run, split, y_true)
+    pair_pred = anchor_reconstruction(pair_run, split, peptides)
 
     frame = pd.DataFrame({
         "pid": test["CycPeptMPDB_ID"].to_numpy(),
@@ -82,26 +84,18 @@ def score_one_split(single_run: str, pair_run: str, split: int,
     return frame[~at_ceiling & frame["pair"].notna()].reset_index(drop=True)
 
 
-def anchor_reconstruction(pair_run: str, split: int, y_true: dict) -> dict:
+def anchor_reconstruction(pair_run: str, split: int, peptides: pd.DataFrame) -> dict:
     """Mean of y(anchor) + predicted difference over a peptide's R2 test edges.
 
-    Both buckets are kept: a floor peptide's edges are all out-range, so the
-    in-range filter used elsewhere would leave it with no prediction at all.
+    ``in_range_only=False`` is the point of this analysis: every edge a floor
+    peptide has is out of range, so the in-range filter used everywhere else
+    would leave exactly the peptides under study with no prediction at all.
     """
-    edges = pd.read_pickle(_REPO_ROOT / "experiments" / pair_run / f"split{split}" / "run_0"
-                           / "per_pair_predictions.pkl")
-    edges = edges[edges["regime"] == "R2_test"]
-    y_i = edges["id_i"].map(y_true)
-    y_j = edges["id_j"].map(y_true)
-    # The train anchor is whichever endpoint is not the query; recover it from
-    # the stored true difference, which is always y_i - y_j.
-    from_j = pd.DataFrame({"query": edges["id_i"], "value": y_j + edges["delta_y_pred"]})
-    from_i = pd.DataFrame({"query": edges["id_j"], "value": y_i - edges["delta_y_pred"]})
-    # Each row pairs a query with the other endpoint's measured value. In R2
-    # exactly one endpoint is a training peptide, so the rows keyed on a
-    # training pid are the invalid orientation; the caller only ever looks up
-    # test pids, which leaves every estimate anchored on a measured value.
-    return pd.concat([from_j, from_i]).groupby("query")["value"].mean().to_dict()
+    recon = reconstruct_from_anchors(
+        load_pair_predictions(_REPO_ROOT / "experiments" / pair_run / f"split{split}" / "run_0"),
+        peptides, split, regime="R2_test", in_range_only=False,
+    )
+    return dict(zip(recon["pid"], recon["y_pred"]))
 
 
 def metric_rows(scored: pd.DataFrame, backbone: str, split: int) -> list:

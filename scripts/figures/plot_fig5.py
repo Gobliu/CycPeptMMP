@@ -12,7 +12,6 @@ Saves:
 
 import sys
 import pathlib
-import pickle
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -24,6 +23,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
 from src.data_paths import SPLIT_CSV
+from src.metrics import load_pair_predictions, reconstruct_from_anchors
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -52,149 +52,133 @@ _BACKBONE_COLORS = {
 }
 
 _BACKBONES = [
-    ("Chemprop (D-MPNN)", "Chemprop\n(D-MPNN)", "single_chemprop2d_7sources",     "pair_chemprop2d_7sources"),
-    ("GIN-VN",            "GIN-VN",            "single_gin_vn_7sources",         "pair_gin_vn_7sources"),
-    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_7sources",    "pair_attentivefp_7sources"),
-    ("GraphGPS",          "GraphGPS",          "single_graphgps_lr3e4_7sources", "pair_graphgps_lr3e4_7sources")
+    ("Chemprop (D-MPNN)", "Chemprop\n(D-MPNN)", "single_chemprop2d_7sources_h1024_cos1000",     "pair_chemprop2d_7sources_h1024_cos1000"),
+    ("GIN-VN",            "GIN-VN",            "single_gin_vn_7sources_h1024_cos1000",         "pair_gin_vn_7sources_h1024_cos1000"),
+    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_7sources_h1024_cos1000",    "pair_attentivefp_7sources_h1024_cos1000"),
+    ("GraphGPS",          "GraphGPS",          "single_graphgps_lr3e4_7sources_h1024_cos1000", "pair_graphgps_lr3e4_7sources_h1024_cos1000"),
 ]
 
+# One normalized unit is two log P_app units (PAMPA_norm = 0.5 * log P_app + 3),
+# so a value converts as 2 * norm - 6 and an error or a spread as 2 * norm.
+_NORM_TO_LOGP = 2.0
+_N_SPLITS = 10
+
+
+def _run_dir(run: str, split: int) -> pathlib.Path:
+    return _REPO_ROOT / "experiments" / run / f"split{split}" / "run_0"
+
+
 def load_scalar_metrics():
-    """Load exact 10-split scalar y_test MAE from perf_metrics.csv across 4 backbones."""
-    p_root = _REPO_ROOT / "experiments"
+    """Per-peptide test MAE per split, from perf_metrics.csv, in log P_app units."""
     results = {}
-    
-    for name, short_name, s_dir, p_dir in _BACKBONES:
-        df_s = pd.read_csv(p_root / s_dir / "perf_metrics.csv")
-        df_p = pd.read_csv(p_root / p_dir / "perf_metrics.csv")
-        
-        s_y = df_s[(df_s["level"] == "y") & (df_s["group"] == "test") & (df_s["source"] == "all") & (df_s["subset"] == "all")]["mae"].values * 2.0
-        p_y = df_p[(df_p["level"] == "y") & (df_p["group"] == "test") & (df_p["source"] == "all") & (df_p["subset"] == "all")]["mae"].values * 2.0
-        
+    for name, _, s_dir, p_dir in _BACKBONES:
+        vals = {}
+        for mode, run in (("s", s_dir), ("p", p_dir)):
+            df = pd.read_csv(_REPO_ROOT / "experiments" / run / "perf_metrics.csv")
+            keep = ((df["level"] == "y") & (df["group"] == "test")
+                    & (df["source"] == "all") & (df["subset"] == "all")
+                    & (df["bucket"] == "in_range"))
+            v = df.loc[keep].sort_values("split")["mae"].to_numpy() * _NORM_TO_LOGP
+            if len(v) != _N_SPLITS:
+                raise ValueError(f"{run}: expected {_N_SPLITS} test rows, got {len(v)}")
+            vals[mode] = v
         results[name] = {
-            "s_mean": float(np.mean(s_y)), "s_std": float(np.std(s_y)), "s_vals": s_y,
-            "p_mean": float(np.mean(p_y)), "p_std": float(np.std(p_y)), "p_vals": p_y
+            "s_mean": float(np.mean(vals["s"])), "s_std": float(np.std(vals["s"])), "s_vals": vals["s"],
+            "p_mean": float(np.mean(vals["p"])), "p_std": float(np.std(vals["p"])), "p_vals": vals["p"],
         }
     return results
 
+
 def compute_error_vs_uncertainty():
-    """Computes properly filtered epistemic UQ calibration (Test Query Restricted)."""
+    """Anchor spread against the error it is meant to predict, per backbone.
+
+    Both come from ``reconstruct_from_anchors``, so every anchor of a peptide is
+    used whichever way its edge happens to be stored, and censored peptides stay
+    out: their error is measured against a bound. Peptides with one anchor have no
+    spread and are excluded, as the Methods says.
+    """
     peptides = pd.read_csv(SPLIT_CSV)
-    p_root = _REPO_ROOT / "experiments"
     results = {}
 
-    for name, _, s_dir, p_dir in _BACKBONES:
-        records = []
-        for split_i in range(10):
-            role_col = f"strat_split_{split_i}"
-            roles = dict(zip(peptides["CycPeptMPDB_ID"].astype(int), peptides[role_col]))
-            train_pids = {pid for pid, r in roles.items() if r == "train"}
-            test_pids = {pid for pid, r in roles.items() if r == "test"}
+    for name, _, _, p_dir in _BACKBONES:
+        frames = []
+        for split_i in range(_N_SPLITS):
+            recon = reconstruct_from_anchors(
+                load_pair_predictions(_run_dir(p_dir, split_i)),
+                peptides, split_i, regime="R2_test",
+            )
+            recon = recon[recon["n_anchors"] >= 2]
+            frames.append(pd.DataFrame({
+                "sigma_logp": recon["sigma"].to_numpy() * _NORM_TO_LOGP,
+                "abs_err": np.abs(recon["y_pred"] - recon["y_true"]) * _NORM_TO_LOGP,
+            }))
+        df = pd.concat(frames, ignore_index=True)
 
-            s_csv = p_root / s_dir / f"split{split_i}/run_0/per_peptide_predictions.csv"
-            p_pkl = p_root / p_dir / f"split{split_i}/run_0/per_pair_predictions.pkl"
-            if not s_csv.exists() or not p_pkl.exists():
-                continue
-            s_df = pd.read_csv(s_csv)
-            s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
-            with open(p_pkl, "rb") as f:
-                p_df = pickle.load(f)
-            
-            p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
-            p_r2["id_i"] = p_r2["id_i"].astype(int)
-            p_r2["id_j"] = p_r2["id_j"].astype(int)
-            
-            # Proper filter: anchor in train, query in test
-            mask = p_r2["id_i"].isin(train_pids) & p_r2["id_j"].isin(test_pids)
-            p_r2 = p_r2[mask].copy()
-
-            p_r2["y_true_i"] = [s_true_map.get(i, np.nan) for i in p_r2["id_i"]]
-            p_r2["y_true_j"] = [s_true_map.get(j, np.nan) for j in p_r2["id_j"]]
-            p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
-
-            uq = p_r2.groupby("id_j").agg(
-                y_true=("y_true_j", "first"),
-                y_pred=("y_pred_pair_j", "mean"),
-                sigma=("y_pred_pair_j", "std"),
-                n=("y_pred_pair_j", "count")
-            ).reset_index()
-            
-            # Filter peptides with at least 2 anchors
-            uq = uq.dropna(subset=["sigma"]).copy()
-            uq = uq[uq["n"] >= 2].copy()
-            
-            uq["abs_err"] = np.abs(uq["y_pred"] - uq["y_true"]) * 2.0
-            uq["sigma_logp"] = uq["sigma"] * 2.0
-            records.append(uq)
-
-        df = pd.concat(records, ignore_index=True)
         rho, pval = stats.spearmanr(df["sigma_logp"], df["abs_err"])
-        
-        # Quintile binning for robust error bars
         df["qbin"] = pd.qcut(df["sigma_logp"], q=5)
         binned = df.groupby("qbin", observed=True).agg(
             sig_mean=("sigma_logp", "mean"),
             err_mean=("abs_err", "mean"),
             err_std=("abs_err", "std"),
-            count=("abs_err", "count")
+            count=("abs_err", "count"),
         ).reset_index()
 
         results[name] = {
             "sig": binned["sig_mean"].values,
             "err": binned["err_mean"].values,
             "err_sem": (binned["err_std"] / np.sqrt(binned["count"])).values,
-            "rho": rho,
-            "pval": pval,
-            "n_total": len(df)
+            "rho": rho, "pval": pval, "n_total": len(df),
         }
-
+        print(f"  {name:20s} N={len(df):5d}  spearman rho={rho:+.3f} p={pval:.1e}  "
+              f"quintile MAE {np.round(binned['err_mean'].values, 3).tolist()}")
     return results
 
+
 def load_chemprop_consensus():
-    """Load Chemprop test-peptide predictions across all 10 folds."""
+    """One row per in-range Chemprop test peptide: truth, single, pair reconstruction.
+
+    Physical log P_app on all three columns, so the parity panel reads on the
+    experimental scale. Pair mode's value is the anchor mean from
+    ``reconstruct_from_anchors``; single mode's is its own prediction for the same
+    peptide, so both modes are scored on one set.
+    """
     peptides = pd.read_csv(SPLIT_CSV)
-    all_records = []
-    for split_i in range(10):
-        role_col = f"strat_split_{split_i}"
-        roles = dict(zip(peptides["CycPeptMPDB_ID"].astype(int), peptides[role_col]))
-        train_pids = {pid for pid, r in roles.items() if r == "train"}
-        test_pids = {pid for pid, r in roles.items() if r == "test"}
+    _, _, s_dir, p_dir = _BACKBONES[0]
+    frames = []
 
-        s_csv = _REPO_ROOT / "experiments" / "single_chemprop2d_7sources" / f"split{split_i}/run_0/per_peptide_predictions.csv"
-        p_pkl = _REPO_ROOT / "experiments" / "pair_chemprop2d_7sources" / f"split{split_i}/run_0/per_pair_predictions.pkl"
-        if not s_csv.exists() or not p_pkl.exists():
-            continue
-        s_df = pd.read_csv(s_csv)
-        s_pred_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["pred"]))
-        s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
+    for split_i in range(_N_SPLITS):
+        recon = reconstruct_from_anchors(
+            load_pair_predictions(_run_dir(p_dir, split_i)),
+            peptides, split_i, regime="R2_test",
+        )
+        single = pd.read_csv(_run_dir(s_dir, split_i) / "per_peptide_predictions.csv")
+        s_pred = dict(zip(single["CycPeptMPDB_ID"].astype(int), single["pred"].astype(float)))
 
-        with open(p_pkl, "rb") as f:
-            p_df = pickle.load(f)
+        missing = sorted(set(recon["pid"]) - set(s_pred))
+        if missing:
+            raise KeyError(
+                f"split {split_i}: {len(missing)} pair-reconstructed peptide(s) have no "
+                f"single-mode prediction, e.g. {missing[:5]}"
+            )
+        frames.append(pd.DataFrame({
+            "pid": recon["pid"].to_numpy(),
+            "split": split_i,
+            "true_logp": recon["y_true"].to_numpy() * _NORM_TO_LOGP - 6.0,
+            "pair_logp": recon["y_pred"].to_numpy() * _NORM_TO_LOGP - 6.0,
+            "single_logp": recon["pid"].map(s_pred).to_numpy() * _NORM_TO_LOGP - 6.0,
+        }))
 
-        p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
-        p_r2["id_i"] = p_r2["id_i"].astype(int)
-        p_r2["id_j"] = p_r2["id_j"].astype(int)
-        mask = p_r2["id_i"].isin(train_pids) & p_r2["id_j"].isin(test_pids)
-        p_r2 = p_r2[mask].copy()
+    return pd.concat(frames, ignore_index=True)
 
-        p_r2["y_true_i"] = [s_true_map.get(i, np.nan) for i in p_r2["id_i"]]
-        p_r2["y_true_j"] = [s_true_map.get(j, np.nan) for j in p_r2["id_j"]]
-        p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
+def _round_up(value: float, step: float) -> float:
+    """Smallest multiple of ``step`` at or above ``value``."""
+    return float(np.ceil(value / step) * step)
 
-        consensus = p_r2.groupby("id_j").agg(
-            y_true_j=("y_true_j", "first"),
-            y_pred_pair_j=("y_pred_pair_j", "mean")
-        ).reset_index()
 
-        consensus["y_pred_single_j"] = [s_pred_map.get(int(j), np.nan) for j in consensus["id_j"]]
-        consensus = consensus.dropna().reset_index(drop=True)
-        # Physical log Papp scale (-9.0 to -4.0 log units)
-        consensus["true_logp"] = consensus["y_true_j"] * 2.0 - 6.0
-        consensus["single_logp"] = consensus["y_pred_single_j"] * 2.0 - 6.0
-        consensus["pair_logp"] = consensus["y_pred_pair_j"] * 2.0 - 6.0
-        consensus["split"] = split_i
-        all_records.append(consensus)
+def _round_down(value: float, step: float) -> float:
+    """Largest multiple of ``step`` at or below ``value``."""
+    return float(np.floor(value / step) * step)
 
-    return pd.concat(all_records, ignore_index=True)
 
 def draw_significance_bracket(ax, x1, x2, y, h, text, color="#222222", fontsize=6.8):
     ax.plot([x1, x1, x2, x2], [y, y + h, y + h, y], lw=0.8, c=color)
@@ -230,7 +214,10 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
 
     # Significance brackets
     for i, (k, _, _, _) in enumerate(_BACKBONES):
-        _, p_val = stats.ttest_rel(scalar_data[k]["s_vals"], scalar_data[k]["p_vals"])
+        # Two-sided paired Wilcoxon over the 10 splits, the test Table 2 and
+        # Figure 3 use. A t-test here would report a different verdict on the
+        # same comparison from elsewhere in the paper.
+        p_val = stats.wilcoxon(scalar_data[k]["s_vals"], scalar_data[k]["p_vals"]).pvalue
         sig = "***" if p_val < 0.001 else ("**" if p_val < 0.01 else ("*" if p_val < 0.05 else "ns"))
         y_max = max(s_means[i] + s_stds[i], p_means[i] + p_stds[i])
         draw_significance_bracket(ax_a, x[i] - width/2, x[i] + width/2, y_max + 0.008, 0.005, sig)
@@ -239,7 +226,9 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     ax_a.set_xticklabels([short_name for _, short_name, _, _ in _BACKBONES], fontsize=6.2, fontweight="bold")
     ax_a.set_ylabel(r"Scalar $y_{\mathrm{test}}$ MAE ($\log P_{\mathrm{app}}$)", fontsize=7.2, fontweight="bold", labelpad=5)
     ax_a.set_title(r"Scalar Reconstruction ($y_{\mathrm{test}}$)", fontsize=7.8, fontweight="bold", pad=7)
-    ax_a.set_ylim(0.0, 0.35)
+    # Limits follow the data, with headroom for the significance brackets and the
+    # legend. A hardcoded ceiling silently clips a bar once the numbers change.
+    ax_a.set_ylim(0.0, _round_up(max(m + s for m, s in zip(s_means, s_stds)) * 1.35, 0.05))
     ax_a.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_a.set_axisbelow(True)
     ax_a.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=5.5)
@@ -255,14 +244,22 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
                       label=f"{short_name} ($\\rho={d['rho']:+.2f}$)", lw=1.2, markersize=3.2,
                       capsize=1.5, elinewidth=0.8, capthick=0.8)
 
-    # Theoretical / Empirical noise floor at 0.192 log Papp
-    ax_b.axhline(0.192, color="#555555", linestyle="--", lw=0.9, label=r"Noise Floor ($0.192\,\log$)")
+    # No noise-floor reference line. The 0.192 drawn here previously was an
+    # undocumented constant -- a doubled "0.096 normalized" that no code in the
+    # repo derives, and not the 0.206 log P_app intra-report variability the
+    # Methods cites. Restore it only with a derivation behind it.
 
     ax_b.set_xlabel(r"Predicted Anchor Spread $\sigma$ ($\log P_{\mathrm{app}}$)", fontsize=7.2, fontweight="bold", labelpad=4)
     ax_b.set_ylabel(r"Observed Test MAE ($\log P_{\mathrm{app}}$)", fontsize=7.2, fontweight="bold", labelpad=5)
     ax_b.set_title(r"Epistemic UQ Calibration ($\rho > 0$)", fontsize=7.8, fontweight="bold", pad=7)
-    ax_b.set_xlim(0.01, 0.28)
-    ax_b.set_ylim(0.16, 0.38)
+    sig_all = np.concatenate([uq_data[name]["sig"] for name, _, _, _ in _BACKBONES])
+    err_hi = np.concatenate([uq_data[name]["err"] + uq_data[name]["err_sem"]
+                             for name, _, _, _ in _BACKBONES])
+    err_lo = np.concatenate([uq_data[name]["err"] - uq_data[name]["err_sem"]
+                             for name, _, _, _ in _BACKBONES])
+    ax_b.set_xlim(0.0, _round_up(sig_all.max() * 1.10, 0.05))
+    ax_b.set_ylim(max(0.0, _round_down(err_lo.min() * 0.92, 0.05)),
+                  _round_up(err_hi.max() * 1.22, 0.05))
     ax_b.grid(True, linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax_b.set_axisbelow(True)
     ax_b.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=5.0)
@@ -320,8 +317,8 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     print(f"Generated Clean Figure 5 (with Single vs Pair Parity) ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
 
 if __name__ == "__main__":
-    out_dir = _REPO_ROOT / "figs"
-    build_figure(
-        out_png=out_dir / "fig5.png",
-        out_pdf=out_dir / "fig5.pdf"
-    )
+    FIGURE_STEM = "fig5"
+
+    for out_dir in (_REPO_ROOT / "figs", _REPO_ROOT / "manuscript" / "figures"):
+        build_figure(out_png=out_dir / f"{FIGURE_STEM}.png",
+                     out_pdf=out_dir / f"{FIGURE_STEM}.pdf")

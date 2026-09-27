@@ -10,7 +10,7 @@ Saves:
 
 import argparse
 import pathlib
-import pickle
+import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -21,6 +21,16 @@ import scipy.stats as stats
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _FIGS_DIR = _REPO_ROOT / "figs"
+sys.path.insert(0, str(_REPO_ROOT))
+
+from src.data_paths import SPLIT_CSV                                   # noqa: E402
+from src.metrics import load_pair_predictions, reconstruct_from_anchors  # noqa: E402
+from scripts.figures.plot_fig5 import (                                # noqa: E402
+    _BACKBONES as _FIG5_BACKBONES,
+    _N_SPLITS,
+    _run_dir,
+    load_chemprop_consensus,
+)
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -36,77 +46,44 @@ _COLOR_SINGLE = "#888888"   # Neutral Slate Gray
 _COLOR_PAIR   = "#0072B2"   # Nature Blue
 _COLOR_IDEAL  = "#222222"   # Dark Charcoal
 
-_BACKBONES = ["Chemprop (D-MPNN)", "GIN-VN", "GraphGPS", "AttentiveFP"]
-_BACKBONE_SHORT = ["Chemprop\n(D-MPNN)", "GIN-VN", "GraphGPS\n(Transformer)", "AttentiveFP"]
+# Backbone order, labels and the reconstruction itself all come from plot_fig5, so
+# this figure and Figure 5 cannot drift apart or disagree about the same peptides.
+_BACKBONES = [name for name, _, _, _ in _FIG5_BACKBONES]
+_BACKBONE_SHORT = [short for _, short, _, _ in _FIG5_BACKBONES]
+
 
 def compute_10split_slopes():
-    backbones = {
-        "Chemprop (D-MPNN)": ("single_chemprop2d_7sources", "pair_chemprop2d_7sources"),
-        "GIN-VN":            ("single_gin_vn_7sources", "pair_gin_vn_7sources"),
-        "GraphGPS":          ("single_graphgps_lr3e4_7sources", "pair_graphgps_lr3e4_7sources"),
-        "AttentiveFP":       ("single_attentivefp_7sources", "pair_attentivefp_7sources"),
-    }
+    """Calibration slope of predicted on true, per backbone, over the 10 splits.
+
+    The slope is the dynamic-range statistic: 1.0 means the model spans the true
+    range, below 1.0 means it shrinks towards the mean. Both modes are fitted on
+    the same in-range test peptides of each split, reconstructed by
+    ``reconstruct_from_anchors`` so that every anchor counts and no training
+    peptide is scored as a query.
+    """
+    peptides = pd.read_csv(SPLIT_CSV)
     s_means, s_stds, p_means, p_stds = [], [], [], []
 
-    for name in _BACKBONES:
-        s_dir, p_dir = backbones[name]
+    for name, _, s_dir, p_dir in _FIG5_BACKBONES:
         s_slopes, p_slopes = [], []
-        for split_i in range(10):
-            s_path = _REPO_ROOT / "experiments" / s_dir / f"split{split_i}" / "run_0" / "per_peptide_predictions.csv"
-            p_path = _REPO_ROOT / "experiments" / p_dir / f"split{split_i}" / "run_0" / "per_pair_predictions.pkl"
+        for split_i in range(_N_SPLITS):
+            recon = reconstruct_from_anchors(
+                load_pair_predictions(_run_dir(p_dir, split_i)),
+                peptides, split_i, regime="R2_test",
+            )
+            single = pd.read_csv(_run_dir(s_dir, split_i) / "per_peptide_predictions.csv")
+            s_pred = dict(zip(single["CycPeptMPDB_ID"].astype(int), single["pred"].astype(float)))
 
-            s_df = pd.read_csv(s_path)
-            with open(p_path, "rb") as f:
-                p_df = pickle.load(f)
+            true = recon["y_true"].to_numpy()
+            s_slopes.append(stats.linregress(true, recon["pid"].map(s_pred).to_numpy()).slope)
+            p_slopes.append(stats.linregress(true, recon["y_pred"].to_numpy()).slope)
 
-            s_pred_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["pred"]))
-            s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
-
-            p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
-            p_r2["y_true_i"] = [s_true_map[int(i)] for i in p_r2["id_i"]]
-            p_r2["y_true_j"] = [s_true_map[int(j)] for j in p_r2["id_j"]]
-            p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
-
-            c = p_r2.groupby("id_j").agg({"y_true_j": "first", "y_pred_pair_j": "mean"}).reset_index()
-            c["y_pred_single_j"] = [s_pred_map[int(j)] for j in c["id_j"]]
-
-            slope_s, _, _, _, _ = stats.linregress(c["y_true_j"], c["y_pred_single_j"])
-            slope_p, _, _, _, _ = stats.linregress(c["y_true_j"], c["y_pred_pair_j"])
-            s_slopes.append(slope_s)
-            p_slopes.append(slope_p)
-
-        s_means.append(np.mean(s_slopes))
-        s_stds.append(np.std(s_slopes))
-        p_means.append(np.mean(p_slopes))
-        p_stds.append(np.std(p_slopes))
+        s_means.append(np.mean(s_slopes)); s_stds.append(np.std(s_slopes))
+        p_means.append(np.mean(p_slopes)); p_stds.append(np.std(p_slopes))
+        print(f"  {name:20s} slope single {np.mean(s_slopes):.3f}+-{np.std(s_slopes):.3f}  "
+              f"pair {np.mean(p_slopes):.3f}+-{np.std(p_slopes):.3f}")
 
     return s_means, s_stds, p_means, p_stds
-
-def load_chemprop_consensus():
-    s_df = pd.read_csv(_REPO_ROOT / "experiments" / "single_chemprop2d_7sources" / "split0" / "run_0" / "per_peptide_predictions.csv")
-    with open(_REPO_ROOT / "experiments" / "pair_chemprop2d_7sources" / "split0" / "run_0" / "per_pair_predictions.pkl", "rb") as f:
-        p_df = pickle.load(f)
-
-    s_pred_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["pred"]))
-    s_true_map = dict(zip(s_df["CycPeptMPDB_ID"].astype(int), s_df["true"]))
-
-    p_r2 = p_df[p_df["regime"] == "R2_test"].copy()
-    p_r2["y_true_i"] = [s_true_map[int(i)] for i in p_r2["id_i"]]
-    p_r2["y_true_j"] = [s_true_map[int(j)] for j in p_r2["id_j"]]
-    p_r2["y_pred_pair_j"] = p_r2["y_true_i"] - p_r2["delta_y_pred"]
-
-    consensus = p_r2.groupby("id_j").agg({
-        "y_true_j": "first",
-        "y_pred_pair_j": "mean"
-    }).reset_index()
-
-    consensus["y_pred_single_j"] = [s_pred_map[int(j)] for j in consensus["id_j"]]
-
-    consensus["true_logp"] = consensus["y_true_j"] * 2.0 - 6.0
-    consensus["single_logp"] = consensus["y_pred_single_j"] * 2.0 - 6.0
-    consensus["pair_logp"] = consensus["y_pred_pair_j"] * 2.0 - 6.0
-
-    return consensus
 
 def render_panel_a_slopes(ax: plt.Axes) -> None:
     """Panel A (Left): Multi-Backbone Dynamic Range Calibration Slope β with 2-line top legend."""
@@ -146,9 +123,14 @@ def render_panel_a_slopes(ax: plt.Axes) -> None:
     ax.set_xticklabels(_BACKBONE_SHORT, fontsize=11.5, fontweight="bold", color="#111111")
     ax.set_ylabel(r"Calibration Slope $\beta = \mathrm{d}\hat{y}/\mathrm{d}y$", fontsize=13.0, fontweight="bold", labelpad=8)
     ax.set_title("Cross-Backbone Slope $\\beta$ Restoration ($y_{\mathrm{test}}$)", fontsize=13.5, fontweight="bold", pad=12)
-    ax.set_ylim(0.68, 1.18)
-    ax.set_yticks([0.70, 0.80, 0.90, 1.00, 1.10])
-    ax.set_yticklabels(["0.70", "0.80", "0.90", "1.00", "1.10"], fontsize=11.0)
+    # Limits span every bar, its error bar and the ideal line at 1.0, with room
+    # for the legend. Hardcoded bounds clipped the lowest bar once the slopes were
+    # recomputed on the right peptides.
+    low = min(m - s for m, s in zip(s_means + p_means, s_stds + p_stds))
+    ax.set_ylim(float(np.floor(low * 20) / 20) - 0.02, 1.22)
+    ticks = np.round(np.arange(np.ceil(low * 10) / 10, 1.15, 0.10), 2)
+    ax.set_yticks(ticks)
+    ax.set_yticklabels([f"{t:.2f}" for t in ticks], fontsize=11.0)
 
     for spine in ["top", "bottom", "left", "right"]:
         ax.spines[spine].set_visible(True)
