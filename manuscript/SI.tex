@@ -29,7 +29,7 @@
 
 \section*{Single versus pair mode, by source}
 
-Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, four backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the mean of the per-source MAEs in the group, each source weighted equally; All seven, pooled, scores every test pair or peptide together. Sources are ordered by size, smallest first.
+Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, four backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the source-averaged MAE of the group; All test pairs and All test peptides are the MAE over every test pair or peptide. Sources are ordered by size, smallest first.
 
 \begin{table}[htbp]
 \centering
@@ -72,9 +72,9 @@ Test MAE on local edits was unchanged within split-to-split variation: in-range 
 \midrule
 Training pair pool per split & $\sim 205{,}000$ & $\sim 2{,}070{,}000$ & ---\\
 Best validation epoch (mean) & $1{,}391 \pm 425$ & $1{,}291 \pm 356$ & 0.695\\
-$R_2^{\text{test}}$ MAE (pooled) & $0.260 \pm 0.010$ & $0.263 \pm 0.013$ & 0.557\\
-$R_3^{\text{test}}$ MAE (pooled) & $0.363 \pm 0.021$ & $0.372 \pm 0.018$ & 0.193\\
-$y_{\text{test}}$ Peptide MAE (pooled) & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ & 0.131\\
+$R_2^{\text{test}}$ MAE, all test pairs & $0.260 \pm 0.010$ & $0.263 \pm 0.013$ & 0.557\\
+$R_3^{\text{test}}$ MAE, all test pairs & $0.363 \pm 0.021$ & $0.372 \pm 0.018$ & 0.193\\
+$y_{\text{test}}$ MAE, all test peptides & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ & 0.131\\
 \bottomrule
 \end{tabular}
 \end{table}

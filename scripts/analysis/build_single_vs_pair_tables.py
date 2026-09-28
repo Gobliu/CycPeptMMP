@@ -5,7 +5,7 @@ labels stay in ``main.tex`` and ``SI.tex``, which ``\\input`` these files.
 
   single_vs_pair_summary.tex   main text: three blocks (R2 test pairs, R3 test
                                pairs, test peptides), each with Small sources,
-                               Kelly, Townsend and All seven.
+                               Kelly, Townsend and the MAE over all test data.
   si_r2_by_source.tex          SI: every source for R2 test pairs.
   si_r3_by_source.tex          SI: every source for R3 test pairs.
   si_ytest_by_source.tex       SI: every source for test peptides.
@@ -16,12 +16,14 @@ The better mode is bold where a two-sided paired Wilcoxon signed-rank test
 over the splits gives p < 0.05.
 
 Summary rows, as defined in the Methods:
-  Small / Large sources   mean of the per-source MAEs in the group, each source
-                          weighted equally, computed split by split. A source
-                          with no in-range pair in a split (Wang in R3, 5 of
-                          10 splits) drops out of that split's mean.
-  All seven, pooled       every test pair or peptide in one pool: the
-                          whole-benchmark figure from ``perf_metrics.csv``.
+  Small / Large sources   source-averaged MAE: the mean of the per-source MAEs
+                          in the group, so every source counts once, computed
+                          split by split. A source with no in-range pair in a
+                          split (Wang in R3, 5 of 10 splits) drops out of that
+                          split's mean.
+  All test pairs /        MAE over every test pair or peptide, so sources with
+  All test peptides       more data contribute more: the ``source == "all"``
+                          row of ``perf_metrics.csv``.
 """
 
 import pathlib
@@ -52,7 +54,13 @@ SMALL_LABEL = r"\textbf{Small sources}"
 SMALL_NOTE = r"{\scriptsize ($<$1{,}000 peptides)}"
 LARGE_LABEL = r"\textbf{Large sources}"
 LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
-ALL_LABEL = r"\textbf{All seven, pooled}"
+# The MAE over all test data is named by what it counts, so it cannot be read as
+# another average over sources like the Small / Large rows beside it.
+ALL_LABELS = {
+    "r2":    r"\textbf{All test pairs}",
+    "r3":    r"\textbf{All test pairs}",
+    "ytest": r"\textbf{All test peptides}",
+}
 
 
 def write_all_tables(out_dir: pathlib.Path) -> None:
@@ -60,31 +68,31 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
     maes = {level: load_level(level) for level in LEVELS}
 
     summary_blocks = [
-        (r"$R_2^{\text{test}}$ pairs: training anchor and unseen peptide", maes["r2"]),
-        (r"$R_3^{\text{test}}$ pairs: both peptides unseen", maes["r3"]),
-        (r"Test peptides: one value per peptide, anchor-averaged in pair mode", maes["ytest"]),
+        (r"$R_2^{\text{test}}$ pairs: training anchor and unseen peptide", maes["r2"], ALL_LABELS["r2"]),
+        (r"$R_3^{\text{test}}$ pairs: both peptides unseen", maes["r3"], ALL_LABELS["r3"]),
+        (r"Test peptides: one value per peptide, anchor-averaged in pair mode", maes["ytest"], ALL_LABELS["ytest"]),
     ]
     write(out_dir / "single_vs_pair_summary.tex", summary_table(summary_blocks))
     for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
-        write(out_dir / f"{name}.tex", by_source_table(maes[level]))
+        write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
 
 
 def summary_table(blocks: list) -> str:
-    """Three blocks of four rows: small sources, Kelly, Townsend, all pooled."""
+    """Three blocks of four rows: small sources, Kelly, Townsend, all test data."""
     lines = table_header()
-    for title, mae in blocks:
+    for title, mae, all_label in blocks:
         lines.append(r"\midrule")
         lines.append(rf"\multicolumn{{9}}{{@{{}}l}}{{\textit{{{title}}}}}\\[2pt]")
         lines += row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
         lines += row("Kelly", "", source_vectors(mae, "kelly"))
         lines += row("Townsend", "", source_vectors(mae, "townsend"))
-        lines += row(ALL_LABEL, "", source_vectors(mae, "all"))
+        lines += row(all_label, "", source_vectors(mae, "all"))
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"
 
 
-def by_source_table(mae: pd.DataFrame) -> str:
-    """Table 3's layout: each small source, their mean, each large source, their mean, all pooled."""
+def by_source_table(mae: pd.DataFrame, all_label: str) -> str:
+    """Each small source, their mean, each large source, their mean, then all test data."""
     lines = table_header() + [r"\midrule"]
     for key, label in SMALL:
         lines += row(label, "", source_vectors(mae, key))
@@ -93,7 +101,7 @@ def by_source_table(mae: pd.DataFrame) -> str:
     for key, label in LARGE:
         lines += row(label, "", source_vectors(mae, key))
     lines += [r"\midrule"] + row(LARGE_LABEL, LARGE_NOTE, group_vectors(mae, [k for k, _ in LARGE]))
-    lines += [r"\midrule"] + row(ALL_LABEL, "", source_vectors(mae, "all"))
+    lines += [r"\midrule"] + row(all_label, "", source_vectors(mae, "all"))
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"
 
@@ -141,7 +149,7 @@ def source_vectors(mae: pd.DataFrame, source: str) -> dict:
 
 
 def group_vectors(mae: pd.DataFrame, sources: list) -> dict:
-    """Per-split mean over the group's sources, each source weighted equally."""
+    """Source-averaged MAE per split: the mean over the group's sources, each counted once."""
     vectors = {}
     for name, _ in BACKBONES:
         cell = mae[(mae["backbone"] == name) & (mae["source"].isin(sources))]
