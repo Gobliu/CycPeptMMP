@@ -270,6 +270,10 @@ At the peptide level, single mode predicts a peptide directly. Pair mode reaches
 \startnotready
 \section*{Results}
 
+\subsection*{Pair Mode Leads on Small Sources but Not Overall}
+
+We first compared single and pair mode on $R_2^{\text{test}}$ and $R_3^{\text{test}}$ pairs pooled over all seven sources (Table~\ref{tab:single_vs_pair_summary}). Although pair mode is trained directly on $\Delta y$, it shows no advantage at this level: single mode is ahead in $R_2^{\text{test}}$ and partly in $R_3^{\text{test}}$. The pooled figure weights every pair equally, and the pairs are concentrated in three sources: Townsend, Furukawa and Kelly hold 98\% of the in-range test pairs, Townsend alone 46\%, and the four smallest sources under 2\%. The pooled row therefore reports mainly Townsend, where single mode is ahead in every backbone and in both regimes. The weaker result in $R_3^{\text{test}}$ reflects sample size rather than a smaller gap: $R_3^{\text{test}}$ has about 2,800 in-range pairs per split against 45,000 in $R_2^{\text{test}}$.
+
 \subsection*{Fragment-Based Matched Pairs Miss the Macrocyclic Transformations}
 
 The standard way to enumerate matched molecular pairs cuts each molecule at acyclic single bonds, indexes the result as a constant core plus a variable fragment, and pairs molecules that share a core~\cite{hussain2010mmp}. We ran that procedure over the same 5,426 peptides with RDKit's MMPA fragmenter~\cite{landrum2026rdkit}, keeping only same-source pairs whose variable fragment covers at most 40\% of the heavy atoms, and compared the result with the 4-axis mutation graph (Table~\ref{tab:fragment_mmp}).
