@@ -438,4 +438,97 @@ The authors thank the maintainers of the CycPeptMPDB database and the open-sourc
 \bibliographystyle{unsrt}
 \bibliography{references}
 
+\clearpage
+% ==============================================================================
+% SUPPLEMENTARY INFORMATION (Merged for writing convenience; separate before submission)
+% ==============================================================================
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\setcounter{section}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thesection}{S\arabic{section}}
+
+\begin{center}
+    \vspace*{1em}
+    {\LARGE \textbf{Supplementary Information}}\\[1em]
+    {\large \textbf{Macrocyclic Matched Molecular Pairs: Resolving Lead-Optimization Structure--Activity Landscapes and Assay Calibration Shifts for Cyclic Peptide Permeability}}\\[2em]
+\end{center}
+
+\section*{Single versus pair mode, by source}
+
+Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, four backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the source-averaged MAE of the group; All test pairs and All test peptides are the MAE over every test pair or peptide. Sources are ordered by size, smallest first.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs, by source.} Each pair joins a training peptide, whose measured value is known, to an unseen test peptide. Pair mode predicts the difference directly; single mode subtracts its prediction for the test peptide from the anchor's measured value, so its error on a pair equals its error on the test peptide.}
+\label{tab:si_r2_by_source}
+\input{tables/si_r2_by_source.tex}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits, one or two pairs each, so its row is over those five splits, its paired test cannot reach $p < 0.05$, and it drops out of the Small sources mean in the other five splits. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
+\label{tab:si_r3_by_source}
+\input{tables/si_r3_by_source.tex}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on test peptides, by source.} One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference).}
+\label{tab:si_ytest_by_source}
+\input{tables/si_ytest_by_source.tex}
+\end{table}
+
+\section*{Ablation: Sensitivity to the $d \le 3$ Training Cutoff}
+
+Pairwise difference frameworks in small molecules, such as PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, typically train on all combinatorial pairs ($\mathcal{O}(N^2)$). In contrast, MacroMMP restricts training pairs to local mutation graph edges ($d \le 3$) sharing the same ring closure. To evaluate whether this $10\times$ sparsification discards informative training signal, we retrained pair mode Chemprop across all 10 random splits on the unconstrained pool of all training pairs sharing a source and ring closure, with no distance limit (Table~\ref{tab:si_all_pairs}). Node-uniform sampling, early stopping, and the test pools ($d \le 3$) were unchanged, so only the training partner pool differed: approximately 2.1 million pairs per split instead of 0.2 million.
+
+Test MAE on local edits was unchanged within split-to-split variation: in-range MAE on $R_2^{\text{test}}$ was $0.260 \pm 0.010$ with matched pairs and $0.263 \pm 0.013$ with all pairs ($p = 0.557$), and on $R_3^{\text{test}}$ was $0.363 \pm 0.021$ and $0.372 \pm 0.018$ ($p = 0.193$), with no significant difference at any individual distance $d \in \{1, 2, 3\}$. The all-pairs model was not under-trained: each run drew at least 5.5 million pairs ($2.7\times$ its pool) and converged at a similar point (mean best epoch 1{,}291 vs.\ 1{,}391). Pairs more than three edits apart therefore add no predictive signal for local edits, and the mutation graph keeps that signal in a tenth of the pairwise comparisons.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Pair mode Chemprop trained on $d \le 3$ matched graph edges versus all intra-source pairs.} Mean and standard deviation over 10 random splits. In-range MAE is in $\log P_{\text{app}}$ units. $p$-values are from a two-sided paired Wilcoxon signed-rank test over the 10 splits.}
+\label{tab:si_all_pairs}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Metric / Setting} & \textbf{Matched Graph ($d \le 3$)} & \textbf{All Pairs} & \textbf{$p$-value}\\
+\midrule
+Training pair pool per split & $\sim 205{,}000$ & $\sim 2{,}070{,}000$ & ---\\
+Best validation epoch (mean) & $1{,}391 \pm 425$ & $1{,}291 \pm 356$ & 0.695\\
+$R_2^{\text{test}}$ MAE, all test pairs & $0.260 \pm 0.010$ & $0.263 \pm 0.013$ & 0.557\\
+$R_3^{\text{test}}$ MAE, all test pairs & $0.363 \pm 0.021$ & $0.372 \pm 0.018$ & 0.193\\
+$y_{\text{test}}$ MAE, all test peptides & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ & 0.131\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Backbone settings}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Per-backbone settings, where they depart from the reference implementation.}
+Every backbone uses an output feature width of $d = 128$, below the default of 300 for Chemprop
+and GIN-VN, and feeds a prediction head of width $8d = 1024$ with dropout 0.2 in both modes.
+GIN-VN uses 4 layers instead of 5. AttentiveFP's 2 layers and 2 readout timesteps are the
+DGL-LifeSci defaults~\cite{li2021dgllifesci}, which PyTorch Geometric leaves unset. GraphGPS has
+no single default configuration.}
+\label{tab:si_backbone_settings}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Backbone} & \textbf{Layers} & \textbf{Other} & \textbf{Dropout}\\
+\midrule
+Chemprop    & 3 & norm aggregation                   & 0\\
+GIN-VN      & 4 & mean pooling                       & 0.2\\
+AttentiveFP & 2 & 2 readout timesteps                & 0.2\\
+GraphGPS    & 4 & 4 attention heads, RWSE length 16  & 0.2\\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \end{document}
