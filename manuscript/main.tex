@@ -339,18 +339,6 @@ Although we formalize the cyclic peptide space as a 4-axis mutation graph, in th
 
 A key limitation of the present framework is its reliance on 2D molecular graphs augmented solely with stereochemical atom flags. Passive permeability in cyclic peptides is fundamentally governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation---the ability of a macrocycle to expose polar groups in aqueous solution while switching to internally hydrogen-bonded, shielded conformations to cross hydrophobic lipid bilayers. Because 2D graph representations cannot explicitly capture solvent-dependent conformational ensembles or hydrogen-bonding transitions, they struggle to resolve subtle conformational shifts induced by backbone modifications. Incorporating 3D conformer ensembles (e.g., through Boltzmann-weighted representations or SE(3)-equivariant networks) or 4D representations derived from molecular dynamics trajectories across membrane-mimetic environments (such as water and nonpolar solvents) represents a natural next frontier for computational macrocycle optimization.
 
-\section*{Conclusions}
-
-In this study, we introduced \textbf{MacroMMP}, a domain-specific matched molecular pair learning framework tailored for cyclic peptide passive membrane permeability optimization. By structuring paired comparisons over an interpretable 4-axis macrocyclic mutation graph, MacroMMP resolves the limitations of 2D fingerprint representations on macrocyclic sequence topology, stereochemistry, and $N$-methylation.
-
-Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent random splits, pair mode demonstrates:
-\begin{enumerate}
-    \item An 18/20 win rate on small literature series ($N \le 670$ peptides).
-    \item Empirical invariance against inter-laboratory assay calibration shifts ($\delta = \pm 1.0\log P_{\text{app}}$).
-    \item Calibrated uncertainty estimates derived from multi-anchor consensus variance ($r = +0.155$).
-\end{enumerate}
-MacroMMP provides an accessible, reproducible, and chemically principled platform for computational macrocycle optimization.
-
 \section*{List of Abbreviations}
 \begin{itemize}
     \item \textbf{MMP:} Matched Molecular Pair
@@ -368,19 +356,19 @@ MacroMMP provides an accessible, reproducible, and chemically principled platfor
 \section*{Declarations}
 
 \paragraph{Availability of Data and Materials.}
-All datasets, processed paired graphs, trained model weights, evaluation scripts, and prediction logs across all splits are openly available in the GitHub repository at \url{https://github.com/Gobliu/MacroCycMMP}.
+% TODO: to be written before submission.
 
 \paragraph{Competing Interests.}
-The authors declare that they have no competing interests.
+% TODO: to be written before submission.
 
 \paragraph{Funding.}
-This work was supported by [Funding agency and grant numbers].
+% TODO: to be written before submission.
 
 \paragraph{Authors' Contributions.}
-WL conceived the study, developed the methodology, implemented the models and evaluation pipelines, performed the experiments, and wrote the manuscript. All authors reviewed and approved the final manuscript.
+% TODO: to be written before submission.
 
 \paragraph{Acknowledgements.}
-The authors thank the maintainers of the CycPeptMPDB database and the open-source cheminformatics community.
+% TODO: to be written before submission.
 
 
 \bibliographystyle{unsrt}
