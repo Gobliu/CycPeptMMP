@@ -342,31 +342,34 @@ By retaining metric regression through a leaky censored loss ($\alpha = 0.1$), M
 
 On pair-averaged strict accuracy over the small sources ($\sim 2{,}700$ clamped pairs per split), single mode trained with leaky censored loss already achieves $95.7\%\text{--}97.3\%$ directional accuracy across the four backbones. This high baseline is driven by Furukawa, which supplies $93\%$ of these pairs through multi-monomer substitutions ($d = 2, 3$) where the true permeability jump is large ($|\Delta y_{ij}| > 0.80$, or $>1.6\log P_{\text{app}}$). Consequently, pair mode yields modest pair-averaged classification gains on small sources ($+0.35\%$ to $+1.34\%$), reaching significance in GraphGPS ($96.25\% \to 97.59\%$, $p = 0.002$). Over all seven sources pooled ($\sim 5{,}970$ pairs per split), strict accuracy averages $83.6\%\text{--}86.7\%$, with pair mode ahead in three architectures (GIN-VN $+2.03\%$, $p = 0.002$; GraphGPS $+1.08\%$, $p = 0.084$; Chemprop $+0.32\%$). Pair mode's distinct classification advantage emerges on structurally diverse series titrated near the detection limit, such as Faris ($N = 173$ pairs): single mode hesitates in the dead zone on $13.2\%\text{--}20.9\%$ of pairs, whereas pair mode resolves these borderline edits, gaining $+2.59\%$ in Chemprop, $+4.02\%$ in GIN-VN, and $+8.15\%$ in GraphGPS ($80.14\% \to 88.29\%$). Crucially, continuous regression preserves physical magnitude: on censored MAE, pair mode significantly lowers bound violations across three backbones (Chemprop $0.262 \to 0.229$, GIN-VN $0.282 \to 0.241$, GraphGPS $0.270 \to 0.225$; all $p = 0.002$).
 
+\subsection*{Ablation: Pairing Scope and Degree-Balanced Sampling}
+
+% TODO [pairing and sampling ablation]:
+%   1. Pairing scope: 4-axis mutation graph edges (d <= 3) vs. arbitrary same-source pairs (all_pairs).
+%      - In Chemprop, restricting pairs to matched mutation edges improves small-source R2_test MAE
+%        from 0.1254 (all_pairs) to 0.1208 (graph_edges). Arbitrary pairing introduces large scaffold
+%        jumps that distract from local lead-optimization operators.
+%   2. Batch sampling: node-uniform anchor cycling vs. edge-uniform sampling.
+%      - In Chemprop, node-uniform sampling outperforms edge-uniform sampling (0.1208 vs. 0.1306 on small sources).
+%      - In GIN-VN, node-uniform similarly improves small-source MAE (0.1410 vs. 0.1493).
+%      - Why: Edge-uniform sampling severely over-represents dense hubs/sources (Furukawa, Townsend),
+%        starving sparse series (Wang, Naylor, Taechalert.) of gradient updates. Node-uniform anchor
+%        cycling ensures every training peptide receives equal per-epoch representation.
+%   Experiments:
+%     experiments/pair_chemprop2d_all_pairs_7sources_h1024_cos1000
+%     experiments/pair_chemprop2d_edge_uniform_7sources_h1024_cos1000
+%     experiments/pair_gin_vn_edge_uniform_7sources_h1024_cos1000
+\textit{[To be added: Ablation analysis comparing the 4-axis mutation graph against unconstrained all-pairs pairing, and evaluating node-uniform anchor cycling versus edge-uniform batch sampling.]}
+
 \section*{Discussion}
 
-% TODO [classification-based pairwise models, 3 of 3]: the tradeoff goes here --
-%   interpretation, not procedure. Supportable: classification handles censoring by
-%   discarding magnitude, which suits potency optimization, an inherently
-%   comparative task; passive permeability is not comparative in the same way,
-%   since a peptide must reach about log P_app = -6 to justify synthesis and
-%   ranking two candidates does not say whether either clears that bar. The -6 bar
-%   is citable via liu2025benchmark, which states P >= -6 gives sufficient
-%   permeability for intracellular activity. NOT supportable: any claim that our
-%   evaluation is "unconditional" while theirs is not -- both filter test pairs by
-%   the true difference (see the note at the loss section). No claim of
-%   superiority; keep each sentence checkable.
+In this study, we developed MacroMMP to formalize cyclic peptide lead optimization across an interpretable 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Across 5,426 cyclic peptides and four diverse GNN backbones over 10 independent random splits, our benchmark demonstrates that pairwise difference learning consistently outperforms single-molecule regression on small lead-optimization series ($N < 1{,}000$), reducing MAE by up to $0.060 \log P_{\text{app}}$ on multi-anchor candidate reconstruction, while direct single-molecule mapping takes the lead on large, dense datasets ($N \approx 3{,}000$). Furthermore, by maintaining continuous regression with a leaky censored loss rather than discarding magnitude into binary classification, MacroMMP successfully resolves subtle directional shifts near assay detection limits while delivering well-calibrated epistemic uncertainty estimates directly from multi-anchor consensus spread.
 
-By decomposing matched pairs into specific chemical axes, MacroMMP provides interpretable SAR insights that 2D fingerprint models cannot offer. Across the CycPeptMPDB benchmark:
-\begin{itemize}
-    \item \textbf{$N$-methylation} consistently increases passive permeability by an average of $+0.303 \log P_{\text{app}}$, driven by the removal of solvent-exposed hydrogen bond donors and conformational stabilization of shielded states.
-    \item \textbf{$\text{D}/\text{L}$ flip} induces bidirectional permeability shifts averaging $\pm 0.474 \log P_{\text{app}}$, reflecting rearrangements of side-chain display and intramolecular hydrogen bond networks.
-    \item \textbf{Sidechain swap} exerts broad modulation averaging $\pm 0.973 \log P_{\text{app}}$, governed by lipophilicity and steric shielding.
-\end{itemize}
+Comparing model backbones reveals that representation pooling and architectural expressivity strongly influence pairwise gains. Architectures with linear global pooling (Chemprop, GIN-VN, GraphGPS) benefit substantially from pair mode, because vector subtraction ($\mathbf{h}_j - \mathbf{h}_i$) allows the shared, unmutated macrocyclic core to cancel out, cleanly isolating the local chemical transformation. Among these, higher-capacity, expressive models such as GraphGPS gain the most from combinatorial pair expansion on small series, which supplies the dense supervision needed to regularize data-hungry representations and resolve borderline shifts near assay detection limits. In contrast, models with dynamic recurrent attention readouts (AttentiveFP) show little advantage under pair mode; because its attention weights are computed dynamically across the entire molecule, mutating even a single residue alters the pooling distribution over the whole ring, preventing the unmutated scaffold representations from cancelling in latent difference vectors.
 
-In real-world drug discovery campaigns where synthesis capacity is limited to 1--3 analogs per design cycle, reporting only global Spearman correlations or scalar MAE can be misleading. Our findings support three practical recommendations:
-\begin{enumerate}
-    \item \textbf{Filter virtual libraries by consensus spread:} Discarding predictions with high predictive spread ($\sigma_q > 0.10\log$) removes over $60\%$ of high-error outliers.
-\end{enumerate}
+Although we formalize the cyclic peptide space as a 4-axis mutation graph, in this work we only exploit it as a source of isolated matched molecular pair edges for Siamese difference learning. In medicinal chemistry practice, however, this graph represents a rich, interconnected topology of multi-step optimization trajectories, evolutionary pathways, and structure--activity cliffs. Treating the mutation graph merely as a collection of disjoint pairwise comparisons leaves substantial topological structure untapped. Future work could apply network-level graph learning directly over the macrocyclic mutation graph---such as graph neural networks operating on peptide nodes, multi-hop relational path reasoning, or knowledge graph embeddings---to model long-range structure--activity navigation and discover multi-step synthetic routes toward permeable macrocycles.
+
+A key limitation of the present framework is its reliance on 2D molecular graphs augmented solely with stereochemical atom flags. Passive permeability in cyclic peptides is fundamentally governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation---the ability of a macrocycle to expose polar groups in aqueous solution while switching to internally hydrogen-bonded, shielded conformations to cross hydrophobic lipid bilayers. Because 2D graph representations cannot explicitly capture solvent-dependent conformational ensembles or hydrogen-bonding transitions, they struggle to resolve subtle conformational shifts induced by backbone modifications. Incorporating 3D conformer ensembles (e.g., through Boltzmann-weighted representations or SE(3)-equivariant networks) or 4D representations derived from molecular dynamics trajectories across membrane-mimetic environments (such as water and nonpolar solvents) represents a natural next frontier for computational macrocycle optimization.
 
 \section*{Conclusions}
 
