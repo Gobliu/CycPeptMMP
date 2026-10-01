@@ -79,7 +79,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the position-$n$ threonine side chain onto residue 10; L1--L4 are the original series names. Faris closes through a thioether from the position-9 cysteine side chain, not head-to-tail. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the position-$n$ threonine side chain onto residue 10; L1--L4 are the original series names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -88,7 +88,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 Taechalert.~\cite{taechalertpaisarn2022aminoacid} & 6 & Circular & 50 & 885 & 17.7\\
 Naylor~\cite{naylor2018lpe} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015islands} & 6 & Circular & 62 & 173 & 2.8\\
-Faris~\cite{faris2024saddle} & 9 & Circular, thioether & 234 & 4{,}433 & 18.9\\
+Faris~\cite{faris2024saddle} & 9 & Circular, side-chain closure & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016peptomer} & 6 & Circular & 670 & 107{,}943 & 161.1\\
 Kelly L4~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
 Kelly L2, L3~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
@@ -108,7 +108,7 @@ In cyclic peptide design, several empirical design principles and synthetic stra
     \item \textbf{$N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
     \item \textbf{$\text{D}/\text{L}$ flip} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
     \item \textbf{Sidechain swap} (e.g., $\text{Ala} \leftrightarrow \text{Val}$): tunes overall lipophilicity and steric masking of the polar peptide core.
-    \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): keeps the side chain but changes the backbone unit carrying it --- $\alpha$-amino acid, $\beta$-amino acid or peptoid --- moving it onto the backbone nitrogen or adding a carbon to the ring, altering backbone dynamics.
+    \item \textbf{Mainchain swap} (e.g., $\text{Ala} \leftrightarrow \text{Sar}$): keeps the side chain but changes the backbone unit carrying it between $\alpha$-amino acid, $\beta$-amino acid and peptoid, moving the side chain onto the backbone nitrogen or adding a carbon to the ring and altering backbone dynamics.
 \end{itemize}
 
 For two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four mutation axes differ at position $k$; the pair distance $d(i, j)$ sums that over the $L$ positions. Head-to-tail rings have no canonical first residue, so there $d(i, j)$ is the smallest such sum over the $L$ rotations of $j$ against $i$. Where an exocyclic tail (Kelly) or a side-chain closure (Faris) fixes the numbering, the two peptides are compared position by position and no rotation is tried.
