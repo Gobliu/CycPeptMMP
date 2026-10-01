@@ -37,12 +37,22 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 BACKBONES = [
     ("Chemprop",    "chemprop2d_7sources_h1024_cos1000"),
     ("GIN-VN",      "gin_vn_7sources_h1024_cos1000"),
-    ("AttentiveFP", "attentivefp_7sources_h1024_cos1000"),
+    # AttentiveFP and GraphGPS both run at the reduced learning rate (max 3e-4
+    # against the 1e-3 default); at 1e-3 AttentiveFP converges early to a worse
+    # optimum, losing to lr3e4 on 9 of 10 splits by 0.024 R2_val/MAE. Reporting
+    # the tuned variant for one backbone and the default for another would make
+    # the comparison a learning-rate artifact.
+    ("AttentiveFP", "attentivefp_lr3e4_7sources_h1024_cos1000"),
     ("GraphGPS",    "graphgps_lr3e4_7sources_h1024_cos1000"),
+    ("PNA",         "pna_7sources_h1024_cos1000"),
 ]
 SMALL = [("taechalertpaisarn", "Taechalert."), ("naylor", "Naylor"), ("wang", "Wang"),
          ("faris", "Faris"), ("furukawa", "Furukawa")]
 LARGE = [("kelly", "Kelly"), ("townsend", "Townsend")]
+
+# Two data columns (Single, Pair) per backbone, plus the leading Source column.
+N_DATA_COLS = 2 * len(BACKBONES)
+N_TOTAL_COLS = N_DATA_COLS + 1
 LEVELS = {
     "r2":    ("delta", "R2_test"),
     "r3":    ("delta", "R3_test"),
@@ -82,7 +92,7 @@ def summary_table(blocks: list) -> str:
     lines = table_header()
     for title, mae, all_label in blocks:
         lines.append(r"\midrule")
-        lines.append(rf"\multicolumn{{9}}{{@{{}}l}}{{\textit{{{title}}}}}\\[2pt]")
+        lines.append(rf"\multicolumn{{{N_TOTAL_COLS}}}{{@{{}}l}}{{\textit{{{title}}}}}\\[2pt]")
         lines += row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
         lines += row("Kelly", "", source_vectors(mae, "kelly"))
         lines += row("Townsend", "", source_vectors(mae, "townsend"))
@@ -107,13 +117,19 @@ def by_source_table(mae: pd.DataFrame, all_label: str) -> str:
 
 
 def table_header() -> list:
-    """Column heads shared by every table: four backbones, single and pair under each."""
+    """Column heads shared by every table: one Single/Pair pair of columns per backbone.
+
+    Column counts derive from ``BACKBONES`` rather than being written out, so
+    adding or removing a backbone cannot silently desynchronise the column
+    spec, the \\cmidrule spans and the block-title \\multicolumn.
+    """
     heads = " & ".join(rf"\multicolumn{{2}}{{c}}{{\textbf{{{name}}}}}" for name, _ in BACKBONES)
+    rules = "".join(rf"\cmidrule(lr){{{2 * i + 2}-{2 * i + 3}}}" for i in range(len(BACKBONES)))
     return [
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc@{}}",
+        rf"\begin{{tabular*}}{{\textwidth}}{{@{{\extracolsep{{\fill}}}}l{'c' * N_DATA_COLS}@{{}}}}",
         r"\toprule",
         rf"\multirow{{2}}{{*}}{{\textbf{{Source}}}} & {heads}\\",
-        r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}",
+        rules,
         " & " + " & ".join(["Single & Pair"] * len(BACKBONES)) + r"\\",
     ]
 

@@ -44,8 +44,9 @@ _COLOR_PAIR_LIGHT = "#D8E6F8"
 _BACKBONE_INFO = [
     ("Chemprop",    "Chemprop (D-MPNN)", "#0072B2", "o", "pair_chemprop2d_7sources_h1024_cos1000",     "single_chemprop2d_7sources_h1024_cos1000"),
     ("GIN-VN",      "GIN-VN",            "#E69F00", "^", "pair_gin_vn_7sources_h1024_cos1000",         "single_gin_vn_7sources_h1024_cos1000"),
-    ("AttentiveFP", "AttentiveFP",       "#D55E00", "D", "pair_attentivefp_7sources_h1024_cos1000",    "single_attentivefp_7sources_h1024_cos1000"),
+    ("AttentiveFP", "AttentiveFP",       "#D55E00", "D", "pair_attentivefp_lr3e4_7sources_h1024_cos1000", "single_attentivefp_lr3e4_7sources_h1024_cos1000"),
     ("GraphGPS",    "GraphGPS",          "#009E73", "s", "pair_graphgps_lr3e4_7sources_h1024_cos1000", "single_graphgps_lr3e4_7sources_h1024_cos1000"),
+    ("PNA",         "PNA",               "#CC79A7", "v", "pair_pna_7sources_h1024_cos1000",             "single_pna_7sources_h1024_cos1000"),
 ]
 
 # 7 sources metadata: key -> (short_label, n_str, e_str)
@@ -180,7 +181,11 @@ def build_figure(regime: str, regime_label: str, out_png: pathlib.Path, out_pdf:
              zorder=2, label=r"Mean over backbones ($\pm\mathrm{SEM}$ over splits)")
 
     # 2. Overlaid individual backbone jitter points
-    jitter_offsets = [-0.15, -0.05, 0.05, 0.15]
+    # Spread the per-backbone points evenly about the bar centre, derived from the
+    # backbone count so adding one cannot run off the end of a fixed list.
+    _span = 0.30
+    _n = len(_BACKBONE_INFO)
+    jitter_offsets = [-_span / 2 + _span * i / (_n - 1) for i in range(_n)] if _n > 1 else [0.0]
     for idx, (short_b, full_b, col, mark, _, _) in enumerate(_BACKBONE_INFO):
         g_vals = bb_gain_matrix[short_b]
         x_jitter = x + jitter_offsets[idx]
