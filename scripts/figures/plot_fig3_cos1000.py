@@ -251,6 +251,7 @@ if __name__ == "__main__":
     # One entry per regime: perf_metrics label, axis/title label, file stem.
     REGIMES = [
         ("R2_test", r"$R_2$", "fig3_cos1000"),
+        ("R3_test", r"$R_3$", "fig4_r3_cos1000"),
     ]
     for out_dir in OUT_DIRS:
         out_dir.mkdir(parents=True, exist_ok=True)
