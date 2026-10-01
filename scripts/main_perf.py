@@ -386,16 +386,22 @@ def _metric_rows_delta(split_k: int, delta_table: pd.DataFrame) -> List[Dict[str
                     continue
                 # 1. Overall slice
                 out.append(_score_delta(split_k, regime, source, "all", bucket, df_s))
-                # 2. Distance = 1 slice
-                df_d1 = df_s[df_s["dis"] == 1]
-                if df_d1.empty:
-                    continue
-                out.append(_score_delta(split_k, regime, source, "dist=1", bucket, df_d1))
-                # 3. Specific mutation change types (stereo, methyl, sidechain, etc.)
-                for axis in sorted(df_d1["type"].unique()):
-                    df_t = df_d1[df_d1["type"] == axis]
-                    if not df_t.empty:
-                        out.append(_score_delta(split_k, regime, source, f"dist=1,{axis}", bucket, df_t))
+                # 2. One slice per mutation distance. Results reports how the
+                #    pair-mode gain changes from d=1 to d=3, so all three are
+                #    emitted rather than d=1 alone.
+                for dist in (1, 2, 3):
+                    df_d = df_s[df_s["dis"] == dist]
+                    if df_d.empty:
+                        continue
+                    out.append(_score_delta(split_k, regime, source, f"dist={dist}", bucket, df_d))
+                    # 3. Specific mutation change types (stereo, methyl, sidechain,
+                    #    etc.), only at d=1 where a pair differs on exactly one axis.
+                    if dist != 1:
+                        continue
+                    for axis in sorted(df_d["type"].unique()):
+                        df_t = df_d[df_d["type"] == axis]
+                        if not df_t.empty:
+                            out.append(_score_delta(split_k, regime, source, f"dist=1,{axis}", bucket, df_t))
     return out
 
 

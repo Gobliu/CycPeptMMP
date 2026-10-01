@@ -166,10 +166,10 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
     rows = (
         (y_a, "Peptide $i$", r"$\mathbf{h}_i$", _FEATURE_COLOR["A"],
          (_FEATURE_COLOR["A"], _FEATURE_COLOR["B"], _DIFF_COLOR_AB, _PROD_COLOR),
-         r"$\mathbf{h}_i\,|\,\mathbf{h}_j\,|\,\mathbf{h}_i - \mathbf{h}_j\,|\,\mathbf{h}_i \odot \mathbf{h}_j$", r"$\tilde{\Delta}_{ij}$"),
+         r"$\mathbf{h}_i\,|\,\mathbf{h}_j\,|\,\mathbf{h}_i - \mathbf{h}_j\,|\,\mathbf{h}_i \odot \mathbf{h}_j$", r"$\widetilde{\Delta}_{ij}$"),
         (y_b, "Peptide $j$", r"$\mathbf{h}_j$", _FEATURE_COLOR["B"],
          (_FEATURE_COLOR["B"], _FEATURE_COLOR["A"], _DIFF_COLOR_BA, _PROD_COLOR),
-         r"$\mathbf{h}_j\,|\,\mathbf{h}_i\,|\,\mathbf{h}_j - \mathbf{h}_i\,|\,\mathbf{h}_j \odot \mathbf{h}_i$", r"$\tilde{\Delta}_{ji}$"),
+         r"$\mathbf{h}_j\,|\,\mathbf{h}_i\,|\,\mathbf{h}_j - \mathbf{h}_i\,|\,\mathbf{h}_j \odot \mathbf{h}_i$", r"$\widetilde{\Delta}_{ji}$"),
     )
 
     for y, peptide, feat_label, color, block_colors, composition, out_label in rows:
@@ -213,7 +213,7 @@ def render_panel_b(ax, y_a: float, y_b: float) -> None:
         ax.plot([142.0, bus_x], [y, y], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     ax.plot([bus_x, bus_x], [y_b, y_a], color=_INK, linewidth=_LINE_PT["merge"], zorder=5)
     draw_arrow(ax, bus_x, y_mid, bus_x + 3.0, y_mid, _INK)
-    ax.text(157.0, y_mid, r"$\Delta \hat{y}_{ij} = \frac{1}{2}(\tilde{\Delta}_{ij} - \tilde{\Delta}_{ji})$",
+    ax.text(157.0, y_mid, r"$\Delta \hat{y}_{ij} = \frac{1}{2}(\widetilde{\Delta}_{ij} - \widetilde{\Delta}_{ji})$",
             ha="left", va="center", fontsize=_FONT_PT["equation"], color=_INK)
 
 
