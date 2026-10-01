@@ -48,14 +48,18 @@ _BACKBONE_COLORS = {
     "Chemprop (D-MPNN)": "#0072B2",  # Nature Blue
     "GIN-VN":            "#E69F00",  # Orange
     "GraphGPS":          "#009E73",  # Green
-    "AttentiveFP":       "#D55E00"   # Vermillion
+    "AttentiveFP":       "#D55E00",  # Vermillion
+    "PNA":               "#CC79A7",  # Reddish purple
 }
 
 _BACKBONES = [
     ("Chemprop (D-MPNN)", "Chemprop\n(D-MPNN)", "single_chemprop2d_7sources_h1024_cos1000",     "pair_chemprop2d_7sources_h1024_cos1000"),
     ("GIN-VN",            "GIN-VN",            "single_gin_vn_7sources_h1024_cos1000",         "pair_gin_vn_7sources_h1024_cos1000"),
-    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_7sources_h1024_cos1000",    "pair_attentivefp_7sources_h1024_cos1000"),
+    # AttentiveFP reports at the reduced learning rate, as GraphGPS does; see
+    # the Methods note on matched learning rates.
+    ("AttentiveFP",       "AttentiveFP",       "single_attentivefp_lr3e4_7sources_h1024_cos1000", "pair_attentivefp_lr3e4_7sources_h1024_cos1000"),
     ("GraphGPS",          "GraphGPS",          "single_graphgps_lr3e4_7sources_h1024_cos1000", "pair_graphgps_lr3e4_7sources_h1024_cos1000"),
+    ("PNA",               "PNA",               "single_pna_7sources_h1024_cos1000",            "pair_pna_7sources_h1024_cos1000"),
 ]
 
 # One normalized unit is two log P_app units (PAMPA_norm = 0.5 * log P_app + 3),

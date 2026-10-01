@@ -240,15 +240,20 @@ def _round_up(value: float, step: float) -> float:
 
 
 if __name__ == "__main__":
-    out_dir = _REPO_ROOT / "figs"
+    # Both directories, as plot_fig5.py does: main.tex includes
+    # manuscript/figures/, so writing only to figs/ leaves the compiled
+    # manuscript showing a stale figure with no visible error.
+    OUT_DIRS = [_REPO_ROOT / "figs", _REPO_ROOT / "manuscript" / "figures"]
     # One entry per regime: perf_metrics label, axis/title label, file stem.
     REGIMES = [
         ("R2_test", r"$R_2$", "fig3_cos1000"),
     ]
-    for regime, regime_label, stem in REGIMES:
-        build_figure(
-            regime=regime,
-            regime_label=regime_label,
-            out_png=out_dir / f"{stem}.png",
-            out_pdf=out_dir / f"{stem}.pdf",
-        )
+    for out_dir in OUT_DIRS:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for regime, regime_label, stem in REGIMES:
+            build_figure(
+                regime=regime,
+                regime_label=regime_label,
+                out_png=out_dir / f"{stem}.png",
+                out_pdf=out_dir / f"{stem}.pdf",
+            )
