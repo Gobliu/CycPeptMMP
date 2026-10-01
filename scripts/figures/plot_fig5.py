@@ -212,7 +212,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, dpi: int = 300) -
     ax_a.bar(x - width/2, s_means, width, yerr=s_stds, label="Single Mode",
              color=_COLOR_SINGLE, edgecolor="#222222", linewidth=0.8,
              capsize=2.0, error_kw=dict(lw=0.8, capthick=0.8), zorder=2)
-    ax_a.bar(x + width/2, p_means, width, yerr=p_stds, label="Pair Mode (Ours)",
+    ax_a.bar(x + width/2, p_means, width, yerr=p_stds, label="Pair Mode",
              color=_COLOR_PAIR, edgecolor="#222222", linewidth=0.8,
              capsize=2.0, error_kw=dict(lw=0.8, capthick=0.8), zorder=2)
 

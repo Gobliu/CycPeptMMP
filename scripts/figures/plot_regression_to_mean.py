@@ -111,7 +111,7 @@ def render_panel_a_slopes(ax: plt.Axes) -> None:
     h_ideal = plt.Line2D([0], [0], color=_COLOR_IDEAL, linestyle="--", lw=1.6, label=r"Ideal Dynamic Range ($\beta=1.00$)")
     h_blank = mpatches.Patch(color="none", label="")
     h_single = plt.Rectangle((0, 0), 1, 1, facecolor=_COLOR_SINGLE, edgecolor="#222222", label="Single Mode")
-    h_pair = plt.Rectangle((0, 0), 1, 1, facecolor=_COLOR_PAIR, edgecolor="#222222", label="Pair Consensus (Ours)")
+    h_pair = plt.Rectangle((0, 0), 1, 1, facecolor=_COLOR_PAIR, edgecolor="#222222", label="Pair Consensus")
 
     # Column 1: [h_ideal, h_single], Column 2: [h_blank, h_pair] -> Row 1: Ideal, Row 2: Single | Pair
     ax.legend(handles=[h_ideal, h_single, h_blank, h_pair],

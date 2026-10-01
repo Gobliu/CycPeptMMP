@@ -51,7 +51,7 @@ def main():
     idx = np.random.choice(len(y_true), size=min(1200, len(y_true)), replace=False)
 
     sc_s = ax1.scatter(y_true[idx], y_single[idx], color=_COLOR_SINGLE, alpha=0.25, s=18, edgecolors="none", label="Single Mode")
-    sc_p = ax1.scatter(y_true[idx], y_pair[idx], color=_COLOR_PAIR, alpha=0.35, s=18, edgecolors="none", label="Pair Mode (Ours)")
+    sc_p = ax1.scatter(y_true[idx], y_pair[idx], color=_COLOR_PAIR, alpha=0.35, s=18, edgecolors="none", label="Pair Mode")
 
     # Per-split slopes to compute 10-fold cross-validation mean +/- SD
     slopes_s, slopes_p = [], []
@@ -134,7 +134,7 @@ def main():
     ax2.plot(bin_centers, mean_s_b, color="#444444", lw=2.4, marker="o", markersize=6.0, label="Single Mode Bias")
     ax2.fill_between(bin_centers, mean_s_b - sem_s_b*1.96, mean_s_b + sem_s_b*1.96, color="#444444", alpha=0.15)
 
-    ax2.plot(bin_centers, mean_p_b, color=_COLOR_PAIR, lw=2.6, marker="s", markersize=6.0, label="Pair Mode Bias (Ours)")
+    ax2.plot(bin_centers, mean_p_b, color=_COLOR_PAIR, lw=2.6, marker="s", markersize=6.0, label="Pair Mode Bias")
     ax2.fill_between(bin_centers, mean_p_b - sem_p_b*1.96, mean_p_b + sem_p_b*1.96, color=_COLOR_PAIR, alpha=0.20)
 
     # Annotate tail bias contrast

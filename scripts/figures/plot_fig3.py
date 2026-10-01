@@ -1,7 +1,7 @@
 """figs/plot_fig3.py — Figure 3: Raw Performance Comparison (Single vs. Pair) & Dataset Scaling Staircase Advantage.
 
 Nature Machine Intelligence (NMI) Compliant Layout:
-- Panel a (Top): Raw Physical MAE (Single Mode vs. Pair Mode) across the 7 literature source subsets,
+- Panel a (Top): MAE (Single Mode vs. Pair Mode) across the 7 literature source subsets,
   demonstrating statistically significant baseline error reductions on small/dense series.
 - Panel b (Bottom): Multi-Backbone Advantage (Option B: Pooled Mean Staircase Bar + 4 GNN Scatter Points),
   illustrating the decaying advantage from small/dense boutique datasets to massive libraries.
@@ -107,7 +107,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
              label="Single Mode", zorder=2)
     ax_a.bar(x + bar_width/2, p_means, width=bar_width, yerr=p_sems, color=_COLOR_PAIR,
              edgecolor="#111111", linewidth=0.8, capsize=2.5, error_kw=dict(lw=0.8, capthick=0.8),
-             label="Pair Mode (Ours)", zorder=2)
+             label="Pair Mode", zorder=2)
 
     # Statistical significance stars
     for i, (src_k, _, _, _) in enumerate(_SOURCES):
@@ -131,7 +131,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
 
     ax_a.set_xticks(x)
     ax_a.set_xticklabels([f"{lbl}" for _, lbl, _, _ in _SOURCES], fontsize=7.2, fontweight="bold")
-    ax_a.set_ylabel(r"Physical MAE ($\log P_{\mathrm{app}}$)", fontsize=8.0, fontweight="bold", labelpad=6)
+    ax_a.set_ylabel(r"MAE ($\log P_{\mathrm{app}}$)", fontsize=8.0, fontweight="bold", labelpad=6)
     ax_a.text(-0.06, 1.07, "a", transform=ax_a.transAxes, fontsize=11.0, fontweight="bold", va="top")
     ax_a.set_title(r"Lead-Optimization Performance by Literature Source ($R_2$ Test MAE)",
                    fontsize=8.5, fontweight="bold", loc="left", pad=8)
