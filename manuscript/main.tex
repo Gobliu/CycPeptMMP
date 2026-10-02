@@ -249,7 +249,7 @@ All backbones share one optimization schedule: Adam, with the learning rate warm
 
 Models train on censored mean squared error and are evaluated with mean absolute error (MAE) in $\log P_{\text{app}}$ units and Spearman rank correlation, with clamped data excluded from both. Unless stated otherwise, MAE is taken over all test pairs or peptides, so sources with more data contribute more. The source-averaged MAE is the mean of the per-source MAEs, so every source counts once. Model performance on clamped data is evaluated by directional accuracy [details to be added].
 
-At the pair level, each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode builds it from per-peptide values. In $R_2$, the training peptide's measured value is used directly, and only the unseen peptide is predicted. In $R_3$, both peptides are predicted.
+At the pair wh, each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode builds it from per-peptide values. In $R_2$, the training peptide's measured value is used directly, and only the unseen peptide is predicted. In $R_3$, both peptides are predicted.
 
 At the peptide level, single mode predicts a peptide directly. Pair mode reaches a query peptide $q$ through its anchors $\mathcal{A}_q$, the training peptides it forms a pair with. Clamped peptides are excluded, both as anchors and as queries. Each anchor $i$ gives one estimate $\hat{y}_q^{(i)}$ from its measured value and the predicted difference. The prediction $\hat{y}_q$ is their mean, and their spread $\sigma_q$ gives an uncertainty estimate when $|\mathcal{A}_q| \ge 2$:
 \begin{align}
