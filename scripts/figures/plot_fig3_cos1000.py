@@ -70,22 +70,38 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     r2 = source_stats(load_data("R2_test"))
     r3 = source_stats(load_data("R3_test"))
 
-    # Common limits per panel type, so a reads against c and b against d.
-    mae_top = _round_up(max(r2["mae_ceiling"], r3["mae_ceiling"]) * 1.15, 0.05)
-    gain_bottom = -_round_up(-min(r2["gain_floor"], r3["gain_floor"]) * 1.04, 0.05)
-    gain_top = _round_up(max(r2["gain_ceiling"], r3["gain_ceiling"]) * 1.35, 0.05)
+    # Each panel spans only its own data. Panels of the same kind keep a common
+    # tick step -- 0.10 for MAE, 0.05 for gain -- so the grids read alike
+    # without a wide-ranging panel forcing an empty half onto a narrow one.
+    # Equal pt-per-unit instead would need d about 1.6x the height of b, which
+    # at this figure height leaves b too short for its tick labels.
+    # Headroom clears the significance stars, which are drawn above the tallest
+    # bar and whose text rises further; panel a also carries the legend.
+    mae_tops = {"r2": _round_up(r2["mae_ceiling"] * 1.22, 0.05),
+                "r3": _round_up(r3["mae_ceiling"] * 1.14, 0.05)}
+    gain_limits = {k: (-_round_up(-st["gain_floor"] * 1.06, 0.05),
+                       _round_up(st["gain_ceiling"] * 1.14, 0.05))
+                   for k, st in (("r2", r2), ("r3", r3))}
 
     fig, axes = plt.subplots(
-        4, 1, figsize=(8.2, 8.6), dpi=300,
+        4, 1, figsize=(8.2, 8.8), dpi=300,
         gridspec_kw={"height_ratios": [1.0, 1.15, 1.0, 1.15], "hspace": 0.22,
-                     "left": 0.085, "right": 0.980, "top": 0.965, "bottom": 0.075},
+                     "left": 0.085, "right": 0.980, "top": 0.965, "bottom": 0.110},
     )
 
-    mae_by_source_panel(axes[0], r2, "a", r"$R_2$", mae_top, show_legend=True)
-    pair_gain_by_source_panel(axes[1], r2, "b", r"$R_2$", gain_bottom, gain_top, show_legend=True)
-    mae_by_source_panel(axes[2], r3, "c", r"$R_3$", mae_top, show_legend=False)
-    pair_gain_by_source_panel(axes[3], r3, "d", r"$R_3$", gain_bottom, gain_top,
-                              show_legend=False, show_xticklabels=True)
+    mae_by_source_panel(axes[0], r2, "a", r"$R_2$", mae_tops["r2"], show_legend=True)
+    pair_gain_by_source_panel(axes[1], r2, "b", r"$R_2$", *gain_limits["r2"])
+    mae_by_source_panel(axes[2], r3, "c", r"$R_3$", mae_tops["r3"], show_legend=False)
+    pair_gain_by_source_panel(axes[3], r3, "d", r"$R_3$", *gain_limits["r3"],
+                              show_xticklabels=True)
+
+    # The six backbone entries crowd the panel they sit in, and both gain
+    # panels would repeat them. One figure-level row under the x labels
+    # instead, which also frees the headroom the in-panel legend needed.
+    handles, labels = axes[1].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
+               ncol=len(handles), frameon=True, facecolor="white", edgecolor="#cccccc",
+               fontsize=8.5, handletextpad=0.35, columnspacing=1.1)
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
     plt.savefig(out_pdf, bbox_inches="tight")
@@ -130,7 +146,7 @@ def mae_by_source_panel(ax, st, letter: str, regime_label: str, y_top: float,
 
 
 def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: float,
-                              y_top: float, show_legend: bool, show_xticklabels: bool = False):
+                              y_top: float, show_xticklabels: bool = False):
     """Backbone-mean gain bar per source, with one marker per backbone over it."""
     x = np.arange(len(_SOURCES))
     ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=2)
@@ -159,9 +175,6 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
     ticks = np.round(np.arange(y_bottom, y_top, 0.05), 2)
     ax.set_yticks(ticks)
     ax.set_yticklabels([f"{t:+.2f}".replace("+0.00", "0.00") for t in ticks], fontsize=8.5)
-    if show_legend:
-        ax.legend(loc="upper right", ncol=3, frameon=True, facecolor="white",
-                  edgecolor="#cccccc", fontsize=8.5, handletextpad=0.2, columnspacing=0.8)
     _style_axis(ax, letter, x, show_xticklabels)
 
 
