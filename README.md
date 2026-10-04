@@ -1,10 +1,10 @@
-# EnsemFormer
+# MacroMMP
 
-**EnsemFormer** is a framework for molecular property prediction using ensembles of 3D conformers. The core idea is to treat a set of 3D structures (e.g. from an MD trajectory or conformational search) as a sequence of tokens, processed by a Transformer encoder to produce a single molecular-level representation.
+**MacroMMP** is a framework for molecular property prediction using ensembles of 3D conformers. The core idea is to treat a set of 3D structures (e.g. from an MD trajectory or conformational search) as a sequence of tokens, processed by a Transformer encoder to produce a single molecular-level representation.
 
 ## Current Model: CycloFormer
 
-The first instantiation of EnsemFormer is **CycloFormer**, targeting **cyclic peptide membrane permeability** prediction (regression).
+The first instantiation of MacroMMP is **CycloFormer**, targeting **cyclic peptide membrane permeability** prediction (regression).
 
 ### Architecture
 
@@ -126,4 +126,4 @@ Logs and checkpoints are written to `experiments/<gnn_type>/run_<version>/`.
 
 ## Vision
 
-EnsemFormer is designed to be domain-agnostic. While CycloFormer targets cyclic peptides, the framework can be extended to other molecular property prediction tasks where conformational diversity is important.
+MacroMMP is designed to be domain-agnostic. While CycloFormer targets cyclic peptides, the framework can be extended to other molecular property prediction tasks where conformational diversity is important.

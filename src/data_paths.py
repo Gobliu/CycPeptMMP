@@ -7,7 +7,7 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-DATA_DIR = Path(os.environ.get("ENSEMFORMER_DATA_DIR", "/home/liuw/GitHub/Data/CycPeptMPDB_4D"))
+DATA_DIR = Path(os.environ.get("MACROMMP_DATA_DIR", "/home/liuw/GitHub/Data/CycPeptMPDB_4D"))
 if not DATA_DIR.exists():
     DATA_DIR = _REPO_ROOT / "data"
 

@@ -1,8 +1,8 @@
-# EnsemFormer — Project Architecture & Developer Guide
+# MacroMMP — Project Architecture & Developer Guide
 
 ## Project Snapshot
 
-EnsemFormer trains macrocyclic peptide membrane-permeability models on multi-source CycPeptMPDB-4D data (Kelly + Townsend + Furukawa + Naylor + Wang, ~5142 peptides).
+MacroMMP trains macrocyclic peptide membrane-permeability models on multi-source CycPeptMPDB-4D data (Kelly + Townsend + Furukawa + Naylor + Wang, ~5142 peptides).
 
 Two training modes:
 - **Single**: backbone $\to$ per-peptide feature $\to$ `ScalarHead` $\to$ predicted scalar $y$ (`PAMPA_norm`).
