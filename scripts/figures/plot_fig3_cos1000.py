@@ -203,17 +203,17 @@ def source_stats(df):
         # Signed-rank is invariant to the factor of 2, so the scaled diffs give
         # the same p-value as the normalized ones.
         st["p_values"].append(stats.wilcoxon(diffs)[1])
-        st["pooled_gains"].append(diffs.mean())
 
-        # Gain panels: bar height is the same backbone-averaged mean as the MAE
-        # panels, but the error bar is the spread over the five backbones, each
-        # one meaned over its splits. Balanced design, so the two averaging
-        # orders give the same bar; only the error bar differs.
+        # Gain panels average the other way round: each backbone's gain is meaned
+        # over its splits first, then the bar and the error bar come from those
+        # five values. The design is balanced, so this bar equals the
+        # backbone-averaged one the MAE panels use; only the error bar differs.
         per_backbone = []
         for short_b, _, _, _, _, _ in _BACKBONE_INFO:
             b_sub = sub[sub["backbone"] == short_b]
             per_backbone.append(((b_sub["mae_single"] - b_sub["mae_pair"]) * 2.0).mean())
             st["bb_gain_matrix"][short_b].append(per_backbone[-1])
+        st["pooled_gains"].append(float(np.mean(per_backbone)))
         st["pooled_sems"].append(np.std(per_backbone, ddof=1) / np.sqrt(len(per_backbone)))
 
     # Extremes the shared axes must accommodate.
