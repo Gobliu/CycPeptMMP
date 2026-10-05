@@ -61,7 +61,7 @@ LEVELS = {
 N_SPLITS = 10
 NORM_TO_LOGP = 2.0
 SMALL_LABEL = r"\textbf{Small sources}"
-SMALL_NOTE = r"{\scriptsize ($<$1{,}000 peptides)}"
+SMALL_NOTE = r"{\scriptsize (macro-averaged)}"
 LARGE_LABEL = r"\textbf{Large sources}"
 LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
 # The MAE over all test data is named by what it counts, so it cannot be read as
@@ -71,6 +71,7 @@ ALL_LABELS = {
     "r3":    r"\textbf{All test pairs}",
     "ytest": r"\textbf{All test peptides}",
 }
+ALL_NOTE = r"{\scriptsize (micro-averaged)}"
 
 
 def write_all_tables(out_dir: pathlib.Path) -> None:
@@ -96,7 +97,7 @@ def summary_table(blocks: list) -> str:
         lines += row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
         lines += row("Kelly", "", source_vectors(mae, "kelly"))
         lines += row("Townsend", "", source_vectors(mae, "townsend"))
-        lines += row(all_label, "", source_vectors(mae, "all"))
+        lines += row(all_label, ALL_NOTE, source_vectors(mae, "all"))
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"
 
