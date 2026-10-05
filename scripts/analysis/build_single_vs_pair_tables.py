@@ -165,13 +165,26 @@ def source_vectors(mae: pd.DataFrame, source: str) -> dict:
 
 
 def group_vectors(mae: pd.DataFrame, sources: list) -> dict:
-    """Source-averaged MAE per split: the mean over the group's sources, each counted once."""
+    """Source-averaged MAE per split: the mean over the group's sources, each counted once.
+
+    A source absent from any split leaves the group entirely, so every split averages the
+    same sources. Averaging five sources in one split and four in the next would let the
+    row's mean and spread track its own changing composition rather than the models: Wang
+    has in-range $R_3$ pairs in only 5 of the 10 splits, so it leaves the $R_3$ group.
+    """
+    full = [s for s in sources if mae[mae["source"] == s]["split"].nunique() == N_SPLITS]
+    dropped = [s for s in sources if s not in full]
+    if dropped:
+        print(f"  group {sources}: dropped {dropped}, absent from at least one split")
+    if not full:
+        raise ValueError(f"group {sources}: no source present in all {N_SPLITS} splits")
+
     vectors = {}
     for name, _ in BACKBONES:
-        cell = mae[(mae["backbone"] == name) & (mae["source"].isin(sources))]
+        cell = mae[(mae["backbone"] == name) & (mae["source"].isin(full))]
         by_split = cell.groupby("split")[["single", "pair"]].mean().sort_index()
         if len(by_split) != N_SPLITS:
-            raise ValueError(f"{name}: group {sources} is empty in some split")
+            raise ValueError(f"{name}: group {full} is empty in some split")
         vectors[name] = (by_split["single"].to_numpy(), by_split["pair"].to_numpy())
     return vectors
 
