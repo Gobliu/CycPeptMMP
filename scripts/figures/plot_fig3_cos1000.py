@@ -79,29 +79,24 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     # bar and whose text rises further; panel a also carries the legend.
     mae_tops = {"r2": _round_up(r2["mae_ceiling"] * 1.22, 0.05),
                 "r3": _round_up(r3["mae_ceiling"] * 1.14, 0.05)}
+    # Panel b holds the six-entry backbone legend, so it takes extra top room;
+    # d needs only enough to clear its highest marker.
     gain_limits = {k: (-_round_up(-st["gain_floor"] * 1.06, 0.05),
-                       _round_up(st["gain_ceiling"] * 1.14, 0.05))
-                   for k, st in (("r2", r2), ("r3", r3))}
+                       _round_up(st["gain_ceiling"] * head, 0.05))
+                   for k, st, head in (("r2", r2, 2.10), ("r3", r3, 1.14))}
 
     fig, axes = plt.subplots(
-        4, 1, figsize=(8.2, 8.8), dpi=300,
-        gridspec_kw={"height_ratios": [1.0, 1.15, 1.0, 1.15], "hspace": 0.22,
-                     "left": 0.085, "right": 0.980, "top": 0.965, "bottom": 0.110},
+        4, 1, figsize=(8.2, 10.2), dpi=300,
+        gridspec_kw={"height_ratios": [1.0, 1.25, 1.0, 1.15], "hspace": 0.22,
+                     "left": 0.085, "right": 0.980, "top": 0.965, "bottom": 0.070},
     )
 
     mae_by_source_panel(axes[0], r2, "a", r"$R_2$", mae_tops["r2"], show_legend=True)
-    pair_gain_by_source_panel(axes[1], r2, "b", r"$R_2$", *gain_limits["r2"])
+    pair_gain_by_source_panel(axes[1], r2, "b", r"$R_2$", *gain_limits["r2"],
+                              show_legend=True)
     mae_by_source_panel(axes[2], r3, "c", r"$R_3$", mae_tops["r3"], show_legend=False)
     pair_gain_by_source_panel(axes[3], r3, "d", r"$R_3$", *gain_limits["r3"],
-                              show_xticklabels=True)
-
-    # The six backbone entries crowd the panel they sit in, and both gain
-    # panels would repeat them. One figure-level row under the x labels
-    # instead, which also frees the headroom the in-panel legend needed.
-    handles, labels = axes[1].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 0.0),
-               ncol=len(handles), frameon=True, facecolor="white", edgecolor="#cccccc",
-               fontsize=8.5, handletextpad=0.35, columnspacing=1.1)
+                              show_legend=False, show_xticklabels=True)
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
     plt.savefig(out_pdf, bbox_inches="tight")
@@ -146,7 +141,8 @@ def mae_by_source_panel(ax, st, letter: str, regime_label: str, y_top: float,
 
 
 def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: float,
-                              y_top: float, show_xticklabels: bool = False):
+                              y_top: float, show_legend: bool = False,
+                              show_xticklabels: bool = False):
     """Backbone-mean gain bar per source, with one marker per backbone over it."""
     x = np.arange(len(_SOURCES))
     ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=2)
@@ -175,6 +171,10 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
     ticks = np.round(np.arange(y_bottom, y_top, 0.05), 2)
     ax.set_yticks(ticks)
     ax.set_yticklabels([f"{t:+.2f}".replace("+0.00", "0.00") for t in ticks], fontsize=8.5)
+    if show_legend:
+        ax.legend(loc="upper right", ncol=3, frameon=True, facecolor="white",
+                  edgecolor="#cccccc", fontsize=8.5, handletextpad=0.4,
+                  columnspacing=1.0, labelspacing=0.5, borderpad=0.6)
     _style_axis(ax, letter, x, show_xticklabels)
 
 
