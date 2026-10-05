@@ -247,9 +247,7 @@ All backbones share one optimization schedule: Adam, with the learning rate warm
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
-Models train on censored mean squared error and are evaluated with mean absolute error (MAE) in $\log P_{\text{app}}$ units and Spearman rank correlation, with clamped data excluded from both. Unless stated otherwise, MAE is taken over all test pairs or peptides, so sources with more data contribute more. The source-averaged MAE is the mean of the per-source MAEs, so every source counts once. Model performance on clamped data is evaluated by directional accuracy [details to be added].
-
-Every reported value is a mean over the 10 splits, with its spread given in each table or figure caption. Where the five backbones are averaged, they are averaged within a split first, so the 10 splits remain the unit of replication; pooling all backbone-by-split values would treat the five backbones on one split as independent samples. Single and pair mode are compared with a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, and $p < 0.05$ is reported as significant.
+Models train on censored mean squared error and are evaluated with mean absolute error (MAE) in $\log P_{\text{app}}$ units and Spearman rank correlation, with clamped data excluded from both.
 
 At the pair level, each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode builds it from per-peptide values. In $R_2$, the training peptide's measured value is used directly, and only the unseen peptide is predicted. In $R_3$, both peptides are predicted.
 
@@ -259,6 +257,13 @@ At the peptide level, single mode predicts a peptide directly. Pair mode reaches
     \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)} \\
     \sigma_q &= \sqrt{\frac{1}{|\mathcal{A}_q| - 1} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2}
 \end{align}
+
+\subsection*{Performance comparison per source and across backbones}
+The all test pairs average is taking each test pair with equal weights, regardless which source it belongs to. 
+
+Unless stated otherwise, MAE is taken over all test pairs or peptides, so sources with more data contribute more. The source-averaged MAE is the mean of the per-source MAEs, so every source counts once. Model performance on clamped data is evaluated by directional accuracy [details to be added].
+
+Every reported value is a mean over the 10 splits, with its spread given in each table or figure caption. Where the five backbones are averaged, they are averaged within a split first, so the 10 splits remain the unit of replication; pooling all backbone-by-split values would treat the five backbones on one split as independent samples. Single and pair mode are compared with a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, and $p < 0.05$ is reported as significant.
 
 \section*{Results}
 
