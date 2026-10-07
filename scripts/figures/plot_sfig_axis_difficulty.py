@@ -1,15 +1,25 @@
-"""Prediction error of each mutation axis, single versus pair mode, at d = 1.
+"""Pair-mode gain on each mutation axis at d = 1, over the small sources.
 
 Restricting to single-step edits isolates one chemical transformation per pair,
-so the four axes can be read as four difficulty levels rather than as a mixture.
-Backbones are averaged within a split, as in Figure 3a, and the bar is the mean
-over the 10 splits with its standard error.
+so the four axes read as four transformations rather than as a mixture. Every
+in-range test pair counts once, pooled over the ten splits, and the error bar
+is the standard error over pairs.
 
-Axes are ordered by difficulty. Sidechain swaps are the easiest by a wide
-margin and the only axis where pair mode is ahead; mainchain swaps are the
-hardest, but they carry 40 test pairs per split against sidechain's 709 and sit
-almost entirely inside Townsend, so that bar is the least comparable of the
-four.
+This is the per-axis resolution of the All test pairs row of
+``tab:single_vs_pair_summary``, so single mode leads on three of the four axes
+for the same reason it leads there. The axes are not evenly spread across
+sources -- sidechain swaps are 91% Furukawa, N-methylation 96% Kelly plus
+Townsend, mainchain swaps 96% Townsend -- so the ordering reflects which
+library each transformation lives in as much as the chemistry of the
+transformation itself.
+
+Mainchain swaps are matched on two labels. ``classify_edge_change_type`` was
+renamed from ``peptoid`` to ``mainchain`` in late September 2026, and
+``per_pair_predictions.pkl`` stores whatever the name was at inference time:
+Chemprop, GIN-VN and GraphGPS say ``peptoid``, AttentiveFP and PNA say
+``mainchain``, for the same 404 pairs. Matching one name alone drops three
+backbones or two without erroring. perf_metrics.csv is unaffected, because
+main_perf.py reclassifies from ``events`` on every run.
 
 Saves manuscript/figures/sfig_axis_difficulty.{png,pdf} and the same under figs/.
 """
@@ -22,7 +32,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -33,15 +42,13 @@ from plot_fig3_cos1000 import _BACKBONE_INFO  # noqa: E402
 _EXPERIMENTS = _REPO_ROOT / "experiments"
 _REGIME = "R2_test"
 _LOG = 2.0
-_COLOR_SINGLE = "#BDB8B2"
-_COLOR_PAIR = "#F28E2B"
 # subset key -> axis label, ordered easiest to hardest. Labels follow
 # ``plot_fig1.py``'s ``_AXIS_LABELS`` so the four axes read the same everywhere.
 _AXES = [
-    ("dist=1,sidechain", "Sidechain swap"),
-    ("dist=1,stereo",    "D/L flip"),
-    ("dist=1,methyl",    "$N$-methylation"),
-    ("dist=1,mainchain", "Mainchain swap"),
+    (("sidechain",),             "Sidechain swap"),
+    (("stereo",),                "D/L flip"),
+    (("methyl",),                "$N$-methylation"),
+    (("mainchain", "peptoid"),   "Mainchain swap"),
 ]
 
 plt.rcParams.update({
@@ -61,24 +68,30 @@ plt.rcParams.update({
 
 
 def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
-    """Draw the per-axis bars and write the PNG and PDF."""
-    stats_by_axis = [axis_stats(subset) for subset, _ in _AXES]
-    fig, ax = plt.subplots(figsize=(4.8, 3.4))
+    """Draw the per-axis gain scatter and write the PNG and PDF."""
+    stats_by_backbone = {name: [pooled_gain(pair_dir, single_dir, axis)
+                                for axis, _ in _AXES]
+                         for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
+    first = stats_by_backbone[_BACKBONE_INFO[0][0]]
+
+    fig, ax = plt.subplots(figsize=(5.0, 3.5))
     x = np.arange(len(_AXES))
-    width = 0.38
-    for offset, mode, colour in ((-width / 2, "single", _COLOR_SINGLE),
-                                 (width / 2, "pair", _COLOR_PAIR)):
-        ax.bar(x + offset, [s[mode].mean() for s in stats_by_axis], width,
-               yerr=[s[mode].std(ddof=1) / np.sqrt(len(s[mode])) for s in stats_by_axis],
-               color=colour, label=f"{mode} mode", capsize=2.5,
-               error_kw={"elinewidth": 1.0, "capthick": 1.0})
-    _mark_significance(ax, x, stats_by_axis)
+    span, n = 0.34, len(_BACKBONE_INFO)
+    offsets = [-span / 2 + span * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
+    for offset, (name, full, colour, marker, _, _) in zip(offsets, _BACKBONE_INFO):
+        cells = stats_by_backbone[name]
+        ax.errorbar(x + offset, [c["mean"] for c in cells], yerr=[c["sem"] for c in cells],
+                    color=colour, marker=marker, markersize=6.0, linestyle="none",
+                    markeredgecolor="#111111", markeredgewidth=0.7, capsize=2.0,
+                    capthick=0.9, elinewidth=0.9, zorder=5, label=full)
+    ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=2)
     ax.set_xticks(x)
-    ax.set_xticklabels([f"{label}\n({s['n']:.0f} pairs)"
-                        for (_, label), s in zip(_AXES, stats_by_axis)], linespacing=1.3)
-    ax.set_ylabel(r"$R_2^{\mathrm{test}}$ MAE (log $P_{\mathrm{app}}$)")
-    ax.set_ylim(0, max(s["pair"].mean() for s in stats_by_axis) * 1.32)
-    ax.legend(frameon=False, loc="upper left", handlelength=1.4)
+    ax.set_xticklabels([f"{label}\n({c['n']:,} pairs)" for (_, label), c in zip(_AXES, first)],
+                       linespacing=1.3)
+    ax.set_ylabel(r"pair-mode gain (log $P_{\mathrm{app}}$)")
+    ax.set_xlim(-0.5, len(_AXES) - 0.5)
+    ax.legend(frameon=False, loc="upper right", ncol=1, handlelength=1.0,
+              labelspacing=0.3, borderpad=0.2, handletextpad=0.4, numpoints=1)
     _style(ax)
     fig.tight_layout()
     for path in (out_png, out_pdf):
@@ -88,33 +101,34 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     print(f"saved {out_png}\nsaved {out_pdf}")
 
 
-def axis_stats(subset: str) -> dict:
-    """Per-split MAE of each mode for one axis, backbones averaged within a split."""
-    frames = {"single": [], "pair": []}
-    counts = []
-    for _, _, _, _, pair_dir, single_dir in _BACKBONE_INFO:
-        for mode, run in (("single", single_dir), ("pair", pair_dir)):
-            table = pd.read_csv(_EXPERIMENTS / run / "perf_metrics.csv")
-            rows = table[(table.level == "delta") & (table.regime == _REGIME)
-                         & (table.subset == subset) & (table.bucket == "in_range")
-                         & (table.source == "all")]
-            frames[mode].append(rows.set_index("split").mae * _LOG)
-            if mode == "single":
-                counts.append(rows.n.mean())
-    out = {mode: pd.concat(series, axis=1).mean(axis=1) for mode, series in frames.items()}
-    out["n"] = float(np.mean(counts))
-    return out
-
-
-def _mark_significance(ax, x, stats_by_axis) -> None:
-    """Star the axes where the two modes differ over the 10 splits."""
-    for position, cell in zip(x, stats_by_axis):
-        p = stats.wilcoxon(cell["single"] - cell["pair"]).pvalue
-        if p >= 0.05:
+def pooled_gain(pair_dir: str, single_dir: str, axis: tuple[str, ...]) -> dict:
+    """Mean and standard error of single-minus-pair error over every pooled pair."""
+    from src.loaders import clipped_endpoint_mask
+    from src.metrics.performance_metrics import y_to_delta_y
+    peptides = pd.read_csv(_REPO_ROOT / "data/CycPeptMPDB-4D_7sources.csv")
+    pampa = dict(zip(peptides.CycPeptMPDB_ID.astype(int), peptides.PAMPA_norm.astype(float)))
+    diffs = []
+    for split_k in range(10):
+        pairs = pd.read_pickle(_EXPERIMENTS / pair_dir / f"split{split_k}/run_0/per_pair_predictions.pkl")
+        pairs = pairs[(pairs.regime == _REGIME) & (pairs.dis == 1) & (pairs.type.isin(axis))]
+        clipped = (np.asarray(clipped_endpoint_mask(pairs.id_i.map(pampa)))
+                   | np.asarray(clipped_endpoint_mask(pairs.id_j.map(pampa))))
+        pairs = pairs[~clipped]
+        if pairs.empty:
             continue
-        top = max(cell["single"].mean(), cell["pair"].mean())
-        ax.text(position, top * 1.10, "**" if p < 0.01 else "*", ha="center",
-                va="bottom", fontsize=11.0)
+        truth = pairs.delta_y_true.to_numpy(float)
+        train = set(peptides.loc[peptides[f"strat_split_{split_k}"] == "train",
+                                 "CycPeptMPDB_ID"].astype(int))
+        preds = pd.read_csv(_EXPERIMENTS / single_dir / f"split{split_k}/run_0/per_peptide_predictions.csv")
+        pcol = [c for c in preds.columns if "pred" in c.lower()][0]
+        icol = "pid" if "pid" in preds.columns else "CycPeptMPDB_ID"
+        d_single = y_to_delta_y(dict(zip(preds[icol].astype(int), preds[pcol].astype(float))),
+                                pairs, _REGIME, pampa, train)
+        diffs.append((np.abs(d_single - truth)
+                      - np.abs(pairs.delta_y_pred.to_numpy(float) - truth)) * _LOG)
+    pooled = np.concatenate(diffs)
+    return {"mean": pooled.mean(), "sem": pooled.std(ddof=1) / np.sqrt(len(pooled)),
+            "n": len(pooled)}
 
 
 def _style(ax) -> None:

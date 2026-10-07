@@ -1,0 +1,200 @@
+"""Figure 4: where pair mode's advantage sits, by mutation distance and by axis.
+
+Both panels pool every pair across the ten splits and give the standard error
+over pairs, but they cover different populations, each the one its question
+needs.
+
+Panel a covers the sources below 1,000 peptides less Wang, the regime where
+pair mode leads, so the distance trend is read where the method is useful.
+Wang is left out because it contributes 3.2 test pairs per split at d = 1.
+Panel b covers all seven sources: mainchain swaps are 96% Townsend, leaving 18
+in-range pairs over all ten splits once the small sources are isolated, so the
+axis cannot be resolved without them.
+
+Panel a: pair-mode gain against mutation distance. The gain falls with distance
+in all five backbones. Single-step pairs differ less in permeability than
+three-step pairs, so the raw trend is partly magnitude; standardizing each
+distance to a common |dy| distribution (Methods) leaves the drop at 0.0130
+against 0.0152 log Papp, so distance matters in its own right.
+
+Panel b: pair-mode gain on each mutation axis at d = 1, where one edit
+separates the two peptides. Sidechain swaps are the only axis every backbone
+handles at or above parity. The axes are not evenly spread across sources --
+sidechain swaps are 91% Furukawa, N-methylation 96% Kelly plus Townsend,
+mainchain swaps 96% Townsend -- so the ordering reflects which library each
+transformation lives in as much as the chemistry.
+
+Mainchain swaps are matched on two labels. ``classify_edge_change_type`` was
+renamed from ``peptoid`` to ``mainchain`` in late September 2026 and
+``per_pair_predictions.pkl`` stores whichever name was current at inference
+time, so three backbones say one and two say the other for the same pairs.
+
+Saves manuscript/figures/fig4_distance_and_axis.{png,pdf} and the same under figs/.
+"""
+
+import pathlib
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
+sys.path.insert(0, str(_REPO_ROOT / "scripts" / "figures"))
+
+from plot_fig3_cos1000 import _BACKBONE_INFO  # noqa: E402
+from src.loaders import clipped_endpoint_mask  # noqa: E402
+from src.metrics.performance_metrics import y_to_delta_y  # noqa: E402
+
+_EXPERIMENTS = _REPO_ROOT / "experiments"
+_REGIME = "R2_test"
+_LOG = 2.0
+_DISTANCES = (1, 2, 3)
+# Below 1,000 peptides, less Wang -- see the module docstring.
+_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
+_AXES = [
+    (("sidechain",),           "Sidechain\nswap"),
+    (("stereo",),              "D/L\nflip"),
+    (("methyl",),              "$N$-methyl-\nation"),
+    (("mainchain", "peptoid"), "Mainchain\nswap"),
+]
+
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["DejaVu Sans", "Helvetica", "Arial"],
+    "mathtext.fontset": "dejavusans",
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+    "savefig.facecolor": "white",
+    "font.size": 9.0,
+    "axes.labelsize": 10.0,
+    "axes.titlesize": 10.5,
+    "xtick.labelsize": 9.0,
+    "ytick.labelsize": 9.0,
+    "legend.fontsize": 8.0,
+})
+
+
+def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
+    """Draw both panels under one shared y label and write the PNG and PDF.
+
+    The two panels carry different y ranges, so each keeps its own ticks, but
+    both plot the same quantity and so share a single figure-level label.
+    """
+    errors = {name: per_pair_errors(pair_dir, single_dir)
+              for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
+    small = {n: e[e.source.isin(_SMALL_SOURCES)] for n, e in errors.items()}
+    by_distance = {n: [pooled(e[e.dis == d]) for d in _DISTANCES] for n, e in small.items()}
+    by_axis = {n: [pooled(e[(e.dis == 1) & (e.type.isin(a))]) for a, _ in _AXES]
+               for n, e in errors.items()}
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.3), layout="constrained",
+                             gridspec_kw={"width_ratios": [3, 4]})
+    scatter_panel(axes[0], by_distance, [str(d) for d in _DISTANCES], legend=False,
+                  connect=True, dodge=False)
+    axes[0].set_xlabel("mutation distance $d$")
+    axes[0].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
+
+    counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
+    scatter_panel(axes[1], by_axis,
+                  [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True)
+    axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
+    axes[1].set_title("all sources", fontsize=9.5, pad=5, color="#333333")
+    fig.supylabel(r"pair-mode gain  (log $P_{\mathrm{app}}$)", fontsize=10.0)
+
+    for ax, letter in zip(axes, "ab"):
+        ax.text(-0.02, 1.07, letter, transform=ax.transAxes, fontsize=12.0,
+                fontweight="bold", va="top")
+    fig.align_xlabels(axes)
+    fig.get_layout_engine().set(w_pad=0.05, h_pad=0.02, hspace=0.0, wspace=0.02)
+    for path in (out_png, out_pdf):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(path, dpi=400, bbox_inches="tight")
+    plt.close(fig)
+    print(f"saved {out_png}\nsaved {out_pdf}")
+
+
+def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
+                  dodge: bool = True) -> None:
+    """One backbone marker per category, dodged, with the pooled standard error.
+
+    ``connect`` joins a backbone's markers with a line, which suits an ordered
+    x axis such as mutation distance and not a nominal one such as the axis.
+    """
+    x = np.arange(len(tick_labels))
+    span, n = (0.40 if dodge else 0.30), len(_BACKBONE_INFO)
+    offsets = [-span / 2 + span * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
+    for offset, (name, full, colour, marker, _, _) in zip(offsets, _BACKBONE_INFO):
+        cells = values[name]
+        ax.errorbar(x + offset, [c["mean"] for c in cells], yerr=[c["sem"] for c in cells],
+                    color=colour, marker=marker, markersize=5.5,
+                    linestyle="-" if connect else "none", linewidth=1.3,
+                    markeredgecolor="#111111", markeredgewidth=0.6, capsize=0.0,
+                    elinewidth=1.0, alpha=1.0, zorder=5, label=full)
+    ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=2)
+    ax.set_xticks(x)
+    ax.set_xticklabels(tick_labels, linespacing=1.3, fontsize=8.5)
+    ax.set_xlim(-0.55, len(tick_labels) - 0.45)
+    if legend:
+        ax.legend(frameon=False, loc="lower left", ncol=1, handlelength=1.0,
+                  labelspacing=0.28, borderpad=0.2, handletextpad=0.4, numpoints=1)
+    ax.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
+    ax.set_axisbelow(True)
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color("#333333")
+        spine.set_linewidth(0.8)
+    ax.tick_params(direction="out", length=3.0, width=0.8, color="#333333")
+
+
+def pooled(cell: pd.DataFrame) -> dict:
+    """Pooled mean single-minus-pair error, with the standard error over splits.
+
+    The mean pools every pair so each one counts once. The error bar is the
+    standard error of the ten per-split values, not of the pairs: a pair recurs
+    across splits and the five backbones score the same pair, so a pair-level
+    standard error treats correlated rows as independent and comes out about
+    five times too tight. The split is the independent unit here, as it is in
+    Figure 3.
+    """
+    diff = (cell.err_single - cell.err_pair).to_numpy()
+    by_split = cell.assign(d=cell.err_single - cell.err_pair).groupby("split").d.mean()
+    return {"mean": diff.mean(),
+            "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
+            "n": len(diff)}
+
+
+def per_pair_errors(pair_dir: str, single_dir: str) -> pd.DataFrame:
+    """One row per in-range test pair and split, with each mode's absolute error."""
+    peptides = pd.read_csv(_REPO_ROOT / "data/CycPeptMPDB-4D_7sources.csv")
+    pampa = dict(zip(peptides.CycPeptMPDB_ID.astype(int), peptides.PAMPA_norm.astype(float)))
+    rows = []
+    for split_k in range(10):
+        pairs = pd.read_pickle(_EXPERIMENTS / pair_dir / f"split{split_k}/run_0/per_pair_predictions.pkl")
+        pairs = pairs[(pairs.regime == _REGIME) & (pairs.dis <= 3)]
+        clipped = (np.asarray(clipped_endpoint_mask(pairs.id_i.map(pampa)))
+                   | np.asarray(clipped_endpoint_mask(pairs.id_j.map(pampa))))
+        pairs = pairs[~clipped]
+        truth = pairs.delta_y_true.to_numpy(float)
+        train = set(peptides.loc[peptides[f"strat_split_{split_k}"] == "train",
+                                 "CycPeptMPDB_ID"].astype(int))
+        preds = pd.read_csv(_EXPERIMENTS / single_dir / f"split{split_k}/run_0/per_peptide_predictions.csv")
+        pcol = [c for c in preds.columns if "pred" in c.lower()][0]
+        icol = "pid" if "pid" in preds.columns else "CycPeptMPDB_ID"
+        d_single = y_to_delta_y(dict(zip(preds[icol].astype(int), preds[pcol].astype(float))),
+                                pairs, _REGIME, pampa, train)
+        rows.append(pd.DataFrame({
+            "split": split_k, "dis": pairs.dis.to_numpy(),
+            "type": pairs.type.to_numpy(), "source": pairs.source.to_numpy(),
+            "err_single": np.abs(d_single - truth) * _LOG,
+            "err_pair": np.abs(pairs.delta_y_pred.to_numpy(float) - truth) * _LOG}))
+    return pd.concat(rows, ignore_index=True)
+
+
+if __name__ == "__main__":
+    for directory in (_REPO_ROOT / "manuscript" / "figures", _REPO_ROOT / "figs"):
+        build_figure(directory / "fig4_distance_and_axis.png",
+                     directory / "fig4_distance_and_axis.pdf")

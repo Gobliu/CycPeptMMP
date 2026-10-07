@@ -40,6 +40,9 @@ _DISTANCES = (1, 2, 3)
 _REGIME = "R2_test"
 _LOG = 2.0    # PAMPA_norm -> log Papp
 _N_BINS = 20  # quantile bins of |dy| used to standardize across distances
+# Sources below 1,000 peptides, less Wang: equal weighting would give it the same
+# say as Furukawa on 3.2 test pairs per split at d = 1.
+_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -57,26 +60,38 @@ plt.rcParams.update({
 })
 
 
-def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, standardize: bool = False) -> None:
+def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, standardize: bool = False,
+                 sources=None) -> None:
     """Draw the gain-versus-distance panel and write the PNG and PDF.
 
     ``standardize`` reweights each distance to the pooled |dy| distribution, so
     the three distances are scored on the same spread of true differences.
+    ``sources`` averages those sources with equal weight instead of pooling
+    every test pair.
     """
     fig, ax = plt.subplots(figsize=(4.3, 3.5))
-    ax.axhline(0.0, color="#333333", linewidth=0.9, zorder=1)
-    for name, _, colour, marker, pair_dir, single_dir in _BACKBONE_INFO:
-        per_split = [gain(pair_dir, single_dir, d, standardize) for d in _DISTANCES]
-        means = [g.mean() for g in per_split]
-        sems = [g.std(ddof=1) / np.sqrt(len(g)) for g in per_split]
-        ax.errorbar(_DISTANCES, means, yerr=sems, color=colour, linestyle="-",
-                    marker=marker, markersize=4.5, linewidth=1.5, label=name,
-                    capsize=2.5, capthick=1.0, elinewidth=1.0, zorder=3)
+    x = np.arange(len(_DISTANCES))
+    per_backbone = {name: [gain(pair_dir, single_dir, d, standardize, sources)
+                           for d in _DISTANCES]
+                    for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
+
+    span, n = 0.34, len(_BACKBONE_INFO)
+    offsets = [-span / 2 + span * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
+    lows, highs = [], []
+    for offset, (name, full, colour, marker, _, _) in zip(offsets, _BACKBONE_INFO):
+        values = [g.mean() for g in per_backbone[name]]
+        lows.append(min(values))
+        highs.append(max(values))
+        ax.scatter(x + offset, values, color=colour, marker=marker, s=38,
+                   edgecolors="#111111", linewidths=0.7, zorder=5, label=full)
+    if min(lows) < 0.0 < max(highs):
+        ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=3)
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(d) for d in _DISTANCES])
     ax.set_xlabel("mutation distance $d$")
     ax.set_ylabel(r"pair-mode gain (log $P_{\mathrm{app}}$)")
-    ax.set_xticks(_DISTANCES)
-    ax.set_xlim(0.85, 3.15)
-    _legend(ax)
+    ax.legend(frameon=False, loc="upper right", ncol=1, handlelength=1.0,
+              labelspacing=0.3, borderpad=0.2, handletextpad=0.4, scatterpoints=1)
     _style(ax)
     fig.tight_layout()
     for path in (out_png, out_pdf):
@@ -86,11 +101,16 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, standardize: bool
     print(f"saved {out_png}\nsaved {out_pdf}")
 
 
-def gain(pair_dir: str, single_dir: str, distance: int,
-         standardize: bool = False) -> pd.Series:
+def gain(pair_dir: str, single_dir: str, distance: int, standardize: bool = False,
+         sources=None) -> pd.Series:
     """Per-split single-minus-pair MAE at one distance, raw or |dy|-standardized."""
     errors = _per_pair_errors(pair_dir, single_dir)
     cell = errors[errors.dis == distance]
+    if sources is not None:
+        cell = cell[cell.source.isin(sources)]
+        by = cell.groupby(["split", "source"])[["err_single", "err_pair"]].mean()
+        per_source = (by.err_single - by.err_pair).unstack("source")
+        return per_source.mean(axis=1)
     if not standardize:
         by_split = cell.groupby("split")[["err_single", "err_pair"]].mean()
         return by_split.err_single - by_split.err_pair
@@ -125,7 +145,8 @@ def _per_pair_errors(pair_dir: str, single_dir: str) -> pd.DataFrame:
         d_single = y_to_delta_y(dict(zip(preds[icol].astype(int), preds[pcol].astype(float))),
                                 pairs, _REGIME, pampa, train)
         rows.append(pd.DataFrame({
-            "split": split_k, "dis": pairs.dis.to_numpy(), "abs_dy": np.abs(truth) * _LOG,
+            "split": split_k, "dis": pairs.dis.to_numpy(),
+            "source": pairs.source.to_numpy(), "abs_dy": np.abs(truth) * _LOG,
             "err_single": np.abs(d_single - truth) * _LOG,
             "err_pair": np.abs(pairs.delta_y_pred.to_numpy(float) - truth) * _LOG}))
     table = pd.concat(rows, ignore_index=True)
@@ -135,11 +156,6 @@ def _per_pair_errors(pair_dir: str, single_dir: str) -> pd.DataFrame:
 
 
 _ERROR_CACHE: dict = {}
-
-
-def _legend(ax) -> None:
-    ax.legend(frameon=False, loc="lower left", ncol=1, handlelength=1.7,
-              labelspacing=0.3, borderpad=0.2, handletextpad=0.5)
 
 
 def _style(ax) -> None:
@@ -160,3 +176,6 @@ if __name__ == "__main__":
         build_figure(directory / "sfig_gain_by_distance_standardized.png",
                      directory / "sfig_gain_by_distance_standardized.pdf",
                      standardize=True)
+        build_figure(directory / "sfig_gain_by_distance_small.png",
+                     directory / "sfig_gain_by_distance_small.pdf",
+                     sources=_SMALL_SOURCES)
