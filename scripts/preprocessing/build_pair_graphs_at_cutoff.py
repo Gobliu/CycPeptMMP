@@ -51,8 +51,8 @@ def _edge_node_ratio(out_dir: Path, name: str, n_peptides: int) -> float:
 
 
 if __name__ == "__main__":
-    DISTANCE_CUTOFF = 5
+    DISTANCE_CUTOFF = 7
     SOURCES = ("wang",)
-    OUT_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D_dist5")
+    OUT_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D_dist7")
 
     build_at_cutoff(DISTANCE_CUTOFF, SOURCES, PEPTIDE_CSV, OUT_DIR)

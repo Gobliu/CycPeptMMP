@@ -68,6 +68,7 @@ def main() -> None:
         cfg.setdefault("paths", {})
         cfg["paths"]["experiments_dir"] = str(split_dir)
         fill_pna_degree_histogram(cfg, split_k)
+        fill_split_k_graph_paths(cfg, split_k)
 
         with open(split_cfg_path, "w") as f:
             yaml.safe_dump(cfg, f, sort_keys=False)
@@ -109,6 +110,22 @@ def main() -> None:
 
 
 _PNA_DEGREE_HISTOGRAM_JSON = _REPO_ROOT / "data" / "pna_degree_histogram.json"
+
+
+def fill_split_k_graph_paths(cfg: Dict[str, Any], split_k: int) -> None:
+    """Resolve a ``{split_k}`` placeholder in any source's ``graph_pkl``.
+
+    Most runs share one pair graph across all ten splits. A run whose graph is
+    subsampled per split -- the core builders in ``scripts/preprocessing/`` --
+    needs a different graph for each, so its config writes the path with a
+    ``{split_k}`` placeholder and it is filled in here. The materialised
+    train_config.yaml then records the exact graph the split used. No-op for
+    every path without a placeholder.
+    """
+    for source in cfg.get("data", {}).get("sources", {}).values():
+        path = source.get("graph_pkl")
+        if isinstance(path, str) and "{split_k}" in path:
+            source["graph_pkl"] = path.format(split_k=split_k)
 
 
 def fill_pna_degree_histogram(cfg: Dict[str, Any], split_k: int) -> None:

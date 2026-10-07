@@ -1,0 +1,69 @@
+# Sweep: pair_2d_chemprop_h1024_cos1000 with Kelly and Townsend each reduced to an
+# 80-peptide dense core inside ONE ring-closure class, split 64/8/8 train/val/test.
+# Built by scripts/preprocessing/build_component_core_graphs.py: clamped peptides dropped,
+# core peeled from a random half of the class so the ten splits span different clusters.
+# Train:test is 8:1 as in every real source, and no test peptide comes from a scaffold
+# the training core never saw. The other five sources are unchanged.
+mode: pair
+run_name: pair_chemprop2d_7sources_h1024_cos1000_core80
+experiments_dir: experiments/pair_chemprop2d_7sources_h1024_cos1000_core80
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+paths:
+  split_csv: /home/liuw/GitHub/Data/CycPeptMPDB_4D_core80/CycPeptMPDB-4D_7sources_core.csv
+
+data:
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D_core80/kelly_pair_graph_core80_split{split_k}.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D_core80/townsend_pair_graph_core80_split{split_k}.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      pair_dist_cutoff: 3
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      pair_dist_cutoff: 3
+  clamp_min_absdiff: 0.21   # keep edges with a clipped endpoint only if |pampa_diff| > 0.21 (noise threshold)
+
+backbone:
+  kind: chemprop2d
+  chemprop2d:
+    hidden_dim: 128
+    depth: 3
+    dropout: 0.0
+    aggregation: norm
+    batch_norm: false
+
+head:
+  kind: concat_diff_hadamard
+  hidden_dim: 1024
+  dropout: 0.2
+
+loss:
+  kind: censored_mse
+  censor_lo: -1.0
+  censor_hi: 1.0
+  alpha: 0.1
+
+training:
+  seed: 42
+  batch_size: 50
+  warmup_epochs: 2
+  init_lr: 1.0e-4
+  max_lr: 1.0e-3
+  final_lr: 1.0e-4
+  lr_cosine_epochs: 1000   # cosine to epoch 1000, then hold to the cap; matches the other three backbones
+  max_epochs: 5000
+  patience: 300
