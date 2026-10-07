@@ -59,7 +59,7 @@ _EXPERIMENTS = _REPO_ROOT / "experiments"
 _REGIME = "R2_test"
 _LOG = 2.0
 _DISTANCES = (1, 2, 3)
-_STARS = ((0.01, "**"), (0.05, "*"))  # matches Figure 3 and Figure 5
+_ALPHA = 0.05  # one star, one level
 _N_BINS = 20  # quantile bins of |dy| used to standardize across distances
 # Below 1,000 peptides, less Wang -- see the module docstring.
 _SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
@@ -133,8 +133,8 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
     ``connect`` joins a backbone's markers with a line, which suits an ordered
     x axis such as mutation distance and not a nominal one such as the axis.
 
-    ``stars`` writes the paired Wilcoxon signed-rank result over the 10 splits
-    above each marker, on the same key as Figure 3 and Figure 5.
+    ``stars`` puts a star above each marker whose gain clears the paired
+    Wilcoxon signed-rank test over the 10 splits at p < 0.05.
     """
     x = np.arange(len(tick_labels))
     span, n = (0.40 if dodge else 0.30), len(_BACKBONE_INFO)
@@ -148,9 +148,8 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
                     elinewidth=1.0, alpha=1.0, zorder=5, label=full)
         if stars:
             for xi, cell in zip(xs, cells):
-                mark = next((m for cut, m in _STARS if cell["p"] < cut), "")
-                if mark:
-                    ax.annotate(mark, (xi, cell["mean"] + cell["sem"]),
+                if cell["p"] < _ALPHA:
+                    ax.annotate("*", (xi, cell["mean"] + cell["sem"]),
                                 textcoords="offset points", xytext=(0, 2),
                                 ha="center", va="bottom", fontsize=9.0,
                                 color=colour, zorder=7, annotation_clip=False)
