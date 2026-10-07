@@ -22,8 +22,9 @@ five backbones, by 0.005 to 0.013 log Papp, against 0.004 to 0.016 before
 standardizing, so distance matters in its own right.
 
 Panel b: pair-mode gain on each mutation axis at d = 1, where one edit
-separates the two peptides. Every backbone is at or above parity on all four
-axes. Within the small sources the axes still lean on one library each --
+separates the two peptides. Pair mode gains in all twenty axis-backbone
+combinations, 11 of them significant. Within the small sources the axes still
+lean on one source each --
 sidechain swaps are 91% Furukawa, N-methylation is entirely Furukawa, mainchain
 swaps entirely Faris -- so the ordering across axes is weaker evidence than the
 sign of any one of them.
@@ -44,6 +45,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.stats import wilcoxon
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -57,6 +59,7 @@ _EXPERIMENTS = _REPO_ROOT / "experiments"
 _REGIME = "R2_test"
 _LOG = 2.0
 _DISTANCES = (1, 2, 3)
+_STARS = ((0.01, "**"), (0.05, "*"))  # matches Figure 3 and Figure 5
 _N_BINS = 20  # quantile bins of |dy| used to standardize across distances
 # Below 1,000 peptides, less Wang -- see the module docstring.
 _SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
@@ -105,7 +108,8 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
 
     counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
     scatter_panel(axes[1], by_axis,
-                  [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True)
+                  [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True,
+                  stars=True)
     axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
     axes[1].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
     fig.supylabel(r"pair-mode gain  (log $P_{\mathrm{app}}$)", fontsize=10.0)
@@ -123,22 +127,33 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
 
 
 def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
-                  dodge: bool = True) -> None:
+                  dodge: bool = True, stars: bool = False) -> None:
     """One backbone marker per category, dodged, with the pooled standard error.
 
     ``connect`` joins a backbone's markers with a line, which suits an ordered
     x axis such as mutation distance and not a nominal one such as the axis.
+
+    ``stars`` writes the paired Wilcoxon signed-rank result over the 10 splits
+    above each marker, on the same key as Figure 3 and Figure 5.
     """
     x = np.arange(len(tick_labels))
     span, n = (0.40 if dodge else 0.30), len(_BACKBONE_INFO)
     offsets = [-span / 2 + span * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
     for offset, (name, full, colour, marker, _, _) in zip(offsets, _BACKBONE_INFO):
-        cells = values[name]
-        ax.errorbar(x + offset, [c["mean"] for c in cells], yerr=[c["sem"] for c in cells],
+        cells, xs = values[name], x + offset
+        ax.errorbar(xs, [c["mean"] for c in cells], yerr=[c["sem"] for c in cells],
                     color=colour, marker=marker, markersize=5.5,
                     linestyle="-" if connect else "none", linewidth=1.3,
                     markeredgecolor="#111111", markeredgewidth=0.6, capsize=0.0,
                     elinewidth=1.0, alpha=1.0, zorder=5, label=full)
+        if stars:
+            for xi, cell in zip(xs, cells):
+                mark = next((m for cut, m in _STARS if cell["p"] < cut), "")
+                if mark:
+                    ax.annotate(mark, (xi, cell["mean"] + cell["sem"]),
+                                textcoords="offset points", xytext=(0, 2),
+                                ha="center", va="bottom", fontsize=9.0,
+                                color=colour, zorder=7, annotation_clip=False)
     ax.axhline(0.0, color="#222222", linestyle="--", lw=0.9, zorder=2)
     ax.set_xticks(x)
     ax.set_xticklabels(tick_labels, linespacing=1.3, fontsize=8.5)
@@ -173,6 +188,7 @@ def standardized(errors: pd.DataFrame, distance: int) -> dict:
     by_split = _reweight(cell.groupby(["split", "bin"]).gain.mean().unstack("bin"), weights)
     return {"mean": _reweight(cell.groupby("bin").gain.mean().to_frame().T, weights).iloc[0],
             "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
+            "p": wilcoxon(by_split.to_numpy()).pvalue,
             "n": len(cell)}
 
 
@@ -208,6 +224,7 @@ def pooled(cell: pd.DataFrame) -> dict:
     by_split = cell.assign(d=cell.err_single - cell.err_pair).groupby("split").d.mean()
     return {"mean": diff.mean(),
             "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
+            "p": wilcoxon(by_split.to_numpy()).pvalue,
             "n": len(diff)}
 
 
