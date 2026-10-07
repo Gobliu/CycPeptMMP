@@ -4,12 +4,16 @@ Both panels pool every pair across the ten splits and give the standard error
 over pairs, but they cover different populations, each the one its question
 needs.
 
-Panel a covers the sources below 1,000 peptides less Wang, the regime where
-pair mode leads, so the distance trend is read where the method is useful.
-Wang is left out because it contributes 3.2 test pairs per split at d = 1.
-Panel b covers all seven sources: mainchain swaps are 96% Townsend, leaving 18
-in-range pairs over all ten splits once the small sources are isolated, so the
-axis cannot be resolved without them.
+Both panels cover the sources below 1,000 peptides less Wang, the regime where
+pair mode leads, so both are read where the method is useful. Wang is left out
+because it contributes 3.2 test pairs per split at d = 1.
+
+Scoring the axes on all seven sources instead measures source size, not
+chemistry: N-methylation is 96% Kelly plus Townsend and mainchain swaps 96%
+Townsend, the two sources single mode wins, which flips three of the four axes
+negative. Mainchain swaps are the price of restricting the panel -- 18 in-range
+pairs over all ten splits, all Faris -- so that marker carries an error bar
+three to ten times the others and settles nothing on its own.
 
 Panel a: pair-mode gain against mutation distance, standardized to a common
 |dy| distribution so the three distances are scored on the same spread of true
@@ -18,11 +22,11 @@ five backbones, by 0.005 to 0.013 log Papp, against 0.004 to 0.016 before
 standardizing, so distance matters in its own right.
 
 Panel b: pair-mode gain on each mutation axis at d = 1, where one edit
-separates the two peptides. Sidechain swaps are the only axis every backbone
-handles at or above parity. The axes are not evenly spread across sources --
-sidechain swaps are 91% Furukawa, N-methylation 96% Kelly plus Townsend,
-mainchain swaps 96% Townsend -- so the ordering reflects which library each
-transformation lives in as much as the chemistry.
+separates the two peptides. Every backbone is at or above parity on all four
+axes. Within the small sources the axes still lean on one library each --
+sidechain swaps are 91% Furukawa, N-methylation is entirely Furukawa, mainchain
+swaps entirely Faris -- so the ordering across axes is weaker evidence than the
+sign of any one of them.
 
 Mainchain swaps are matched on two labels. ``classify_edge_change_type`` was
 renamed from ``peptoid`` to ``mainchain`` in late September 2026 and
@@ -89,8 +93,8 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
               for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
     small = {n: binned_by_abs_dy(e[e.source.isin(_SMALL_SOURCES)]) for n, e in errors.items()}
     by_distance = {n: [standardized(e, d) for d in _DISTANCES] for n, e in small.items()}
-    by_axis = {n: [pooled(e[(e.dis == 1) & (e.type.isin(a))]) for a, _ in _AXES]
-               for n, e in errors.items()}
+    by_axis = {n: [pooled(e[(e.dis == 1) & e.type.isin(a)]) for a, _ in _AXES]
+               for n, e in small.items()}
 
     fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.3), layout="constrained",
                              gridspec_kw={"width_ratios": [3, 4]})
@@ -103,7 +107,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     scatter_panel(axes[1], by_axis,
                   [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True)
     axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
-    axes[1].set_title("all sources", fontsize=9.5, pad=5, color="#333333")
+    axes[1].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
     fig.supylabel(r"pair-mode gain  (log $P_{\mathrm{app}}$)", fontsize=10.0)
 
     for ax, letter in zip(axes, "ab"):
@@ -140,7 +144,7 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
     ax.set_xticklabels(tick_labels, linespacing=1.3, fontsize=8.5)
     ax.set_xlim(-0.55, len(tick_labels) - 0.45)
     if legend:
-        ax.legend(frameon=False, loc="lower left", ncol=1, handlelength=1.0,
+        ax.legend(frameon=False, loc="upper left", ncol=1, handlelength=1.0,
                   labelspacing=0.28, borderpad=0.2, handletextpad=0.4, numpoints=1)
     ax.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888", lw=0.5)
     ax.set_axisbelow(True)
