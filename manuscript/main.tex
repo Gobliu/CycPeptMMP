@@ -76,6 +76,12 @@ Following our previous benchmark~\cite{liu2025benchmark}, the original PAMPA mea
 \end{equation}
 so one normalized unit corresponds to two $\log P_{\text{app}}$ units. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling.
 
+For a pair of peptides $(i, j)$, the quantity pair mode predicts is their permeability difference:
+\begin{equation}
+    \Delta y_{ij} \;=\; y_i - y_j \;\in\; [-2, 2]
+\end{equation}
+with $\Delta \hat{y}_{ij}$ denoting a model's estimate of it. Where either endpoint is clamped, $\Delta y_{ij}$ is a one-sided bound on the true difference rather than a measurement.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -139,7 +145,7 @@ In single mode, the backbone feature passes directly through an MLP with layer w
     \hat{y}_i = \text{MLP}(\mathbf{h}_i)
 \end{equation}
 
-In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. The target is their measured permeability difference $\Delta y_{ij} = y_i - y_j$, and $\Delta \hat{y}_{ij}$ denotes the model's estimate of it. The two features are concatenated into a $4d$-dimensional relational representation:
+In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. The target is $\Delta y_{ij}$. The two features are concatenated into a $4d$-dimensional relational representation:
 \begin{equation}
     \mathbf{z}_{ij} = \left[ \mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, (\mathbf{h}_i - \mathbf{h}_j) \,\|\, (\mathbf{h}_i \odot \mathbf{h}_j) \right] \in \mathbb{R}^{4d}
 \end{equation}
