@@ -68,19 +68,15 @@ We screened all sources curated by CycPeptMPDB~\cite{li2023cycpeptmpdb} from the
 
 Duplicates were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-Following our previous benchmark~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. The clamped value was then mapped to a zero-centered scale:
-\begin{equation}
-    y \;=\; \log P_{\text{app}}^{\text{norm}}
-      \;=\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
-      \;\in\; [-1, 1]
-\end{equation}
-so one normalized unit corresponds to two $\log P_{\text{app}}$ units. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling.
+Following our previous benchmark~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale:
+\begin{align}
+    y \; =\; \log P_{\text{app}}^{\text{norm}}
+      \; & =\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
+      \;\in\; [-1, 1] \\
+    \Delta y_{ij} \;&=\; y_i - y_j \;\in\; [-2, 2]
+\end{align}
+so one normalized unit corresponds to two $\log P_{\text{app}}$ units. Cl
 
-For a pair of peptides $(i, j)$, the quantity pair mode predicts is their permeability difference:
-\begin{equation}
-    \Delta y_{ij} \;=\; y_i - y_j \;\in\; [-2, 2]
-\end{equation}
-with $\Delta \hat{y}_{ij}$ denoting a model's estimate of it. Where either endpoint is clamped, $\Delta y_{ij}$ is a one-sided bound on the true difference rather than a measurement.
 
 \begin{table}[htbp]
 \centering
@@ -290,7 +286,7 @@ We further break down the $d = 1$ pairs to compare the two modes' performance on
 
 \subsection*{Navigating Assay Detection Limits: Performance on Censored Data}
 
-All evaluations reported above excluded clamped data, where observed values represent one-sided bounds rather than exact measurements. In lead optimization, however, medicinal chemists routinely start from poorly permeable macrocycles that accumulate at the assay detection floor ($\log P_{\text{app}} \le -8.0$, accounting for $95.6\%$ of all bounded test pairs) or encounter the upper assay ceiling ($\log P_{\text{app}} \ge -4.0$, $4.4\%$, present in Townsend). Rather than discarding bounded endpoints, recent pairwise frameworks such as DeltaClassifier~\cite{fralish2024bounded} sidestep censoring by reformulating the task into binary classification---predicting which compound is more active whenever non-overlapping intervals define an unambiguous order. While effective for potency ranking where decisions are comparative, passive membrane permeability requires clearing an absolute physiological threshold ($\log P_{\text{app}} \ge -6.0$ for intracellular bioavailability~\cite{liu2025benchmark}). Knowing only that candidate B is more permeable than candidate A provides little actionable guidance if both remain trapped below this cellular barrier.
+It is All evaluations reported above excluded clamped data, where observed values represent one-sided bounds rather than exact measurements. In lead optimization, however, medicinal chemists routinely start from poorly permeable macrocycles that accumulate at the assay detection floor ($\log P_{\text{app}} \le -8.0$, accounting for $95.6\%$ of all bounded test pairs) or encounter the upper assay ceiling ($\log P_{\text{app}} \ge -4.0$, $4.4\%$, present in Townsend). Rather than discarding bounded endpoints, recent pairwise frameworks such as DeltaClassifier~\cite{fralish2024bounded} sidestep censoring by reformulating the task into binary classification---predicting which compound is more active whenever non-overlapping intervals define an unambiguous order. While effective for potency ranking where decisions are comparative, passive membrane permeability requires clearing an absolute physiological threshold ($\log P_{\text{app}} \ge -6.0$ for intracellular bioavailability~\cite{liu2025benchmark}). Knowing only that candidate B is more permeable than candidate A provides little actionable guidance if both remain trapped below this cellular barrier.
 
 By retaining metric regression through a leaky censored loss ($\alpha = 0.1$), MacroMMP predicts both the signed physical delta and the absolute candidate value. To evaluate directional fidelity under the standard established by DeltaClassifier, we assess out-of-range $R_2^{\text{test}}$ pairs with decisive true differences ($|\Delta y_{ij}| > 0.21$, or $0.42 \log P_{\text{app}}$, outside the PAMPA noise floor). Predictions are scored as correct only when the predicted shift is decisive ($|\hat{\Delta y}_{ij}| > 0.21$) with matching sign; predictions that hesitate inside the noise dead zone ($|\hat{\Delta y}_{ij}| \le 0.21$) are penalized as incorrect. Because several literature sources contain very few clamped peptides (Taechalert.\ carries a single clamped peptide yielding $\sim 9$ pairs per split, Wang carries $\sim 5$, and Naylor carries none), source-averaging overweights sparse edges; we therefore evaluate by pair-average across all tested edges.
 
