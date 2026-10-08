@@ -20,8 +20,8 @@ A PNG companion is written alongside the PDF for convenience (drafts, slides, pr
 For a fast composite preview that needs no data, see figs/merge_fig1_panels.py.
 
 Saves:
-- figs/fig1.pdf (vector, for submission)
-- figs/fig1.png (raster companion, same layout)
+- figs/fig1_taxonomy.pdf (vector, for submission)
+- figs/fig1_taxonomy.png (raster companion, same layout)
 """
 
 import argparse
@@ -412,7 +412,7 @@ def build_master_fig1(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig1.pdf"), help="Output path for Fig 1 (PDF)")
+    parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig1_taxonomy.pdf"), help="Output path for Fig 1 (PDF)")
     parser.add_argument("--data-dir", type=str, default=str(_DATA_DIR), help="Directory holding the pair-graph pickles")
     parser.add_argument("--height-mm", type=float, default=56.0, help="Figure height in mm (width is fixed at 180 mm)")
     parser.add_argument("--font-family", type=str, default="Arial", help="Font family; Nature prefers Helvetica or Arial")

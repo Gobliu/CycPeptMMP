@@ -42,7 +42,7 @@ the sign but will not commit.
 Error bars, on the strict series only, are the standard error of the ten
 per-split accuracies.
 
-Saves manuscript/figures/sfig_censored_accuracy_by_delta.{png,pdf} and the same
+Saves manuscript/figures/fig5_censored_accuracy.{png,pdf} and the same
 under figs/.
 """
 
@@ -59,7 +59,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(_REPO_ROOT / "scripts" / "figures"))
 
-from plot_fig3_cos1000 import _BACKBONE_INFO  # noqa: E402
+from plot_fig3_gain_by_source import _BACKBONE_INFO  # noqa: E402
 from src.loaders import clipped_endpoint_mask  # noqa: E402
 from src.metrics.performance_metrics import y_to_delta_y  # noqa: E402
 
@@ -201,5 +201,5 @@ def _style(ax) -> None:
 
 if __name__ == "__main__":
     for directory in (_REPO_ROOT / "manuscript" / "figures", _REPO_ROOT / "figs"):
-        build_figure(directory / "sfig_censored_accuracy_by_delta.png",
-                     directory / "sfig_censored_accuracy_by_delta.pdf")
+        build_figure(directory / "fig5_censored_accuracy.png",
+                     directory / "fig5_censored_accuracy.pdf")

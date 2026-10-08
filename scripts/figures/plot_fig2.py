@@ -18,8 +18,8 @@ four blocks stacked and its height is four times a single feature's.
 Authored at final published size per figs/nature_style.py, saved as vector PDF.
 
 Saves:
-- figs/fig2.pdf (vector, for submission)
-- figs/fig2.png (raster companion)
+- figs/fig2_architecture.pdf (vector, for submission)
+- figs/fig2_architecture.png (raster companion)
 """
 
 import argparse
@@ -238,7 +238,7 @@ def build_fig2(out_path: pathlib.Path, font_family: str, bitmap_dpi: int, compan
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig2.pdf"), help="Output path for Fig 2 (PDF)")
+    parser.add_argument("--out", type=str, default=str(_FIGS_DIR / "fig2_architecture.pdf"), help="Output path for Fig 2 (PDF)")
     parser.add_argument("--font-family", type=str, default="auto", help="Font family, or 'auto' to pick an installed one")
     parser.add_argument("--bitmap-dpi", type=int, default=500, help="DPI for any embedded bitmap (this figure is pure vector)")
     parser.add_argument("--companion-png-dpi", type=int, default=600, help="DPI of the PNG companion")

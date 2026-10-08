@@ -51,7 +51,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(_REPO_ROOT / "scripts" / "figures"))
 
-from plot_fig3_cos1000 import _BACKBONE_INFO  # noqa: E402
+from plot_fig3_gain_by_source import _BACKBONE_INFO  # noqa: E402
 from src.loaders import clipped_endpoint_mask  # noqa: E402
 from src.metrics.performance_metrics import y_to_delta_y  # noqa: E402
 

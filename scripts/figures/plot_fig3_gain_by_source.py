@@ -1,9 +1,11 @@
-"""Figure 3: pair-mode gain by literature source, in both pair regimes.
+"""Figure 3: pair-mode gain by literature source, on pairs and on peptides.
 
-Two stacked panels sharing one x-axis of the 7 sources, smallest to largest:
+Three stacked panels sharing one x-axis of the 7 sources, smallest to largest:
 - Panel a: $R_2^{test}$ pair-mode gain (single minus pair), one marker per
   backbone with its error over the 10 splits.
 - Panel b: $R_3^{test}$ pair-mode gain, as panel a.
+- Panel c: the same on test peptides, where pair mode reaches a peptide by
+  averaging over its training anchors.
 
 Each backbone is drawn on its own. There is no backbone-mean bar: the claim is
 that the comparison holds across architectures, which a reader checks by seeing
@@ -12,7 +14,7 @@ five markers agree, not by reading an average that hides a disagreement.
 A star marks a two-sided paired Wilcoxon signed-rank test over the 10 splits at
 p < 0.05, for that backbone and source alone.
 
-Saves manuscript/figures/fig3_r2_r3_by_source.{png,pdf} and the same under figs/.
+Saves manuscript/figures/fig3_gain_by_source.{png,pdf} and the same under figs/.
 """
 
 import pathlib
@@ -66,29 +68,32 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     """Draw both regimes as two stacked gain panels and write the PNG and PDF."""
     r2 = source_stats(load_data("R2_test"))
     r3 = source_stats(load_data("R3_test"))
+    yt = source_stats(load_ytest())
 
     # Each panel spans only its own data; the tick step adapts to the span so
     # neither grid ends up crowded. Panel a carries the five-entry legend and so
     # takes extra top room; b needs only enough to clear its highest star.
     limits = {k: (-_round_up(-st["gain_floor"] * 1.10, 0.05),
                   _round_up(st["gain_ceiling"] * head, 0.05))
-              for k, st, head in (("r2", r2, 1.70), ("r3", r3, 1.22))}
+              for k, st, head in (("r2", r2, 1.70), ("r3", r3, 1.22), ("yt", yt, 1.22))}
 
     fig, axes = plt.subplots(
-        2, 1, figsize=(8.2, 6.4), dpi=300,
-        gridspec_kw={"height_ratios": [1.0, 1.0], "hspace": 0.16,
-                     "left": 0.085, "right": 0.980, "top": 0.950, "bottom": 0.105},
+        3, 1, figsize=(8.2, 9.4), dpi=300,
+        gridspec_kw={"height_ratios": [1.0, 1.0, 1.0], "hspace": 0.16,
+                     "left": 0.085, "right": 0.980, "top": 0.965, "bottom": 0.072},
     )
 
     pair_gain_by_source_panel(axes[0], r2, "a", r"$R_2$", *limits["r2"],
                               show_legend=True)
     pair_gain_by_source_panel(axes[1], r3, "b", r"$R_3$", *limits["r3"],
+                              show_legend=False)
+    pair_gain_by_source_panel(axes[2], yt, "c", "Test Peptide", *limits["yt"],
                               show_legend=False, show_xticklabels=True)
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
     plt.savefig(out_pdf, bbox_inches="tight")
     plt.close()
-    print(f"Generated Figure 3 (R2 panel a; R3 panel b) ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
+    print(f"Generated Figure 3 (R2 a; R3 b; test peptides c) ->\n  PNG: {out_png}\n  PDF: {out_pdf}")
 
 
 def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: float,
@@ -175,6 +180,11 @@ def source_stats(df):
 
 
 def load_data(regime: str):
+    return _merged()[lambda d: (d["level"] == "delta") & (d["regime"] == regime)
+                     & (d["subset"] == "all") & (d["bucket"] == "in_range")]
+
+
+def _merged():
     records = []
     for short_b, full_b, col, mark, p_dir, s_dir in _BACKBONE_INFO:
         df_p = pd.read_csv(_REPO_ROOT / 'experiments' / p_dir / 'perf_metrics.csv')
@@ -186,9 +196,17 @@ def load_data(regime: str):
         )
         merged['backbone'] = short_b
         records.append(merged)
-    all_df = pd.concat(records, ignore_index=True)
-    return all_df[(all_df['level'] == 'delta') & (all_df['regime'] == regime)
-                  & (all_df['subset'] == 'all') & (all_df['bucket'] == 'in_range')]
+    return pd.concat(records, ignore_index=True)
+
+
+def load_ytest():
+    """Per-peptide rows: single mode's own prediction against the anchor mean.
+
+    The y level carries both test and val rows; without the group filter the two
+    are averaged together and every number is wrong.
+    """
+    return _merged()[lambda d: (d["level"] == "y") & (d["group"] == "test")
+                     & (d["subset"] == "all") & (d["bucket"] == "in_range")]
 
 
 def _style_axis(ax, letter: str, x, show_xticklabels: bool):
@@ -221,7 +239,7 @@ if __name__ == "__main__":
     # manuscript/figures/, so writing only to figs/ leaves the compiled
     # manuscript showing a stale figure with no visible error.
     OUT_DIRS = [_REPO_ROOT / "figs", _REPO_ROOT / "manuscript" / "figures"]
-    STEM = "fig3_r2_r3_by_source"
+    STEM = "fig3_gain_by_source"
     for out_dir in OUT_DIRS:
         out_dir.mkdir(parents=True, exist_ok=True)
         build_merged_figure(

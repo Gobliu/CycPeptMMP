@@ -119,7 +119,7 @@ A valid matched pair requires: (1) the same source; (2) the same sequence length
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig1.pdf}
+\includegraphics[width=0.95\textwidth]{figures/fig1_taxonomy.pdf}
 \caption{\textbf{The 4-axis macrocyclic mutation taxonomy and the permeability shifts each axis produces.} (\textbf{a}) Schematic of the 4-axis cyclic peptide mutation taxonomy: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and mainchain swap. (\textbf{b}) Measured permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB, with the number of pairs ($n$) above each violin.}
 \label{fig:fig1_taxonomy}
 \end{figure*}
@@ -153,7 +153,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig2.pdf}
+\includegraphics[width=0.95\textwidth]{figures/fig2_architecture.pdf}
 \caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}_i$, and an MLP maps it to the predicted $\hat{y}_i$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP predicts $\widetilde{\Delta}_{ij}$ and $\widetilde{\Delta}_{ji}$. Subtracting and halving them enforces $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ and $\Delta \hat{y}_{ii} = 0$.}
 \label{fig:fig2_architecture}
 \end{figure*}
@@ -274,7 +274,22 @@ When resolving performance by mutation distance, single-step pairs differ less i
 
 We first compared the two modes over all in-range test pairs (Table~\ref{tab:single_vs_pair_summary}, All test pairs). Pair mode is trained directly on $\Delta y$, yet this does not pay off: single mode is ahead or on par in both regimes, the one exception being PNA in $R_3^{\text{test}}$. Error in $R_3^{\text{test}}$ is higher than in $R_2^{\text{test}}$ throughout, as expected. In $R_2^{\text{test}}$, single mode directly uses the measured value of the anchor peptide in the training set. For pair mode in $R_2^{\text{test}}$, although the measured value cannot be used directly, the anchor has already been seen by the model, making the prediction somewhat easier.
 
+\begin{table*}[t]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on test pairs and test peptides, across 10 random splits.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. The three blocks score the same models three ways. $R_2^{\text{test}}$ and $R_3^{\text{test}}$ score one prediction per matched pair, as defined in the Methods. The test-peptide block scores one value per peptide, which pair mode obtains by averaging the estimates from all of the peptide's training anchors. Small sources is the source-averaged MAE of Taechalert., Naylor, Wang, Faris and Furukawa; Wang has in-range $R_3^{\text{test}}$ pairs in only 5 of the 10 splits and is excluded from the $R_3^{\text{test}}$ row, which averages the other four. All test pairs and All test peptides are the MAE over every test pair or peptide. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$. Every source is shown separately in Supplementary Tables S1--S3.}
+\label{tab:single_vs_pair_summary}
+\input{tables/single_vs_pair_summary.tex}
+\end{table*}
+
 The all-test-pairs average hides a strong dependence on source size. The three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs. Hence, that average is dominated by the two modes' performance on the largest sources. As shown in Figure~\ref{fig:fig3_scaling} and Supplementary Tables S1 and S2, we examined each mode's performance per source. Pair mode wins over single mode on four sources, and three and two of them show statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026pairwise}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.27$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_gain_by_source.pdf}
+\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair mean absolute error on in-range data, in $\log P_{\text{app}}$ units; positive favors pair mode. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks a two-sided paired Wilcoxon signed-rank test on them at $p < 0.05$. (\textbf{a}) The anchored $R_2^{\text{test}}$ pair regime. (\textbf{b}) The unanchored $R_3^{\text{test}}$ pair regime; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources run smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
+\label{fig:fig3_scaling}
+\end{figure*}
 
 Unexpectedly, single mode wins on the two largest sources, with statistical significance for Kelly in $R_2^{\text{test}}$ and for Townsend in both regimes. This might be because these two sources contribute $80.3\%$ of all peptides. The models are trained mainly on them, hence the measurement shift across sources has little effect on them. To test this, we peeled Kelly and Townsend each down to a core graph of 80 peptides and trained them alongside the other sources. Single mode's advantage disappears. Details are given in the Supplementary Information.
 
@@ -284,30 +299,6 @@ Based on the four sources where pair mode shows an advantage, we zoom in on $R_2
 
 We further break down the $d = 1$ pairs to compare the two modes' performance on each type of modification (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few in-range $R_2^{\text{test}}$ pairs in the four small sources to tell, only 18 over all ten splits. For the remaining modification types, the advantage of pair mode is generally close. It may behave slightly better on sidechain swaps and $\text{D}/\text{L}$ flips, because four out of five backbones show a significant advantage while only two do for $N$-methylation.
 
-\subsection*{Navigating Assay Detection Limits: Performance on Censored Data}
-Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with censored data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the censored data in the regression task. In Figure~\ref{fig:si_censored_accuracy} we compare the two modes on MMPs with censored pairs. As described in Methods, we filter out censored MMPs with $|\Delta y_{ij}| < 0.42 \log P_{\text{app}}$, because for those pairs it is hard to tell which anchor is more permeable given the measurement variation. We binned the measured $\Delta y$ into seven bins and measured two kinds of accuracy separately. One is direction only, $\Delta y_{ij} \cdot \Delta \hat{y}_{ij} > 0$, and a stricter one additionally checks that the predicted difference remains decisive, $|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard, especially in the hardest bin, $0.42$ to $0.8 \log P_{\text{app}}$, where single mode falls to $63.0\%$ to $82.7\%$. Pair mode shows a clear advantage can achive arrcucary ranging from $81.3\%$ to $85.7\%$.                                                                                  
-
-. Pair mode shows a clear advantage on those challenging bins, holding $81.3\%$ to $85.7\%$.
-
-\subsection*{Predicting Absolute Candidate Permeability and Epistemic Uncertainty via Multi-Anchor Consensus}
-
-In lead optimization, medicinal chemists ultimately require absolute property values to prioritize candidates for synthesis, rather than pairwise rankings alone. While single mode predicts scalar permeability directly ($\hat{y}_q = f(x_q)$), pair mode reconstructs absolute candidate values by consensus averaging across all available training anchors in the mutation graph ($\hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} (y_i - \Delta \hat{y}_{iq})$). Evaluating this per-peptide task ($y_{\text{test}}$, Table~\ref{tab:single_vs_pair_summary} and Figure~\ref{fig:uq_calibration}a) yields the same global paradox: pooled over all 5,426 peptides, neither mode holds an advantage, differing by at most $0.021 \log P_{\text{app}}$ and splitting the only two significant results between them (single mode in AttentiveFP, pair mode in PNA). Resolving predictions by source, however, reveals that pair mode wins decisively across small sources ($N < 1{,}000$), capturing 24 of the 25 source--backbone comparisons in Supplementary Table S3 and significantly reducing MAE by $0.045$ in Chemprop ($0.319 \to 0.274$), $0.060$ in GIN-VN ($0.368 \to 0.308$), $0.051$ in GraphGPS ($0.321 \to 0.270$) and $0.052$ in PNA ($0.338 \to 0.286$); AttentiveFP gains a comparable $0.050$ ($0.391 \to 0.341$) that does not reach significance. Crucially, pair mode's lead over single mode is substantially larger on absolute peptides than on individual $R_2^{\text{test}}$ pairs (where gains were $0.013\text{--}0.033$). This amplification arises from multi-anchor consensus averaging: while an isolated pairwise prediction carries individual model error, averaging predictions across multiple distinct training anchors acts as an internal ensemble that suppresses uncorrelated pairwise variance. Single mode must evaluate candidates in isolation without reference anchors, making it vulnerable to severe overfitting on small datasets. Above 1{,}000 peptides, the modes draw level on Kelly ($N = 1{,}396$), where only PNA separates them, before single mode takes the lead on Townsend ($N = 2{,}960$) in four of the five backbones, by $0.012\text{--}0.045 \log P_{\text{app}}$, confirming that dense single-molecule data renders anchor-based reconstruction redundant.
-
-\begin{table*}[t]
-\centering
-\small
-\caption{\textbf{Single versus pair mode on test pairs and test peptides, across 10 random splits.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. The three blocks score the same models three ways. $R_2^{\text{test}}$ and $R_3^{\text{test}}$ score one prediction per matched pair, as defined in the Methods. The test-peptide block scores one value per peptide, which pair mode obtains by averaging the estimates from all of the peptide's training anchors. Small sources is the source-averaged MAE of Taechalert., Naylor, Wang, Faris and Furukawa; Wang has in-range $R_3^{\text{test}}$ pairs in only 5 of the 10 splits and is excluded from the $R_3^{\text{test}}$ row, which averages the other four. All test pairs and All test peptides are the MAE over every test pair or peptide. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$. Every source is shown separately in Supplementary Tables S1--S3.}
-\label{tab:single_vs_pair_summary}
-\input{tables/single_vs_pair_summary.tex}
-\end{table*}
-
-\begin{figure*}[tp]
-\centering
-\includegraphics[width=\textwidth]{figures/fig3_r2_r3_by_source.pdf}
-\caption{\textbf{Pair-mode gain by source in both pair regimes.} Single minus pair mean absolute error on in-range test pairs, in $\log P_{\text{app}}$ units; positive favors pair mode. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks a two-sided paired Wilcoxon signed-rank test on them at $p < 0.05$. (\textbf{a}) The anchored $R_2^{\text{test}}$ regime. (\textbf{b}) The unanchored $R_3^{\text{test}}$ regime; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. Sources run smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
-\label{fig:fig3_scaling}
-\end{figure*}
-
 \begin{figure*}[tp]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
@@ -315,14 +306,29 @@ In lead optimization, medicinal chemists ultimately require absolute property va
 \label{fig:fig4_distance_axis}
 \end{figure*}
 
-Beyond providing an accurate point estimate, multi-anchor reconstruction yields a natural, zero-cost metric of epistemic uncertainty: the predictive spread across anchors, $\sigma_q = \sqrt{\frac{1}{|\mathcal{A}_q|-1}\sum_{i \in \mathcal{A}_q}(\hat{y}_q^{(i)} - \hat{y}_q)^2}$. When independent transformation pathways from distinct anchors converge on consistent reconstructed values, $\sigma_q$ is small; conversely, when alternative mutation routes yield conflicting predictions, $\sigma_q$ widens, signaling that the candidate lies in a conformational cliff or an under-sampled region of the SAR landscape. Evaluating test queries with multiple anchors ($N = 5{,}142$ across 10 splits; Figure~\ref{fig:uq_calibration}b) demonstrates that $\sigma_q$ is well calibrated to true prediction error across all five backbones, exhibiting statistically significant positive rank correlations ($\rho = +0.114$ to $+0.227$, all $p < 10^{-15}$). In both GraphGPS and Chemprop, sorting candidates into predictive spread quintiles reveals a sharp, monotonic escalation in observed MAE: candidates in the lowest spread quintile achieve high precision ($0.190\text{--}0.211 \log P_{\text{app}}$), whereas error more than doubles in the highest spread quintile ($0.432\text{--}0.441 \log P_{\text{app}}$). This anchor-consensus spread thus equips medicinal chemists with an actionable, data-driven confidence score to triage virtual design libraries, without requiring computationally intensive deep ensembles or stochastic dropout sampling.
+\subsection*{Navigating Assay Detection Limits: Performance on Censored Data}
+Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with censored data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the censored data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with censored pairs. As described in Methods, we filter out censored MMPs with $|\Delta y_{ij}| < 0.42 \log P_{\text{app}}$, because for those pairs it is hard to tell which anchor is more permeable given the measurement variation. We binned the measured $\Delta y$ into seven bins and measured two kinds of accuracy separately. One is direction only, $\Delta y_{ij} \cdot \Delta \hat{y}_{ij} > 0$, and a stricter one additionally checks that the predicted difference remains decisive, $|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard, especially in the hardest bin, $0.42$ to $0.8 \log P_{\text{app}}$, where single mode falls to $63.0\%$ to $82.7\%$. Pair mode shows a clear advantage there, achieving $81.3\%$ to $85.7\%$.                                                                                  
 
-\begin{figure*}[t]
+\begin{figure*}[tp]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig5.pdf}
-\caption{\textbf{Scalar permeability reconstruction ($y_{\text{test}}$), epistemic uncertainty quantification, and parity calibration.} (\textbf{a}) Mean absolute error on in-range test peptides across 10 random splits for single mode and pair mode multi-anchor consensus reconstruction; error bars show standard deviation across splits, and brackets mark two-sided paired Wilcoxon signed-rank significance ($^{***}p < 0.001$, $^{**}p < 0.01$, $^{*}p < 0.05$, ns: not significant). (\textbf{b}) Observed test MAE as a function of predicted anchor spread ($\sigma_q$) across quintiles for all five backbones ($N = 5{,}142$ predictions with $\ge 2$ anchors); error bars denote standard error of the mean. All backbones display positive rank calibration ($\rho = +0.114\text{--}0.227$, $p < 10^{-15}$). (\textbf{c}) Parity scatter of experimental versus predicted $\log P_{\text{app}}$ on Chemprop for single mode and pair mode consensus reconstruction.}
-\label{fig:uq_calibration}
+\includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
+\caption{\textbf{Accuracy on censored pairs against the size of the true
+difference.} Out-of-range $R_2^{\text{test}}$ pairs---those with at least one
+endpoint at an assay bound---over the four sources below $1{,}000$ peptides,
+pooled across the 10 splits, one panel per backbone on a shared $y$ axis. Dashed
+lines score direction only, solid lines apply the strict rule; the gap between a
+mode's two lines is how often it knows the sign but will not commit to a decisive
+magnitude. Error bars, on the strict series only, are the standard error over the
+10 splits. Every censored pair is already decisive, since clipped edges with
+$|\Delta y_{ij}| \le 0.42 \log P_{\text{app}}$ are dropped when the pools are
+built, so the smallest true difference here is $0.42$ and the median is $2.21$.
+Pairs per split by bin: $206$, $228$, $366$, $367$, $393$, $674$, $454$.}
+\label{fig:fig5_censored}
 \end{figure*}
+
+\subsection*{Predicting Absolute Candidate Permeability via Multi-Anchor Consensus}
+
+From the predicted difference we can convert to a prediction of each peptide's absolute value, as described in Methods and as done in prior work~\cite{tynes2021pairwise}. Pair mode's advantage reaches further here than on pairs: it now wins on Kelly in all five backbones, where on $R_2^{\text{test}}$ pairs it won in only two (Figure~\ref{fig:fig3_scaling}c). Only Townsend still favors single mode. The anchor spread $\sigma_q$ comes free with the reconstruction and correlates with prediction error in all five backbones, but weakly (Spearman $\rho = +0.114$ to $+0.227$; Supplementary Figure~\ref{fig:si_error_vs_uncertainty}), below the $0.2$ to $0.65$ reported for pairwise difference regression~\cite{tynes2021pairwise}.
 
 
 
@@ -459,44 +465,31 @@ $y_{\text{test}}$ MAE, all test peptides & $0.274 \pm 0.014$ & $0.280 \pm 0.013$
 \end{tabular}
 \end{table}
 
-\section*{Where the advantage on censored pairs sits}
+\section*{Anchor spread against prediction error}
 
-Figure~\ref{fig:si_censored_accuracy} resolves the censored $R_2^{\text{test}}$
-pairs of the four sources below $1{,}000$ peptides by the size of the true
-difference. Both modes are scored two ways. Direction only asks for the correct
-sign and nothing else, which is how DeltaClassifier~\cite{fralish2024bounded} is
-scored: that work filters its test set by the true difference, as we do here,
-then takes plain accuracy on the class it emits, so this is the only rule under
-which a classifier and a regression model can be compared. Strict additionally
-requires the predicted shift to clear the noise floor itself,
-$|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. No classifier can be scored
-this way, because it emits a class and there is no magnitude to threshold, which
-is the point: a permeability decision needs the value rather than the ranking.
-
-The two modes separate only where the true difference is small. In the lowest
-bin, $0.42$ to $0.8 \log P_{\text{app}}$ and $206$ pairs per split, strict
-accuracy runs $63.0\%$ to $82.7\%$ for single mode against $81.3\%$ to $85.7\%$
-for pair mode, a gain of $+2.0$ to $+18.5$ points; from $1.5 \log P_{\text{app}}$
-up the two are indistinguishable under either rule. The vertical distance between
-a mode's two lines is how often it recovers the sign but will not commit to a
-usable magnitude: $12.8\%$ to $30.4\%$ for single mode in that bin, against
-$10.8\%$ to $15.6\%$ for pair mode.
+Figure~\ref{fig:si_error_vs_uncertainty} plots the anchor spread $\sigma_q$
+against the error it is meant to predict, for every test peptide with at least
+two anchors. The rank correlation is positive in all five backbones but weak,
+and the cloud is a vertical smear: at any $\sigma_q$ the error runs from zero to
+beyond $1 \log P_{\text{app}}$, so a low spread does not promise a small error
+for an individual peptide. The spread is also far smaller than the error, median
+$\sigma_q$ running $0.05$ to $0.18$ against a median error near $0.19$, which is
+why the two axes carry different ranges. It is therefore a ranking signal, not a
+calibrated error bar, which is how pairwise difference regression treats the
+same quantity~\cite{tynes2021pairwise}.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{figures/sfig_censored_accuracy_by_delta.pdf}
-\caption{\textbf{Accuracy on censored pairs against the size of the true
-difference.} Out-of-range $R_2^{\text{test}}$ pairs---those with at least one
-endpoint at an assay bound---over the four sources below $1{,}000$ peptides,
-pooled across the 10 splits, one panel per backbone on a shared $y$ axis. Dashed
-lines score direction only, solid lines apply the strict rule; the gap between a
-mode's two lines is how often it knows the sign but will not commit to a decisive
-magnitude. Error bars, on the strict series only, are the standard error over the
-10 splits. Every censored pair is already decisive, since clipped edges with
-$|\Delta y_{ij}| \le 0.42 \log P_{\text{app}}$ are dropped when the pools are
-built, so the smallest true difference here is $0.42$ and the median is $2.21$.
-Pairs per split by bin: $206$, $228$, $366$, $367$, $393$, $674$, $454$.}
-\label{fig:si_censored_accuracy}
+\includegraphics[width=\textwidth]{figures/sfig1_error_vs_uncertainty.pdf}
+\caption{\textbf{Prediction error against anchor spread.} Absolute error against
+the anchor spread $\sigma_q$ for the $5{,}142$ test peptides with at least two
+anchors, pooled over the 10 splits, one panel per backbone on shared axes.
+Colour gives the number of peptides per hexagonal bin. Peptides with one anchor
+have no spread and are excluded, as are censored peptides, whose error is
+measured against a bound. The Spearman coefficient in each panel is computed on
+every peptide; the axes clip the $3\%$ to $5\%$ lying above $\sigma_q = 0.35$ or
+an error of $1.0 \log P_{\text{app}}$.}
+\label{fig:si_error_vs_uncertainty}
 \end{figure}
 
 \section*{Backbone settings}
