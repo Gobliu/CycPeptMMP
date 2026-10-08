@@ -67,10 +67,9 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
     r2 = source_stats(load_data("R2_test"))
     r3 = source_stats(load_data("R3_test"))
 
-    # Each panel spans only its own data, on a common 0.05 tick step so the two
-    # grids read alike without the wider-ranging R3 panel forcing an empty half
-    # onto R2. Panel a carries the five-entry legend and so takes extra top
-    # room; b needs only enough to clear its highest star.
+    # Each panel spans only its own data; the tick step adapts to the span so
+    # neither grid ends up crowded. Panel a carries the five-entry legend and so
+    # takes extra top room; b needs only enough to clear its highest star.
     limits = {k: (-_round_up(-st["gain_floor"] * 1.10, 0.05),
                   _round_up(st["gain_ceiling"] * head, 0.05))
               for k, st, head in (("r2", r2, 1.70), ("r3", r3, 1.22))}
@@ -126,7 +125,11 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
     ax.set_title(rf"{regime_label} Pair Mode Advantage Across Literature Subsets ($\Delta\mathrm{{MAE}}$)",
                  fontsize=10.5, fontweight="bold", loc="center", pad=9)
     ax.set_ylim(y_bottom, y_top)
-    ticks = np.round(np.arange(y_bottom, y_top, 0.05), 2)
+    # Step chosen to keep roughly eight labels whatever the panel spans. A
+    # common 0.05 across both would put sixteen on the wider R3 panel, where
+    # Wang's five-split error bars set the range.
+    step = 0.05 if (y_top - y_bottom) <= 0.50 else 0.10
+    ticks = np.round(np.arange(y_bottom, y_top, step), 2)
     ax.set_yticks(ticks)
     ax.set_yticklabels([f"{t:+.2f}".replace("+0.00", "0.00") for t in ticks], fontsize=8.5)
     if show_legend:
