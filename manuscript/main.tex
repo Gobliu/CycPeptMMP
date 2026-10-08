@@ -466,6 +466,46 @@ $y_{\text{test}}$ MAE, all test peptides & $0.274 \pm 0.014$ & $0.280 \pm 0.013$
 \end{tabular}
 \end{table}
 
+\section*{Where the advantage on censored pairs sits}
+
+Figure~\ref{fig:si_censored_accuracy} resolves the censored $R_2^{\text{test}}$
+pairs of the four sources below $1{,}000$ peptides by the size of the true
+difference. Both modes are scored two ways. Direction only asks for the correct
+sign and nothing else, which is how DeltaClassifier~\cite{fralish2024bounded} is
+scored: that work filters its test set by the true difference, as we do here,
+then takes plain accuracy on the class it emits, so this is the only rule under
+which a classifier and a regression model can be compared. Strict additionally
+requires the predicted shift to clear the noise floor itself,
+$|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. No classifier can be scored
+this way, because it emits a class and there is no magnitude to threshold, which
+is the point: a permeability decision needs the value rather than the ranking.
+
+The two modes separate only where the true difference is small. In the lowest
+bin, $0.42$ to $0.8 \log P_{\text{app}}$ and $206$ pairs per split, strict
+accuracy runs $63.0\%$ to $82.7\%$ for single mode against $81.3\%$ to $85.7\%$
+for pair mode, a gain of $+2.0$ to $+18.5$ points; from $1.5 \log P_{\text{app}}$
+up the two are indistinguishable under either rule. The vertical distance between
+a mode's two lines is how often it recovers the sign but will not commit to a
+usable magnitude: $12.8\%$ to $30.4\%$ for single mode in that bin, against
+$10.8\%$ to $15.6\%$ for pair mode.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/sfig_censored_accuracy_by_delta.pdf}
+\caption{\textbf{Accuracy on censored pairs against the size of the true
+difference.} Out-of-range $R_2^{\text{test}}$ pairs---those with at least one
+endpoint at an assay bound---over the four sources below $1{,}000$ peptides,
+pooled across the 10 splits, one panel per backbone on a shared $y$ axis. Dashed
+lines score direction only, solid lines apply the strict rule; the gap between a
+mode's two lines is how often it knows the sign but will not commit to a decisive
+magnitude. Error bars, on the strict series only, are the standard error over the
+10 splits. Every censored pair is already decisive, since clipped edges with
+$|\Delta y_{ij}| \le 0.42 \log P_{\text{app}}$ are dropped when the pools are
+built, so the smallest true difference here is $0.42$ and the median is $2.21$.
+Pairs per split by bin: $206$, $228$, $366$, $367$, $393$, $674$, $454$.}
+\label{fig:si_censored_accuracy}
+\end{figure}
+
 \section*{Backbone settings}
 
 \begin{table}[htbp]

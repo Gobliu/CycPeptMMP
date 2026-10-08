@@ -1,4 +1,4 @@
-"""Direction-only accuracy against the true difference, on censored pairs.
+"""Accuracy against the true difference, on censored pairs, under two rules.
 
 Covers the four sources below 1,000 peptides and the out-of-range
 R2_test pairs only -- those with at least one endpoint at an assay bound.
@@ -6,16 +6,41 @@ Every such pair already clears the decisiveness threshold: load_edge_pools
 drops clipped edges with |dy| <= 0.42 log Papp when it builds the pools, so
 the smallest true difference here is 0.424 and the median is 2.21.
 
-Accuracy is direction only: the predicted shift has the same sign as the true
-one. A prediction inside the noise dead zone still counts as correct, which is
-the looser of the two rules -- the strict rule also demands |pred| > 0.42.
+Two rules, because they answer different questions.
 
-The curve answers where the two modes separate. Both are near chance at the
-smallest differences and saturate above about 2 log Papp, so any advantage has
-to come from the lower bins, which hold a quarter of the pairs.
+Direction only asks for the right sign and nothing else. That is how
+DeltaClassifier is scored: it filters its test set by the true difference, as
+this figure does, then takes plain accuracy on the class it emits. It is the
+only rule on which a classifier and a regression model can be compared at all.
+
+Strict also asks the predicted shift to clear the noise floor itself,
+|pred| > 0.42 log Papp. A classifier cannot be scored this way, since it emits
+a class and there is no magnitude to threshold -- which is the point:
+permeability needs the value, not the ranking. The gap between the two lines of
+one colour is how often that mode knows the sign but will not commit to a
+usable magnitude.
+
+Both modes separate only at the small differences. In the lowest bin, single
+mode scores 63 to 83 percent strict and pair mode 81 to 86; from 1.5 log Papp
+up the two are indistinguishable under either rule.
 
 One panel per backbone, all on one y axis so the levels compare directly.
-Error bars are the standard error of the ten per-split accuracies.
+
+Two rules, because they answer different questions. Direction only asks for the
+right sign and nothing more. It is the rule DeltaClassifier is scored under:
+that model filters its test set by the true difference, as we do here, and then
+takes plain accuracy on the class it emits. It is therefore the only rule on
+which a classifier and a regression model can be compared at all.
+
+Strict also asks the predicted shift to clear the noise floor itself,
+|pred| > 0.42 log Papp. No classifier can be scored this way -- it emits a
+class, so there is no magnitude to threshold -- which is the point: permeability
+needs the value, not the ranking, and this rule tests whether the value is
+usable. The gap between the two lines of one colour is how often that mode knows
+the sign but will not commit.
+
+Error bars, on the strict series only, are the standard error of the ten
+per-split accuracies.
 
 Saves manuscript/figures/sfig_censored_accuracy_by_delta.{png,pdf} and the same
 under figs/.
@@ -45,6 +70,8 @@ _SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
 _EDGES = np.array([0.42, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.3])  # log Papp
 _SINGLE_COLOUR = "#D55E00"
 _PAIR_COLOUR = "#0072B2"
+_TAU = 0.21   # PAMPA_norm; the same 0.42 log Papp the Methods quote
+_RULE = {False: "direction only", True: "strict"}
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -75,15 +102,21 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                              layout="constrained")
     axes, spare = grid.ravel()[:len(_BACKBONE_INFO)], grid.ravel()[-1]
     for ax, (name, full, _, _, _, _) in zip(axes, _BACKBONE_INFO):
-        for mode, colour, marker, face, label in (
-                ("single", _SINGLE_COLOUR, "o", "white", "single mode"),
-                ("pair", _PAIR_COLOUR, "s", _PAIR_COLOUR, "pair mode")):
-            cells = [accuracy(errors[name], mode, lo, hi) for lo, hi in bins]
-            ax.errorbar(centres, [c["mean"] for c in cells],
-                        yerr=[c["sem"] for c in cells], color=colour, marker=marker,
-                        markersize=5.0, linewidth=1.5, markerfacecolor=face,
-                        markeredgecolor=colour, markeredgewidth=1.0, capsize=0.0,
-                        elinewidth=1.0, zorder=5, label=label)
+        for mode, colour, marker, face in (
+                ("single", _SINGLE_COLOUR, "o", "white"),
+                ("pair", _PAIR_COLOUR, "s", _PAIR_COLOUR)):
+            for strict, style, width, size in ((False, "--", 1.0, 3.0),
+                                               (True, "-", 1.6, 4.8)):
+                cells = [accuracy(errors[name], mode, lo, hi, strict)
+                         for lo, hi in bins]
+                ax.errorbar(centres, [c["mean"] for c in cells],
+                            yerr=[c["sem"] for c in cells] if strict else None,
+                            color=colour, linestyle=style, linewidth=width,
+                            marker=marker, markersize=size, markerfacecolor=face,
+                            markeredgecolor=colour, markeredgewidth=0.9,
+                            capsize=0.0, elinewidth=1.0, alpha=1.0 if strict else 0.7,
+                            zorder=5 if strict else 4,
+                            label=f"{mode} mode, {_RULE[strict]}")
         ax.set_title(full, fontsize=9.0, pad=4, color="#333333")
         ticks = np.arange(0.5, 3.3, 0.5)
         ax.set_xticks(ticks)
@@ -92,10 +125,10 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
         _style(ax)
     handles, labels = axes[0].get_legend_handles_labels()
     spare.axis("off")
-    spare.legend(handles, labels, frameon=False, loc="center", handlelength=1.6,
-                 labelspacing=0.5, borderpad=0.2, numpoints=1, fontsize=9.0)
+    spare.legend(handles, labels, frameon=False, loc="center", handlelength=2.0,
+                 labelspacing=0.5, borderpad=0.2, numpoints=1, fontsize=8.0)
     for ax in (axes[0], axes[3]):
-        ax.set_ylabel("direction-only accuracy (%)", fontsize=9.0)
+        ax.set_ylabel("accuracy (%)", fontsize=9.0)
     counts = ", ".join(f"{c['n'] // 10:,}" for c in
                        [accuracy(errors[_BACKBONE_INFO[0][0]], "pair", lo, hi)
                         for lo, hi in bins])
@@ -108,10 +141,19 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     print(f"saved {out_png}\nsaved {out_pdf}")
 
 
-def accuracy(errors: pd.DataFrame, mode: str, low: float, high: float) -> dict:
-    """Pooled direction-only accuracy in one |dy| bin."""
+def accuracy(errors: pd.DataFrame, mode: str, low: float, high: float,
+             strict: bool = False) -> dict:
+    """Pooled accuracy in one |dy| bin, direction only or strict.
+
+    Direction only asks for the right sign. Strict also asks the predicted
+    shift to clear the noise floor itself, |pred| > 0.42 log Papp, so a
+    prediction that leans the right way but will not commit to a decisive
+    magnitude counts as wrong.
+    """
     cell = errors[(errors.abs_dy >= low) & (errors.abs_dy < high)]
     correct = np.sign(cell[mode]) == np.sign(cell.true)
+    if strict:
+        correct &= np.abs(cell[mode]) > _TAU
     by_split = 100 * correct.groupby(cell.split).mean()
     return {"mean": 100 * correct.mean(),
             "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
