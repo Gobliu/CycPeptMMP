@@ -332,25 +332,6 @@ From the predicted difference we can convert to a prediction of each peptide's a
 
 
 
-\subsection*{Ablation: Pairing Scope and Degree-Balanced Sampling}
-
-% TODO [pairing and sampling ablation]:
-%   1. Pairing scope: 4-axis mutation graph edges (d <= 3) vs. arbitrary same-source pairs (all_pairs).
-%      - In Chemprop, restricting pairs to matched mutation edges improves small-source R2_test MAE
-%        from 0.1254 (all_pairs) to 0.1208 (graph_edges). Arbitrary pairing introduces large scaffold
-%        jumps that distract from local lead-optimization operators.
-%   2. Batch sampling: node-uniform anchor cycling vs. edge-uniform sampling.
-%      - In Chemprop, node-uniform sampling outperforms edge-uniform sampling (0.1208 vs. 0.1306 on small sources).
-%      - In GIN-VN, node-uniform similarly improves small-source MAE (0.1410 vs. 0.1493).
-%      - Why: Edge-uniform sampling severely over-represents dense hubs/sources (Furukawa, Townsend),
-%        starving sparse series (Wang, Naylor, Taechalert.) of gradient updates. Node-uniform anchor
-%        cycling ensures every training peptide receives equal per-epoch representation.
-%   Experiments:
-%     experiments/pair_chemprop2d_all_pairs_7sources_h1024_cos1000
-%     experiments/pair_chemprop2d_edge_uniform_7sources_h1024_cos1000
-%     experiments/pair_gin_vn_edge_uniform_7sources_h1024_cos1000
-\textit{[To be added: Ablation analysis comparing the 4-axis mutation graph against unconstrained all-pairs pairing, and evaluating node-uniform anchor cycling versus edge-uniform batch sampling.]}
-
 \section*{Discussion}
 
 In this study, we developed MacroMMP to formalize cyclic peptide lead optimization across an interpretable 4-axis mutation graph ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Across 5,426 cyclic peptides and five diverse GNN backbones over 10 independent random splits, our benchmark demonstrates that pairwise difference learning consistently outperforms single-molecule regression on small lead-optimization series ($N < 1{,}000$), reducing MAE by up to $0.060 \log P_{\text{app}}$ on multi-anchor candidate reconstruction, while direct single-molecule mapping takes the lead on large, dense datasets ($N \approx 3{,}000$) in four of the five backbones. Furthermore, by maintaining continuous regression with a leaky censored loss rather than discarding magnitude into binary classification, MacroMMP successfully resolves subtle directional shifts near assay detection limits while delivering well-calibrated epistemic uncertainty estimates directly from multi-anchor consensus spread.
