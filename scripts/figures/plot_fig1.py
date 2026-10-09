@@ -347,7 +347,7 @@ def build_master_fig1(
     fig = plt.figure(figsize=(width_in, height_in))
     # Use the full column width: matplotlib's default subplot margins would waste ~40 mm
     # of the 180 mm, leaving the content padded with white instead of filling the column.
-    gs = fig.add_gridspec(1, 2, width_ratios=[1.08, 1.0], wspace=0.10,
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.08, 1.0], wspace=0.20,
                           left=0.005, right=0.995, bottom=0.01, top=0.99)
 
     ax_a = fig.add_subplot(gs[0, 0])
@@ -357,7 +357,9 @@ def build_master_fig1(
     render_panel_b(ax_b, df)
 
     letter_kwargs = dict(fontsize=_FONT_PT["panel_letter"], fontweight="bold", va="top", ha="right")
-    ax_a.text(-0.02, 1.03, "a", transform=ax_a.transAxes, **letter_kwargs)
+    # Flush with the axes, not 0.02 outside it: the offset plus the glyph width put
+    # 3.6 mm of ink left of the column edge, which is what capped wspace at 0.13.
+    ax_a.text(0.0, 1.03, "a", transform=ax_a.transAxes, **letter_kwargs)
     ax_b.text(-0.14, 1.03, "b", transform=ax_b.transAxes, **letter_kwargs)
 
     # Panel A holds an equal aspect (imshow), so its axes box is shrunk to the schematic's
@@ -399,6 +401,16 @@ def build_master_fig1(
 
     png_path = out_path.with_suffix(".png")
     fig.savefig(png_path, dpi=companion_png_dpi, bbox_inches=save_bbox, facecolor="white")
+
+    # main.tex includes manuscript/figures/, so writing only to figs/ leaves the
+    # compiled manuscript showing a stale figure with no visible error. The other
+    # figure scripts write both directories for the same reason.
+    mirror_dir = _REPO_ROOT / "manuscript" / "figures"
+    mirror_dir.mkdir(parents=True, exist_ok=True)
+    for src in (out_path, png_path):
+        fig.savefig(mirror_dir / src.name,
+                    dpi=bitmap_dpi if src is out_path else companion_png_dpi,
+                    bbox_inches=save_bbox, facecolor="white")
     plt.close(fig)
 
     saved_h_mm = save_bbox.height * _MM_PER_INCH

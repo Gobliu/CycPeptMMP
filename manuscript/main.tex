@@ -125,7 +125,7 @@ A valid matched pair requires: (1) the same source; (2) the same sequence length
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile ($\log P_{\text{app}}^{\text{norm}}$), and each group is split 80/10/10 and rounded separately, giving 4{,}338 / 541 / 547 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes~\cite{tynes2021pairwise}:
+We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile ($\log P_{\text{app}}^{\text{norm}}$), and each group is split 80/10/10 and rounded separately, giving 4{,}338 / 541 / 547 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
@@ -184,7 +184,7 @@ where the censored residual $r_i$ is defined as:
 %   afterwards at 245-255, so it drops censored edges from R2_test and R3_test too
 %   -- same scope as theirs. To earn that sentence the filter must move after
 %   bucketing, which changes every pair-mode test number and means rerunning.
-In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a censored $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a clamped $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
 \end{equation}
@@ -306,20 +306,20 @@ We further break down the $d = 1$ pairs to compare the two modes' performance on
 \label{fig:fig4_distance_axis}
 \end{figure*}
 
-\subsection*{Navigating Assay Detection Limits: Performance on Censored Data}
-Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with censored data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the censored data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with censored pairs. As described in Methods, we filter out censored MMPs with $|\Delta y_{ij}| < 0.42 \log P_{\text{app}}$, because for those pairs it is hard to tell which anchor is more permeable given the measurement variation. We binned the measured $\Delta y$ into seven bins and measured two kinds of accuracy separately. One is direction only, $\Delta y_{ij} \cdot \Delta \hat{y}_{ij} > 0$, and a stricter one additionally checks that the predicted difference remains decisive, $|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard, especially in the hardest bin, $0.42$ to $0.8 \log P_{\text{app}}$, where single mode falls to $63.0\%$ to $82.7\%$. Pair mode shows a clear advantage there, achieving $81.3\%$ to $85.7\%$.                                                                                  
+\subsection*{Navigating Assay Detection Limits: Performance on Clamped Data}
+Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with clamped data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the clamped data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with clamped pairs. As described in Methods, we filter out clamped MMPs with $|\Delta y_{ij}| < 0.42 \log P_{\text{app}}$, because for those pairs it is hard to tell which anchor is more permeable given the measurement variation. We binned the measured $\Delta y$ into seven bins and measured two kinds of accuracy separately. One is direction only, $\Delta y_{ij} \cdot \Delta \hat{y}_{ij} > 0$, and a stricter one additionally checks that the predicted difference remains decisive, $|\Delta \hat{y}_{ij}| > 0.42 \log P_{\text{app}}$. With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard, especially in the hardest bin, $0.42$ to $0.8 \log P_{\text{app}}$, where single mode falls to $63.0\%$ to $82.7\%$. Pair mode shows a clear advantage there, achieving $81.3\%$ to $85.7\%$.                                                                                  
 
 \begin{figure*}[tp]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
-\caption{\textbf{Accuracy on censored pairs against the size of the true
+\caption{\textbf{Accuracy on clamped pairs against the size of the true
 difference.} Out-of-range $R_2^{\text{test}}$ pairs---those with at least one
 endpoint at an assay bound---over the four sources below $1{,}000$ peptides,
 pooled across the 10 splits, one panel per backbone on a shared $y$ axis. Dashed
 lines score direction only, solid lines apply the strict rule; the gap between a
 mode's two lines is how often it knows the sign but will not commit to a decisive
 magnitude. Error bars, on the strict series only, are the standard error over the
-10 splits. Every censored pair is already decisive, since clipped edges with
+10 splits. Every clamped pair is already decisive, since clipped edges with
 $|\Delta y_{ij}| \le 0.42 \log P_{\text{app}}$ are dropped when the pools are
 built, so the smallest true difference here is $0.42$ and the median is $2.21$.
 Pairs per split by bin: $206$, $228$, $366$, $367$, $393$, $674$, $454$.}
@@ -466,7 +466,7 @@ same quantity~\cite{tynes2021pairwise}.
 the anchor spread $\sigma_q$ for the $5{,}142$ test peptides with at least two
 anchors, pooled over the 10 splits, one panel per backbone on shared axes.
 Colour gives the number of peptides per hexagonal bin. Peptides with one anchor
-have no spread and are excluded, as are censored peptides, whose error is
+have no spread and are excluded, as are clamped peptides, whose error is
 measured against a bound. The Spearman coefficient in each panel is computed on
 every peptide; the axes clip the $3\%$ to $5\%$ lying above $\sigma_q = 0.35$ or
 an error of $1.0 \log P_{\text{app}}$.}
