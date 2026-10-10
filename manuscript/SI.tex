@@ -30,22 +30,14 @@
 
 \maketitle
 
-\section*{Single versus pair mode, by source}
+\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs and test peptides, by source}
 
-Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, five backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the source-averaged MAE of the group; All test pairs and All test peptides are the MAE over every test pair or peptide. Sources are ordered by size, smallest first.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs, by source.} Each pair joins a training peptide, whose measured value is known, to an unseen test peptide. Pair mode predicts the difference directly; single mode subtracts its prediction for the test peptide from the anchor's measured value, so its error on a pair equals its error on the test peptide.}
-\label{tab:si_r2_by_source}
-\input{tables/si_r2_by_source.tex}
-\end{table}
+Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} report performance across all seven individual sources for unanchored $R_3^{\text{test}}$ pairs and individual test peptides ($y_{\text{test}}$), complementing the main-text benchmark on $R_2^{\text{test}}$ pairs. Both tables share the same conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, with the mean over the 10 random splits on the first line and the standard deviation on the second across five backbones in single and pair mode. Bold indicates the better mode where a two-sided paired Wilcoxon signed-rank test over the splits yields $p < 0.05$. Sources are ordered by peptide count from smallest to largest.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits, one or two pairs each, so its row is over those five splits, its paired test cannot reach $p < 0.05$, and it drops out of the Small sources mean in the other five splits. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits (one or two pairs each), so its row is evaluated over those five splits and its paired test cannot reach $p < 0.05$. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
 \label{tab:si_r3_by_source}
 \input{tables/si_r3_by_source.tex}
 \end{table}

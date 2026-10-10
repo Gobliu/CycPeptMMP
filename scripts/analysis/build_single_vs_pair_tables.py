@@ -83,6 +83,7 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
         (r"$R_3^{\text{test}}$ pairs: both peptides unseen", maes["r3"], ALL_LABELS["r3"]),
         (r"Test peptides: one value per peptide, anchor-averaged in pair mode", maes["ytest"], ALL_LABELS["ytest"]),
     ]
+    write(out_dir / "table2_r2_by_source.tex", by_source_table(maes["r2"], ALL_LABELS["r2"]))
     write(out_dir / "single_vs_pair_summary.tex", summary_table(summary_blocks))
     for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
         write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
@@ -103,15 +104,10 @@ def summary_table(blocks: list) -> str:
 
 
 def by_source_table(mae: pd.DataFrame, all_label: str) -> str:
-    """Each small source, their mean, each large source, their mean, then all test data."""
+    """Each source running smallest to largest, then all test data."""
     lines = table_header() + [r"\midrule"]
-    for key, label in SMALL:
+    for key, label in SMALL + LARGE:
         lines += row(label, "", source_vectors(mae, key))
-    lines += [r"\midrule"] + row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
-    lines += [r"\midrule"]
-    for key, label in LARGE:
-        lines += row(label, "", source_vectors(mae, key))
-    lines += [r"\midrule"] + row(LARGE_LABEL, LARGE_NOTE, group_vectors(mae, [k for k, _ in LARGE]))
     lines += [r"\midrule"] + row(all_label, "", source_vectors(mae, "all"))
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"

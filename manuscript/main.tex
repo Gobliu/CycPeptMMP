@@ -235,7 +235,7 @@ We therefore sample pairs so that a source's exposure follows its peptide count,
 %   The arm that tests this paragraph's claim -- how you draw from a fixed pool -- is
 %   edge-uniform: config/sweeps/pair_2d_chemprop_edge_uniform_h1024_cos1000.yaml and
 %   pair_2d_gin_vn_edge_uniform_h1024.yaml. Name edge-uniform first, all-pairs second.
-Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table S4.
+Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table~\ref{tab:si_all_pairs}.
 
 \subsection*{Training and Implementation Details}
 
@@ -245,7 +245,7 @@ Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tyn
 %   training seed (42, every split), library versions (PyTorch 2.10, Chemprop 2.2.3,
 %   PyTorch Geometric 2.7, RDKit 2026.03) and the reference-implementation cites
 %   graff2025chempropv2, hu2020ogb, fey2019pyg, li2021dgllifesci.
-All backbones share one optimization schedule: Adam, with the learning rate warmed up over 2 epochs, then decayed on a cosine curve to its lower bound at epoch 1,000 and held there. Training runs for at most 5,000 epochs. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss then fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. The remaining hyperparameters follow each backbone's default settings. Learning rates also follow the defaults, except for GraphGPS and AttentiveFP, which use a peak of $3 \times 10^{-4}$ rather than $10^{-3}$: at the higher rate AttentiveFP converges early to a worse optimum, losing on 9 of the 10 splits. Supplementary Table S5 gives the details.
+All backbones share one optimization schedule: Adam, with the learning rate warmed up over 2 epochs, then decayed on a cosine curve to its lower bound at epoch 1,000 and held there. Training runs for at most 5,000 epochs. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss then fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. The remaining hyperparameters follow each backbone's default settings. Learning rates also follow the defaults, except for GraphGPS and AttentiveFP, which use a peak of $3 \times 10^{-4}$ rather than $10^{-3}$: at the higher rate AttentiveFP converges early to a worse optimum, losing on 9 of the 10 splits. Supplementary Table~\ref{tab:si_backbone_settings} gives the details.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -264,9 +264,7 @@ At the peptide level, single mode predicts a peptide directly. Pair mode reaches
 
 \subsection*{Statistical Analysis}
 
-To evaluate model performance across heterogeneous sources, we report both pair-weighted (micro-averaged) and source-weighted (macro-averaged) mean absolute errors. The pair-weighted MAE pools all in-range test pairs equally across the dataset. To prevent the largest sources from dominating the aggregate error, we also report the macro-averaged MAE across small sources ($N < 1{,}000$), weighting each source equally (Table~\ref{tab:single_vs_pair_summary}).
-
-To measure whether pair mode statistically outperforms single mode, we averaged all five backbone MAEs within a split to give one value per source. The mean and the error bar are then computed over those 10 values. Single and pair mode are compared with a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, and $p < 0.05$ is reported as significant. To resolve the comparison by backbone, we instead take one backbone's single-minus-pair MAE on each split: the marker is the mean of those 10 values, the error bar their standard error, and the star the same Wilcoxon test applied to them, as shown in Figure~\ref{fig:fig3_scaling}.          
+To evaluate statistical significance, single and pair modes are compared per backbone using a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, with $p < 0.05$ reported as significant. In Figure~\ref{fig:fig3_scaling}, markers show the mean single-minus-pair MAE across the 10 splits for each backbone, error bars indicate the standard error of the mean, and stars denote statistical significance.          
 
 When resolving performance by mutation distance, single-step pairs differ less in permeability than three-step pairs, so a raw comparison across distances is confounded by the magnitude of the difference. We therefore standardize to a common $|\Delta y|$ distribution: the in-range test pairs entering the comparison are binned into 20 quantile bins of $|\Delta y|$, each mode's MAE is computed within every bin at each distance, and the bin-level values are recombined for all three distances using one common set of weights, the $|\Delta y|$ distribution of those pooled pairs. Each distance is then scored on the same $|\Delta y|$ distribution, so a difference between them cannot be composition. Distances are compared with the same two-sided paired Wilcoxon signed-rank test over the 10 splits.
 
@@ -274,17 +272,17 @@ When resolving performance by mutation distance, single-step pairs differ less i
 
 \subsection*{Pair Mode Wins on Small Sources, Single Mode on Large}
 
-We first compared the two modes over all in-range test pairs (Table~\ref{tab:single_vs_pair_summary}, All test pairs). Pair mode is trained directly on $\Delta y$, yet this does not pay off: single mode is ahead or on par in both regimes, the one exception being PNA in $R_3^{\text{test}}$. Error in $R_3^{\text{test}}$ is higher than in $R_2^{\text{test}}$ throughout, as expected. In $R_2^{\text{test}}$, single mode directly uses the measured value of the anchor peptide in the training set. For pair mode in $R_2^{\text{test}}$, although the measured value cannot be used directly, the anchor has already been seen by the model, making the prediction somewhat easier.
+We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}), as well as $R_3^{\text{test}}$ pairs and individual test peptides (Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}). Over all test pairs, pair mode is trained directly on $\Delta y$, yet this does not pay off in aggregate: single mode is ahead or on par in both regimes, the one exception being PNA in $R_3^{\text{test}}$. Error in $R_3^{\text{test}}$ is higher than in $R_2^{\text{test}}$ throughout, as expected. In $R_2^{\text{test}}$, single mode directly uses the measured value of the anchor peptide in the training set. For pair mode in $R_2^{\text{test}}$, although the measured value cannot be used directly, the anchor has already been seen by the model, making the prediction somewhat easier.
 
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test pairs and test peptides, across 10 random splits.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. The three blocks score the same models three ways. $R_2^{\text{test}}$ and $R_3^{\text{test}}$ score one prediction per matched pair, as defined in the Methods. The test-peptide block scores one value per peptide, which pair mode obtains by averaging the estimates from all of the peptide's training anchors. Small sources is the source-averaged MAE of Taechalert., Naylor, Wang, Faris and Furukawa; Wang has in-range $R_3^{\text{test}}$ pairs in only 5 of the 10 splits and is excluded from the $R_3^{\text{test}}$ row, which averages the other four. All test pairs and All test peptides are the MAE over every test pair or peptide. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the 10 splits gives $p < 0.05$. Every source is shown separately in Supplementary Tables S1--S3.}
-\label{tab:single_vs_pair_summary}
-\input{tables/single_vs_pair_summary.tex}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs across 10 random splits, by source.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. In $R_2^{\text{test}}$, each pair connects a training peptide, whose measured value is known, to an unseen test peptide. Sources are ordered from smallest to largest by peptide count. All test pairs is the MAE pooled over all test pairs across splits. Bold indicates the better mode where a two-sided paired Wilcoxon signed-rank test over the 10 splits yields $p < 0.05$. Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}.}
+\label{tab:table2_r2_by_source}
+\input{tables/table2_r2_by_source.tex}
 \end{table*}
 
-The all-test-pairs average hides a strong dependence on source size. The three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs. Hence, that average is dominated by the two modes' performance on the largest sources. As shown in Figure~\ref{fig:fig3_scaling} and Supplementary Tables S1 and S2, we examined each mode's performance per source. Pair mode wins over single mode on four sources, with three and two reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026pairwise}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.27$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
+The all-test-pairs average hides a strong dependence on source size. The three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs. Hence, that aggregate is dominated by the two modes' performance on the largest sources. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}, and Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}), pair mode wins over single mode on four sources, with three and two reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026pairwise}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.27$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
 
 \begin{figure*}[tp]
 \centering
@@ -396,22 +394,14 @@ A key limitation of the present framework is its reliance on 2D molecular graphs
     {\large \textbf{Resolving Macrocyclic Peptide Permeability Landscapes and Lead Optimization via Matched Molecular Pairs}}\\[2em]
 \end{center}
 
-\section*{Single versus pair mode, by source}
+\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs and test peptides, by source}
 
-Tables~\ref{tab:si_r2_by_source}--\ref{tab:si_ytest_by_source} give every source separately for the three blocks of the main-text summary table. All three share its conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, the mean over the 10 random splits on the first line of each row and the standard deviation on the second, five backbones with single and pair mode under each. The better mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits gives $p < 0.05$. Small sources and Large sources are the source-averaged MAE of the group; All test pairs and All test peptides are the MAE over every test pair or peptide. Sources are ordered by size, smallest first.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs, by source.} Each pair joins a training peptide, whose measured value is known, to an unseen test peptide. Pair mode predicts the difference directly; single mode subtracts its prediction for the test peptide from the anchor's measured value, so its error on a pair equals its error on the test peptide.}
-\label{tab:si_r2_by_source}
-\input{tables/si_r2_by_source.tex}
-\end{table}
+Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} report performance across all seven individual sources for unanchored $R_3^{\text{test}}$ pairs and individual test peptides ($y_{\text{test}}$), complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}). Both tables share the same conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, with the mean over the 10 random splits on the first line and the standard deviation on the second across five backbones in single and pair mode. Bold indicates the better mode where a two-sided paired Wilcoxon signed-rank test over the splits yields $p < 0.05$. Sources are ordered by peptide count from smallest to largest.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits, one or two pairs each, so its row is over those five splits, its paired test cannot reach $p < 0.05$, and it drops out of the Small sources mean in the other five splits. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits (one or two pairs each), so its row is evaluated over those five splits and its paired test cannot reach $p < 0.05$. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
 \label{tab:si_r3_by_source}
 \input{tables/si_r3_by_source.tex}
 \end{table}
