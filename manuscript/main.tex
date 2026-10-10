@@ -57,31 +57,31 @@ To reduce that experimental burden, deep learning techniques to predict cyclic p
 
 The two problems above can be mitigated by difference learning on matched molecular pairs (MMPs): directly predicting the property difference between two closely related molecules rather than each value on its own. We refer to these two settings as pair mode and single mode. Medicinal chemists have long used MMPs to analyze how localized structural transformations alter physical properties~\cite{kenny2005matched,hussain2010mmp,dossetter2013mmpa}. In the past five years, machine learning models have been trained to predict that difference~\cite{tynes2021pairwise,zhang2023siamese,fralish2023deepdelta,feng2024actfound,belaid2024weighted,zadorozhny2025sqrdl,fan2026molruleloss,fralish2026review}.
 
-To our knowledge, all of these pairwise studies focus on small molecules or proteins. Pairing is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source. Difference learning on MMPs has not been applied to cyclic peptides, and the conventional pairing approaches do not transfer: Hussain--Rea fragmentation~\cite{hussain2010mmp} cuts only single bonds outside a ring, so it cannot represent changes in the macrocyclic backbone. Similarity-based pairing~\cite{zhang2023siamese} compares fingerprints, which count the fragments a molecule contains but not where they sit in the ring, so two peptides with the same residues in a different order look almost the same.
+To our knowledge, all these difference learning studies focus on small molecules or proteins, none applied to cyclic peptides. The conventional pairing approaches do not transfer: Hussain--Rea fragmentation~\cite{hussain2010mmp} cuts only single bonds outside a ring, so it cannot represent changes in the macrocyclic backbone. Similarity-based pairing~\cite{zhang2023siamese} compares fingerprints, which count the fragments a molecule contains but not where they sit in the ring, so two peptides with the same residues in a different order look almost the same. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
 
-In this study, we explored the application of MMPs to cyclic peptides. First, we proposed a pairing rule matching the chemical modifications used to improve permeability. Viewing each peptide as a node and each pairing as an edge, we constructed 10 disjoint graphs over the peptides from seven sources curated in CycPeptMPDB~\cite{li2023cycpeptmpdb}. Second, because the number of peptides per source varies widely, from 50 to 2,960, we designed a sampler that makes the two modes comparable source by source. Third, over five well-established network backbones and 10 random splits, we systematically compared single and pair modes across different source sizes, graph densities, and chemical modifications, evaluating their performance on pairwise differences as well as downstream lead-optimization tasks.
+In this study, we explored the application of MMPs to cyclic peptides. First, we proposed a pairing rule matching the chemical modifications used to improve permeability. Viewing each peptide as a node and each pairing as an edge, we constructed 10 disjoint graphs over the peptides from seven sources curated in CycPeptMPDB~\cite{li2023cycpeptmpdb}. Second, because the number of peptides per source varies widely, from 50 to 2,960, we designed a sampler that makes the two modes comparable source by source. Third, we trained both modes over five well-established network backbones and 10 random splits. Lastly, we systematically compared single and pair modes across different source sizes, graph densities, and chemical modifications, evaluating their performance on pairwise differences as well as downstream lead-optimization tasks.
 
 \section*{Methods}
 
 \subsection*{Dataset Curation and Pre-processing}
-We screened all sources curated by CycPeptMPDB~\cite{li2023cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is around $1.7 \log P_{\text{app}}$, significantly higher than the general intra-report variability of PAMPA measurements in CycPeptMPDB~\cite{liu2025benchmark}. Eventually, seven sources were selected based on this standard~\cite{townsend2020passive, kelly2021lariat, furukawa2016peptomer, faris2024saddle, wang2015islands, naylor2018lpe, taechalertpaisarn2022aminoacid}, with further details provided in Table~\ref{tab:dataset_summary}.
+We screened all sources curated by CycPeptMPDB~\cite{li2023cycpeptmpdb} from the literature and selected those with at least 50 peptides of the same peptide length, except Koch et al.~\cite{koch2024chromatographic}. Koch et al.~\cite{koch2024chromatographic} was excluded because it contains many peptides measured more than once, and the measurement variability is abnormally high, xx times higher than average intra-report variability of the rest PAMPA measurements in CycPeptMPDB~\cite{liu2025benchmark}. Eventually, seven sources were selected based on this standard~\cite{townsend2020passive, kelly2021lariat, furukawa2016peptomer, faris2024saddle, wang2015islands, naylor2018lpe, taechalertpaisarn2022aminoacid}, with further details provided in Table~\ref{tab:dataset_summary}.
 
-Duplicates were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
+Peptides with more than one measurement is denoted as duplcate peptides, which were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-Following our previous benchmark~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale:
+Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale:
 \begin{align}
     y \; =\; \log P_{\text{app}}^{\text{norm}}
       \; & =\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
       \;\in\; [-1, 1] \\
     \Delta y_{ij} \;&=\; y_i - y_j \;\in\; [-2, 2]
 \end{align}
-so one normalized unit corresponds to two $\log P_{\text{app}}$ units. Cl
+so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the position-$n$ threonine side chain onto residue 10; L1--L4 are the original series names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
+\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10; L1--L4 are the original library names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -90,7 +90,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units. Cl
 Taechalert.~\cite{taechalertpaisarn2022aminoacid} & 6 & Circular & 50 & 885 & 17.7\\
 Naylor~\cite{naylor2018lpe} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015islands} & 6 & Circular & 62 & 173 & 2.8\\
-Faris~\cite{faris2024saddle} & 9 & Circular, side-chain closure & 234 & 4{,}433 & 18.9\\
+Faris~\cite{faris2024saddle} & 9 & Circular, thioether & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016peptomer} & 6 & Circular & 670 & 107{,}943 & 161.1\\
 Kelly L4~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
 Kelly L2, L3~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
@@ -105,7 +105,7 @@ Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\
 
 \subsection*{The 4-Axis Macrocyclic Mutation Graph}
 
-In cyclic peptide design, several empirical design principles and synthetic strategies have been established to improve passive membrane permeability~\cite{dougherty2019penetration,nielsen2017synthetic}. We formalize these modifications into four orthogonal \textbf{mutation axes} (Figure~\ref{fig:fig1_taxonomy}):
+We formalize these modifications into four orthogonal \textbf{mutation axes} (Figure~\ref{fig:fig1_taxonomy}):
 \begin{itemize}
     \item \textbf{$N$-methylation} (e.g., $\text{Ala} \leftrightarrow \text{MeAla}$): eliminates solvent-exposed polar hydrogen bond donors and pre-organizes shielded, low-energy conformations.
     \item \textbf{$\text{D}/\text{L}$ flip} (e.g., $\text{L-Leu} \leftrightarrow \text{D-Leu}$): inverts $\text{C}\alpha$ configuration, toggling intramolecular hydrogen-bonding networks and backbone display.
@@ -125,7 +125,7 @@ A valid matched pair requires: (1) the same source; (2) the same sequence length
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile ($\log P_{\text{app}}^{\text{norm}}$), and each group is split 80/10/10 and rounded separately, giving 4{,}338 / 541 / 547 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
+We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in ration 8/1/1 and rounded separately, giving 4{,}338 / 541 / 547 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
@@ -134,14 +134,14 @@ We evaluate all models across 10 independent random splits with different random
 
 \subsection*{Model Architecture: Single and Pair Modes}
 
-Both single mode and pair mode share a modular two-part design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide $i$ to a feature vector $\mathbf{h}_i \in \mathbb{R}^d$, where $d$ is the backbone's output feature width. We evaluate five standard 2D graph backbones, so the single-versus-pair comparison does not rest on one architecture: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019dmpnn}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2019gin, gilmer2017mpnn}; AttentiveFP, a graph attention network~\cite{xiong2019attentivefp}; GraphGPS, a graph transformer with random-walk structural encodings~\cite{rampasek2022graphgps}; and PNA, which applies several neighborhood aggregators in parallel and rescales each by node degree~\cite{corso2020pna}. Every backbone reads a 2D molecular graph built from SMILES with RDKit~\cite{landrum2026rdkit}. Although no 3D information is used, stereochemistry (the $\text{D}/\text{L}$ flip axis) is encoded as an atom feature at each stereocenter. Hence no backbone is stereo-blind.
+Both single mode and pair mode share a two-modular design: a graph-based molecular backbone that extracts peptide features, followed by a 3-layer multi-layer perceptron (MLP) prediction head (Figure~\ref{fig:fig2_architecture}). The backbone maps any cyclic peptide to a feature vector $\mathbf{h} \in \mathbb{R}^d$, where $d$ is the backbone's output feature width. To avoid backbone bias, we compared single and pair mode on five widely used 2D graph backbones: Chemprop, a directed message-passing network (D-MPNN)~\cite{yang2019dmpnn}; GIN-VN, a graph isomorphism network with a virtual node~\cite{xu2019gin, gilmer2017mpnn}; AttentiveFP, a graph attention network~\cite{xiong2019attentivefp}; GraphGPS, a graph transformer with random-walk structural encodings~\cite{rampasek2022graphgps}; and PNA, which applies several neighborhood aggregators in parallel and rescales each by node degree~\cite{corso2020pna}. Every backbone reads a 2D molecular graph built from SMILES with RDKit~\cite{landrum2026rdkit}. Although no 3D information is used, stereochemistry (the $\text{D}/\text{L}$ flip axis) is encoded as an atom feature at each stereocenter. Hence no backbone is stereo-blind.
 
 In single mode, the backbone feature passes directly through an MLP with layer widths $d$ ($\mathbf{h}_i$) $\to 8d \to 8d \to 1$ ($\hat{y}_i$):
 \begin{equation}
     \hat{y}_i = \text{MLP}(\mathbf{h}_i)
 \end{equation}
 
-In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. The target is $\Delta y_{ij}$. The two features are concatenated into a $4d$-dimensional relational representation:
+In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. The two features are concatenated into a $4d$-dimensional relational representation:
 \begin{equation}
     \mathbf{z}_{ij} = \left[ \mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, (\mathbf{h}_i - \mathbf{h}_j) \,\|\, (\mathbf{h}_i \odot \mathbf{h}_j) \right] \in \mathbb{R}^{4d}
 \end{equation}
@@ -160,7 +160,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 
 \subsection*{Training Loss Functions}
 
-To account for assay detection limits at the normalized boundaries, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
+To account for the clamped data points, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
 
 In single mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch $\mathcal{B}$ of peptides, the loss is:
 \begin{equation}
