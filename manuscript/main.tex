@@ -277,7 +277,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table*}[t]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs across 10 random splits, by source.} Mean absolute error on in-range data in $\log P_{\text{app}}$ units; each row gives the mean over the 10 splits on the first line and the standard deviation on the second; lower is better. In $R_2^{\text{test}}$, each pair connects a training peptide, whose measured value is known, to an unseen test peptide. Sources are ordered from smallest to largest by peptide count. All test pairs is the MAE pooled over all test pairs across splits. Bold indicates the better mode where a two-sided paired Wilcoxon signed-rank test over the 10 splits yields $p < 0.05$. Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}.}
 \label{tab:table2_r2_by_source}
 \input{tables/table2_r2_by_source.tex}
 \end{table*}
