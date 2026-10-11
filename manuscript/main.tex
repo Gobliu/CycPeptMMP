@@ -264,9 +264,9 @@ At the peptide level, single mode predicts a peptide directly. Pair mode reaches
 
 \subsection*{Statistical Analysis}
 
-To evaluate statistical significance, single and pair modes are compared per backbone using a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, with $p < 0.05$ reported as significant. In Figure~\ref{fig:fig3_scaling}, markers show the mean single-minus-pair MAE across the 10 splits for each backbone, error bars indicate the standard error of the mean, and stars denote statistical significance.          
+To evaluate statistical significance, single and pair modes are compared per backbone using a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, with $p < 0.05$ defining statistical significance. Summary values report the mean across the 10 random splits, with variability expressed as the standard error of the mean.          
 
-When resolving performance by mutation distance, single-step pairs differ less in permeability than three-step pairs, so a raw comparison across distances is confounded by the magnitude of the difference. We therefore standardize to a common $|\Delta y|$ distribution: the in-range test pairs entering the comparison are binned into 20 quantile bins of $|\Delta y|$, each mode's MAE is computed within every bin at each distance, and the bin-level values are recombined for all three distances using one common set of weights, the $|\Delta y|$ distribution of those pooled pairs. Each distance is then scored on the same $|\Delta y|$ distribution, so a difference between them cannot be composition. Distances are compared with the same two-sided paired Wilcoxon signed-rank test over the 10 splits.
+To examine prediction accuracy across mutation distances ($d \in \{1, 2, 3\}$) while considering that larger distances usually have larger $|\Delta y|$, we standardize comparisons to a common $|\Delta y|$ distribution. All in-range test pairs are partitioned into 20 equal-frequency quantile bins of $|\Delta y|$, producing narrower bins in the dense low-$|\Delta y|$ region and wider bins in the tail. Each distance's MAE is calculated within every bin, and the standardized MAE is the average across these 20 bin-level values.
 
 \section*{Results}
 
