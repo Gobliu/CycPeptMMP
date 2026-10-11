@@ -81,7 +81,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide permeability benchmark.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10; L1--L4 are the original library names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
+\caption{\textbf{Overview of the 7-source cyclic peptide dataset and mutation graph.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10; L1--L4 are the original library names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -295,14 +295,14 @@ Unexpectedly, single mode wins on the two largest sources, with statistical sign
 
 \subsection*{Accuracy Across Mutation Distances and Modification Types}
 
-Focusing on the four small sources where pair mode leads, we examined in-range $R_2^{\text{test}}$ pairs across mutation distances ($d \in \{1, 2, 3\}$). Because pairs with smaller distances typically have smaller permeability differences, we standardized comparisons to a common $|\Delta y|$ distribution (Methods). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ and declines as distance increases, indicating that pair mode is most effective when peptides are closely related. This supports the observation that Wang underperforms because its peptides are structurally more distant.
+Focusing on the four small sources where pair mode leads, we examined in-range $R_2^{\text{test}}$ pairs across mutation distances ($d \in \{1, 2, 3\}$). Because pairs with smaller distances typically have smaller permeability differences, we standardized comparisons to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ and declines as distance increases, indicating that pair mode is most effective when peptides are closely related. This supports the observation that Wang underperforms because its peptides are structurally more distant.
 
 Breaking down $d = 1$ pairs by modification type, pair mode achieves positive gains across all twenty type--backbone combinations (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few pairs in these four sources to evaluate conclusively (only 18 pairs across all 10 splits). For the remaining three types, pair mode shows consistent gains, with the strongest statistical advantage on sidechain swaps and $\text{D}/\text{L}$ flips (significant in four of five backbones, compared to two for $N$-methylation).
 
 \begin{figure*}[tp]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
-\caption{\textbf{Pair-mode gain by mutation distance and by modification type.} Single minus pair mean absolute error on in-range $R_2^{\text{test}}$ pairs, in $\log P_{\text{app}}$ units; positive favors pair mode. Both panels cover the sources below $1{,}000$ peptides less Wang, the regime where pair mode leads; every pair counts once, pooled over the 10 splits, and error bars are the standard error over the 10 splits. (\textbf{a}) By mutation distance. Each distance is standardized to a common $|\Delta y|$ distribution (Methods), so the three are scored on the same spread of true differences rather than letting single-step pairs profit from their smaller ones (mean $|\Delta y| = 0.73$, $0.86$ and $0.91$ at $d = 1$, $2$ and $3$). The gain still falls from $d = 1$ to $d = 3$ in all five backbones, by $0.005$ to $0.013$. (\textbf{b}) By modification type at $d = 1$, where one edit separates the two peptides, with the pooled pair count under each type. Pair mode gains in all twenty type--backbone combinations; a star marks a two-sided paired Wilcoxon signed-rank test over the 10 splits at $p < 0.05$. Each modification type still leans on one source---sidechain swaps are $91\%$ Furukawa, $N$-methylation entirely Furukawa, mainchain swaps entirely Faris---and mainchain swaps rest on 18 pairs, so the ordering across modification types carries less than the sign of each one.}
+\caption{\textbf{Pair-mode gain by mutation distance and modification type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units (positive favors pair mode) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). (\textbf{a}) Gain across mutation distances $d \in \{1, 2, 3\}$. Because single-step pairs naturally have smaller permeability shifts, each distance is standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods) to ensure distances are evaluated on the same spread of true differences. Error bars show the standard error across the 10 random splits. (\textbf{b}) Gain across modification types at $d = 1$ (total pair count shown beneath each label). Due to limited sample sizes in certain types (only 18 pairs for mainchain swaps), this is the only case where error bars represent the standard error across all individual pairs rather than across splits. Stars mark $p < 0.05$ from a two-sided paired Wilcoxon signed-rank test across pairs.}
 \label{fig:fig4_distance_axis}
 \end{figure*}
 
@@ -312,17 +312,7 @@ Datasets collected from wet-lab experiments usually contain some data that fall 
 \begin{figure*}[tp]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
-\caption{\textbf{Accuracy on clamped pairs against the size of the true
-difference.} Out-of-range $R_2^{\text{test}}$ pairs---those with at least one
-endpoint at an assay bound---over the four sources below $1{,}000$ peptides,
-pooled across the 10 splits, one panel per backbone on a shared $y$ axis. Dashed
-lines score direction only, solid lines apply the strict rule; the gap between a
-mode's two lines is how often it knows the sign but will not commit to a decisive
-magnitude. Error bars, on the strict series only, are the standard error over the
-10 splits. Every clamped pair is already decisive, since clipped edges with
-$|\Delta \log P_{\text{app}}| \le 0.42$ are dropped when the pools are
-built, so the smallest true difference here is $0.42$ and the median is $2.21$.
-Pairs per split by bin: $206$, $228$, $366$, $367$, $393$, $674$, $454$.}
+\caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). Pairs with $|\Delta \log P_{\text{app}}| \le 0.42$ are discarded because differences within experimental noise cannot reliably establish which peptide is more permeable. Evaluated true differences ($0.42$ to $3.3 \log P_{\text{app}}$) are grouped into seven bins spaced at approximately $0.4 \log P_{\text{app}}$ intervals from the $0.42$ noise cutoff. One panel per backbone on a shared $y$ axis across 10 random splits. Dashed lines indicate direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error across splits.}
 \label{fig:fig5_censored}
 \end{figure*}
 
