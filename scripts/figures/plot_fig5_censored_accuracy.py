@@ -195,8 +195,8 @@ def _style(ax) -> None:
         spine.set_visible(True)
         spine.set_color("#333333")
         spine.set_linewidth(0.8)
-    ax.tick_params(direction="out", length=3.0, width=0.8, color="#333333")
-    ax.tick_params(which="minor", direction="out", length=1.8, width=0.7, color="#333333")
+    ax.tick_params(direction="in", length=3.0, width=0.8, color="#333333")
+    ax.tick_params(which="minor", direction="in", length=1.8, width=0.7, color="#333333")
 
 
 if __name__ == "__main__":

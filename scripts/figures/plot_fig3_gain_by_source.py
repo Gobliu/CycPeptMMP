@@ -226,7 +226,7 @@ def _style_axis(ax, letter: str, x, show_xticklabels: bool):
         ax.spines[spine].set_visible(True)
         ax.spines[spine].set_color("#333333")
         ax.spines[spine].set_linewidth(0.8)
-    ax.tick_params(direction="out", length=3.0, width=0.8, color="#333333")
+    ax.tick_params(direction="in", length=3.0, width=0.8, color="#333333")
 
 
 def _round_up(value: float, step: float) -> float:

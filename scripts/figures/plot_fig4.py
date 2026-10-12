@@ -104,14 +104,12 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     scatter_panel(axes[0], by_distance, [str(d) for d in _DISTANCES], legend=False,
                   connect=True, dodge=False)
     axes[0].set_xlabel("mutation distance $d$")
-    axes[0].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
 
     counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
     scatter_panel(axes[1], by_axis,
                   [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True,
                   stars=True)
     axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
-    axes[1].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
     ylabel = fig.supylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)", fontsize=10.0)
 
     for ax, letter in zip(axes, "ab"):
@@ -177,7 +175,7 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
         spine.set_visible(True)
         spine.set_color("#333333")
         spine.set_linewidth(0.8)
-    ax.tick_params(direction="out", length=3.0, width=0.8, color="#333333")
+    ax.tick_params(direction="in", length=3.0, width=0.8, color="#333333")
 
 
 def standardized(errors: pd.DataFrame, distance: int) -> dict:

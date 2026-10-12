@@ -137,7 +137,7 @@ def render_panel_a_slopes(ax: plt.Axes) -> None:
         ax.spines[spine].set_color("#333333")
         ax.spines[spine].set_linewidth(1.2)
 
-    ax.tick_params(direction="out", length=4.0, width=1.1, color="#333333")
+    ax.tick_params(direction="in", length=4.0, width=1.1, color="#333333")
     ax.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
 
@@ -175,7 +175,7 @@ def render_panel_b_scatter(ax: plt.Axes, consensus: pd.DataFrame) -> None:
         ax.spines[spine].set_color("#333333")
         ax.spines[spine].set_linewidth(1.2)
 
-    ax.tick_params(direction="out", length=4.0, width=1.1, color="#333333")
+    ax.tick_params(direction="in", length=4.0, width=1.1, color="#333333")
     ax.grid(True, linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
     ax.legend(frameon=True, facecolor="white", edgecolor="#cccccc", fontsize=9.8, loc="upper left")

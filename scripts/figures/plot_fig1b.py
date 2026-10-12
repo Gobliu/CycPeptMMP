@@ -113,7 +113,7 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
         ax.spines[spine].set_color("#333333")
         ax.spines[spine].set_linewidth(1.2)
 
-    ax.tick_params(direction="out", length=4.5, width=1.1, color="#333333")
+    ax.tick_params(direction="in", length=4.5, width=1.1, color="#333333")
     ax.grid(True, axis="y", linestyle=":", alpha=0.5, color="#888888")
     ax.set_axisbelow(True)
 
