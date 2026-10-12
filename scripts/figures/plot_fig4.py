@@ -112,13 +112,24 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                   stars=True)
     axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
     axes[1].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
-    fig.supylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)", fontsize=10.0)
+    ylabel = fig.supylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)", fontsize=10.0)
 
     for ax, letter in zip(axes, "ab"):
         ax.text(-0.02, 1.07, letter, transform=ax.transAxes, fontsize=12.0,
                 fontweight="bold", va="top")
     fig.align_xlabels(axes)
     fig.get_layout_engine().set(w_pad=0.05, h_pad=0.02, hspace=0.0, wspace=0.02)
+
+    # supylabel centres on the figure, but the x label and the two-line axis
+    # tick labels make the furniture below the panels taller than the titles
+    # above, so the figure centre sits below the panel centre. Let the layout
+    # settle, recentre the label on the panels, then freeze it.
+    fig.draw_without_rendering()
+    spans = [ax.get_position() for ax in axes]
+    panel_centre = (min(s.y0 for s in spans) + max(s.y1 for s in spans)) / 2.0
+    ylabel.set_y(panel_centre)
+    fig.set_layout_engine("none")
+
     for path in (out_png, out_pdf):
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=400, bbox_inches="tight")

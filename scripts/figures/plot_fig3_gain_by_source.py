@@ -123,9 +123,9 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
                 ax.text(xi, gain + sem + star_pad, "*", ha="center", va="center",
                         fontsize=11.0, fontweight="bold", color=col, zorder=6)
 
-    # Two lines: on one, this label is taller than the panel and runs into the
-    # panel letter above it.
-    ax.set_ylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$" + "\n" + r"($\log P_{\mathrm{app}}$)",
+    # One line, same string as Figure 4: it measures 167 pt against a 182 pt
+    # panel. A longer label overruns the panel and hits the panel letter above.
+    ax.set_ylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)",
                   fontsize=11.0, fontweight="bold", labelpad=1)
     ax.set_title(rf"{regime_label} Pair Mode Advantage Across Sources",
                  fontsize=10.5, fontweight="bold", loc="center", pad=9)
