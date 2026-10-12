@@ -8,6 +8,7 @@ import pathlib
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.patches import Ellipse
 from PIL import Image
 import numpy as np
 
@@ -45,7 +46,7 @@ def render_panel_a(ax: plt.Axes) -> None:
     c_box = [37.0, 24.5, 26.0, 26.0]
     tl_box = [2.0, 48.5, 25.5, 25.5]
     tr_box = [72.0, 48.5, 25.5, 25.5]
-    bl_box = [2.0, 0.0, 25.5, 26.5]
+    bl_box = [2.0, 1.5, 25.5, 26.5]
     br_box = [72.0, 1.5, 25.5, 24.0]
 
     ax.imshow(parent_img, extent=[c_box[0], c_box[0]+c_box[2], c_box[1], c_box[1]+c_box[3]], zorder=2)
@@ -73,6 +74,23 @@ def render_panel_a(ax: plt.Axes) -> None:
     ax.text(74.0, 44.0, "D/L flip", ha="center", va="center", **font_kwargs)
     ax.text(26.0, 31.0, "Sidechain swap", ha="center", va="center", **font_kwargs)
     ax.text(74.0, 31.0, "Mainchain swap", ha="center", va="center", **font_kwargs)
+
+    purple = "#7B1FA2"
+    dashes = (0, (3, 2.5))
+    lw = 2.2
+
+    # Top-left: N-methylation (methylated backbone nitrogen)
+    ax.add_patch(Ellipse((7.1, 63.9), width=4.8, height=3.8, angle=35,
+                         edgecolor=purple, linestyle=dashes, linewidth=lw, fill=False, zorder=7))
+    # Top-right: D/L stereochemical flip (inverted alpha carbon)
+    ax.add_patch(Ellipse((86.8, 69.3), width=4.5, height=3.8, angle=-10,
+                         edgecolor=purple, linestyle=dashes, linewidth=lw, fill=False, zorder=7))
+    # Bottom-left: Sidechain swap (tyrosine -OH addition)
+    ax.add_patch(Ellipse((21.0, 2.9), width=4.2, height=4.2, angle=0,
+                         edgecolor=purple, linestyle=dashes, linewidth=lw, fill=False, zorder=7))
+    # Bottom-right: Mainchain swap (exocyclic peptoid sidechain)
+    ax.add_patch(Ellipse((74.6, 16.8), width=7.2, height=5.5, angle=25,
+                         edgecolor=purple, linestyle=dashes, linewidth=lw, fill=False, zorder=7))
 
 def build_fig1a(out_path: pathlib.Path, dpi: int = 300) -> None:
     fig, ax = plt.subplots(figsize=(9.2, 5.8), dpi=dpi)

@@ -57,7 +57,7 @@ To reduce that experimental burden, deep learning techniques to predict cyclic p
 
 The two problems above can be mitigated by difference learning on matched molecular pairs (MMPs): directly predicting the property difference between two closely related molecules rather than each value on its own. We refer to these two settings as pair mode and single mode. Medicinal chemists have long used MMPs to analyze how localized structural transformations alter physical properties~\cite{kenny2005matched,hussain2010mmp,dossetter2013mmpa}. In the past five years, machine learning models have been trained to predict that difference~\cite{tynes2021pairwise,zhang2023siamese,fralish2023deepdelta,feng2024actfound,belaid2024weighted,zadorozhny2025sqrdl,fan2026molruleloss,fralish2026review}.
 
-To our knowledge, all these difference learning studies focus on small molecules or proteins, with none applied to cyclic peptides. The conventional pairing approaches do not transfer: Hussain--Rea fragmentation~\cite{hussain2010mmp} cuts only single bonds outside a ring, so it cannot represent changes in the macrocyclic backbone. Similarity-based pairing~\cite{zhang2023siamese} compares fingerprints, which count the fragments a molecule contains but not where they sit in the ring, so two peptides with the same residues in a different order look almost the same. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
+To our knowledge, all these difference learning studies focus on small molecules or proteins, with none applied to cyclic peptides. Conventional pairing methods do not work for cyclic peptides: the standard molecular pairing algorithm in RDKit (Hussain--Rea fragmentation~\cite{hussain2010mmp}) cleaves only acyclic single bonds, so it cannot represent modifications within the macrocyclic ring backbone. Similarity-based pairing~\cite{zhang2023siamese} compares fingerprints, which count the fragments a molecule contains but not where they sit in the ring, so two peptides with the same residues in a different order look almost the same. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
 
 In this study, we apply matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,426 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 2,960), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
 
@@ -81,7 +81,7 @@ so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Overview of the 7-source cyclic peptide dataset and mutation graph.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10; L1--L4 are the original library names. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
+\caption{\textbf{Overview of the 7-source cyclic peptide dataset and mutation graph.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
 \label{tab:dataset_summary}
 \begin{tabular}{lccccc}
 \toprule
@@ -92,9 +92,9 @@ Naylor~\cite{naylor2018lpe} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015islands} & 6 & Circular & 62 & 173 & 2.8\\
 Faris~\cite{faris2024saddle} & 9 & Circular, thioether & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016peptomer} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Kelly L4~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
-Kelly L2, L3~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
-Kelly L1~\cite{kelly2021lariat} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
 Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
 Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
 \midrule
