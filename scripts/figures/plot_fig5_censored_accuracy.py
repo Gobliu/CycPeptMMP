@@ -128,11 +128,11 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     spare.legend(handles, labels, frameon=False, loc="center", handlelength=2.0,
                  labelspacing=0.5, borderpad=0.2, numpoints=1, fontsize=8.0)
     for ax in (axes[0], axes[3]):
-        ax.set_ylabel("accuracy (%)", fontsize=9.0)
+        ax.set_ylabel("Accuracy (%)", fontsize=9.0)
     counts = ", ".join(f"{c['n'] // 10:,}" for c in
                        [accuracy(errors[_BACKBONE_INFO[0][0]], "pair", lo, hi)
                         for lo, hi in bins])
-    fig.supxlabel(r"true $|\Delta y|$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
+    fig.supxlabel(r"True $|\Delta \log P_{\mathrm{app}}|$", fontsize=9.5)
     print(f"pairs per split by bin: {counts}")
     for path in (out_png, out_pdf):
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -80,8 +80,8 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     fig.colorbar(mesh, ax=spare, location="left", fraction=0.4, pad=0.02,
                  label="peptides per bin")
 
-    fig.supxlabel(r"anchor spread $\sigma_q$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
-    fig.supylabel(r"absolute error  (log $P_{\mathrm{app}}$)", fontsize=9.5)
+    fig.supxlabel(r"Anchor spread $\sigma_q$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
+    fig.supylabel(r"Absolute error  (log $P_{\mathrm{app}}$)", fontsize=9.5)
     for path in (out_png, out_pdf):
         path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(path, dpi=400, bbox_inches="tight")

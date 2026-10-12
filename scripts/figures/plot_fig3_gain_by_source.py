@@ -87,7 +87,7 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
                               show_legend=True)
     pair_gain_by_source_panel(axes[1], r3, "b", r"$R_3$", *limits["r3"],
                               show_legend=False)
-    pair_gain_by_source_panel(axes[2], yt, "c", "Test Peptide", *limits["yt"],
+    pair_gain_by_source_panel(axes[2], yt, "c", r"$y_{\text{test}}$", *limits["yt"],
                               show_legend=False, show_xticklabels=True)
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
@@ -105,7 +105,9 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
 
     # Spread the per-backbone points evenly about the source tick, derived from
     # the backbone count so adding one cannot run off the end of a fixed list.
-    span, n = 0.56, len(_BACKBONE_INFO)
+    # The span stays under half the 1.0 source spacing, so the gap between two
+    # sources reads wider than the spread within one and the eye groups them.
+    span, n = 0.44, len(_BACKBONE_INFO)
     offsets = [-span / 2 + span * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
     # The asterisk glyph sits high in its text box, so va="bottom" would float
     # it well clear of the bar; centring it just above the cap reads as attached.
@@ -126,9 +128,9 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
     # One line, same string as Figure 4: it measures 167 pt against a 182 pt
     # panel. A longer label overruns the panel and hits the panel letter above.
     ax.set_ylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)",
-                  fontsize=11.0, fontweight="bold", labelpad=1)
-    ax.set_title(rf"{regime_label} Pair Mode Advantage Across Sources",
-                 fontsize=10.5, fontweight="bold", loc="center", pad=9)
+                  fontsize=11.0, labelpad=1)
+    ax.set_title(rf"{regime_label} pair mode advantage across sources",
+                 fontsize=10.5, loc="center", pad=9)
     ax.set_ylim(y_bottom, y_top)
     # Step chosen to keep roughly eight labels whatever the panel spans. A
     # common 0.05 across both would put sixteen on the wider R3 panel, where

@@ -318,17 +318,17 @@ def render_panel_b(ax: plt.Axes, df: pd.DataFrame) -> None:
         box.set_alpha(0.95)
 
     ax.set_xticks(positions)
-    ax.set_xticklabels(_AXIS_LABELS, fontsize=_FONT_PT["tick_label"], fontweight="bold", color="#111111")
+    ax.set_xticklabels(_AXIS_LABELS, fontsize=_FONT_PT["tick_label"], color="#111111")
     for pos, vals in zip(positions, grouped_data):
-        ax.text(pos, 2.78, f"n = {len(vals):,}", ha="center", va="top",
+        ax.text(pos, 2.78, f"{len(vals):,} pairs", ha="center", va="top",
                 fontsize=_FONT_PT["tick_label"], color="#444444",
                 bbox=dict(facecolor="white", edgecolor="none", pad=0.6))
     ax.set_ylim(-0.05, 2.85)
     ax.set_yticks([0.0, 0.5, 1.0, 1.5, 2.0, 2.5])
     ax.set_yticklabels(["0.0", "0.5", "1.0", "1.5", "2.0", "2.5"], fontsize=_FONT_PT["tick_label"])
     ax.set_ylabel(
-        r"Shift Magnitude $|\Delta \log P_{\mathrm{app}}|$",
-        fontsize=_FONT_PT["axis_label"], fontweight="bold", labelpad=3,
+        r"Shift magnitude $|\Delta \log P_{\mathrm{app}}|$",
+        fontsize=_FONT_PT["axis_label"], labelpad=3,
     )
 
     for spine in ["top", "bottom", "left", "right"]:

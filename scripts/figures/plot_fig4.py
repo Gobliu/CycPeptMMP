@@ -65,8 +65,8 @@ _N_BINS = 20  # quantile bins of |dy| used to standardize across distances
 _SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
 _AXES = [
     (("sidechain",),           "Sidechain\nswap"),
-    (("stereo",),              "D/L\nflip"),
-    (("methyl",),              "$N$-methyl-\nation"),
+    (("stereo",),              "D/L flip"),
+    (("methyl",),              "$N$-methylation"),
     (("mainchain", "peptoid"), "Mainchain\nswap"),
 ]
 
@@ -103,18 +103,32 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                              gridspec_kw={"width_ratios": [3, 4]})
     scatter_panel(axes[0], by_distance, [str(d) for d in _DISTANCES], legend=False,
                   connect=True, dodge=False)
-    axes[0].set_xlabel("mutation distance $d$")
+    axes[0].set_xlabel("Mutation distance $d$")
 
     counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
-    scatter_panel(axes[1], by_axis,
-                  [f"{label}\n{c:,}" for (_, label), c in zip(_AXES, counts)], legend=True,
-                  stars=True)
-    axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
+    scatter_panel(axes[1], by_axis, [label for _, label in _AXES], legend=True, stars=True)
+    axes[1].set_xlabel("Mutation axis at $d = 1$")
+
+    # Counts go inside the frame, as Figure 1b writes them, so the x axis carries
+    # the axis names alone. Headroom first: the tallest error bar reaches the old
+    # top, and the legend drops below the count row rather than through it.
+    lo, hi = axes[1].get_ylim()
+    axes[1].set_ylim(lo, hi + 0.16 * (hi - lo))
+    lo, hi = axes[1].get_ylim()
+    for i, count in enumerate(counts):
+        axes[1].text(i, hi - 0.015 * (hi - lo), f"{count:,} pairs", ha="center",
+                     va="top", fontsize=8.5, color="#444444", zorder=6)
+    handles, labels = axes[1].get_legend_handles_labels()
+    axes[1].legend(handles, labels, frameon=False, loc="upper left",
+                   bbox_to_anchor=(0.0, 0.88), ncol=1, handlelength=1.0,
+                   labelspacing=0.28, borderpad=0.2, handletextpad=0.4, numpoints=1)
     ylabel = fig.supylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)", fontsize=10.0)
 
     for ax, letter in zip(axes, "ab"):
-        ax.text(-0.02, 1.07, letter, transform=ax.transAxes, fontsize=12.0,
-                fontweight="bold", va="top")
+        # Right-aligned just outside the spine, so the letter clears the tick
+        # labels in both panels although they differ in width.
+        ax.text(-0.02, 1.0, letter, transform=ax.transAxes, fontsize=12.0,
+                fontweight="bold", ha="right", va="bottom")
     fig.align_xlabels(axes)
     fig.get_layout_engine().set(w_pad=0.05, h_pad=0.02, hspace=0.0, wspace=0.02)
 
