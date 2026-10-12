@@ -1,19 +1,20 @@
-"""Generate CycPeptMPDB-4D 7-source CSV with pristine PAMPA and stratified splits.
+"""Generate 7-source cyclic peptide CSV with pristine PAMPA and stratified splits.
 
-Includes 7 source datasets:
-1. 2020_Townsend (2,960)
-2. 2021_Kelly (1,396)
-3. 2016_Furukawa (670, after merging 18 within-source twin pairs)
-4. 2018_Naylor (54)
-5. 2015_Wang (62)
-6. 2024_Faris (234)
-7. 2022_Taechalertpaisarn (50, after merging 2 within-source twin pairs)
+Builds directly from master data/CycPeptMPDB_Peptide_All.csv without external
+dependencies:
+1. 2020_Townsend (3,086 peptides: 1,063 hexamers + 2,023 heptamers)
+2. 2021_Kelly (1,518 peptides after merging 1 within-source twin pair)
+3. 2016_Furukawa (670 peptides after merging 18 within-source twin pairs)
+4. 2018_Naylor (54 peptides, length 6)
+5. 2015_Wang (62 peptides, length 6)
+6. 2024_Faris (234 peptides, length 9)
+7. 2022_Taechalertpaisarn (50 peptides after merging 2 within-source twin pairs)
 
-Total: 5,426 peptides.
+Total: 5,674 peptides.
 
 Stratification:
 - Grouped by Structurally_Unique_ID (SUI) to guarantee zero structural leakage.
-- Cross-source duplicate SUIs (Naylor <-> Wang) are pinned to 'train' across all splits.
+- Cross-source duplicate SUIs (Naylor <-> Wang: 10, 25) are pinned to 'train' across all splits.
 - Stratified 80/10/10 (train/val/test) by (Source, PAMPA_norm Quartile) across 10 random seeds (strat_split_0..9).
 
 Pristine PAMPA:
@@ -29,8 +30,6 @@ import pandas as pd
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MASTER_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
-DATA_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D")
-BASE_4D_CSV = DATA_DIR / "CycPeptMPDB-4D.csv"
 OUTPUT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 
 N_SPLITS = 10
@@ -44,36 +43,15 @@ def to_norm(p: float) -> float:
     return float(np.clip(0.5 * p + 3.0, -1.0, 1.0))
 
 
-def load_master_lookups() -> tuple[dict[int, float], dict[int, str]]:
-    """Load pristine unedited raw PAMPA and HELM strings from master database."""
-    master = pd.read_csv(MASTER_CSV, low_memory=False)
-    pampa_sub = master.dropna(subset=["PAMPA"])
-    pampa_map = dict(zip(pampa_sub["ID"].astype(int), pampa_sub["PAMPA"].astype(float)))
-    helm_map = dict(zip(master["ID"].astype(int), master["HELM"].fillna("").astype(str)))
-    return pampa_map, helm_map
-
-
-def build_5sources_base(pampa_lookup: dict[int, float], helm_lookup: dict[int, str]) -> pd.DataFrame:
-    """Build clean 5-source dataframe from CycPeptMPDB-4D.csv with within-source duplicate merges."""
-    df = pd.read_csv(BASE_4D_CSV)
-    df["PAMPA"] = df["CycPeptMPDB_ID"].map(pampa_lookup)
-    df["PAMPA_norm"] = df["PAMPA"].map(to_norm)
-    df["HELM"] = df["CycPeptMPDB_ID"].map(helm_lookup)
-    df["dedup_note"] = ""
-
-    # Drop legacy split columns if present
-    drop_cols = [c for c in df.columns if c.startswith("strat_split_") or c.startswith("loso_")]
-    if drop_cols:
-        df = df.drop(columns=drop_cols)
-
-    # 1. Merge Furukawa within-source duplicates (18 SUIs / 36 rows)
-    furu_mask = df["Source"] == "2016_Furukawa"
-    furu_suis = df[furu_mask].groupby("Structurally_Unique_ID").filter(lambda g: len(g) > 1)
-    dup_suis = furu_suis["Structurally_Unique_ID"].unique()
+def merge_within_source_duplicates(df: pd.DataFrame, source_name: str) -> pd.DataFrame:
+    """Merge duplicate rows with the same Structurally_Unique_ID within source_name."""
+    src_mask = df["Source"] == source_name
+    src_df = df[src_mask]
+    dup_suis = src_df.groupby("Structurally_Unique_ID").filter(lambda g: len(g) > 1)["Structurally_Unique_ID"].unique()
 
     drop_ids = []
     for sui in dup_suis:
-        group = df[df["Structurally_Unique_ID"] == sui]
+        group = df[src_mask & (df["Structurally_Unique_ID"] == sui)]
         canon_id = group["CycPeptMPDB_ID"].min()
         other_ids = [pid for pid in group["CycPeptMPDB_ID"] if pid != canon_id]
         mean_pampa = group["PAMPA"].mean()
@@ -85,11 +63,51 @@ def build_5sources_base(pampa_lookup: dict[int, float], helm_lookup: dict[int, s
         drop_ids.extend(other_ids)
 
     df = df[~df["CycPeptMPDB_ID"].isin(drop_ids)].reset_index(drop=True)
-    print(f"5-sources base after Furukawa dedup: {len(df)} rows (dropped {len(drop_ids)} redundant rows)")
+    if drop_ids:
+        print(f"  {source_name}: merged {len(dup_suis)} twin groups (dropped {len(drop_ids)} rows)")
+    return df
+
+
+def build_7sources_from_master() -> pd.DataFrame:
+    """Extract and curate all 7 literature sources directly from master database."""
+    master = pd.read_csv(MASTER_CSV, low_memory=False)
+
+    source_specs = [
+        ("2020_Townsend", [6, 7]),
+        ("2021_Kelly", [10]),
+        ("2016_Furukawa", [6]),
+        ("2018_Naylor", [6]),
+        ("2015_Wang", [6]),
+        ("2024_Faris", [9]),
+        ("2022_Taechalertpaisarn", [6]),
+    ]
+
+    parts = []
+    for source_name, lengths in source_specs:
+        mask = (
+            (master["Source"] == source_name)
+            & master["PAMPA"].notna()
+            & master["Monomer_Length"].isin(lengths)
+        )
+        sub = master[mask].copy()
+        sub = sub.rename(columns={"ID": "CycPeptMPDB_ID"})
+        sub["PAMPA_norm"] = sub["PAMPA"].map(to_norm)
+        sub["dedup_note"] = ""
+        parts.append(sub)
+
+    cols = [
+        "CycPeptMPDB_ID", "Source", "SMILES", "Original_Name_in_Source_Literature",
+        "HELM", "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
+        "Monomer_Length", "dedup_note",
+    ]
+    df = pd.concat([p[cols] for p in parts], ignore_index=True)
+
+    # 1. Merge within-source duplicates
+    for src in ["2016_Furukawa", "2022_Taechalertpaisarn", "2021_Kelly"]:
+        df = merge_within_source_duplicates(df, src)
 
     # 2. Tag cross-source duplicates (Naylor <-> Wang: SUIs 10 and 25)
-    cross_suis = [10, 25]
-    for sui in cross_suis:
+    for sui in [10, 25]:
         group = df[df["Structurally_Unique_ID"] == sui]
         for pid in group["CycPeptMPDB_ID"]:
             other_ids = [o for o in group["CycPeptMPDB_ID"] if o != pid]
@@ -97,50 +115,6 @@ def build_5sources_base(pampa_lookup: dict[int, float], helm_lookup: dict[int, s
             df.loc[idx, "dedup_note"] = f"cross_source_dup_of={other_ids}; force_train"
 
     return df
-
-
-def build_faris_and_tae_rows(pampa_lookup: dict[int, float]) -> pd.DataFrame:
-    """Extract Faris (234) and Taechalertpaisarn (50 after dedup) rows from master database."""
-    master = pd.read_csv(MASTER_CSV, low_memory=False)
-
-    # A. Faris
-    faris = master[(master["Source"] == "2024_Faris") & master["PAMPA"].notna()].copy()
-    faris = faris.rename(columns={"ID": "CycPeptMPDB_ID"})
-    faris["PAMPA"] = faris["CycPeptMPDB_ID"].map(pampa_lookup)
-    faris["PAMPA_norm"] = faris["PAMPA"].map(to_norm)
-    faris["dedup_note"] = ""
-
-    # B. Taechalertpaisarn
-    tae = master[(master["Source"] == "2022_Taechalertpaisarn") & master["PAMPA"].notna()].copy()
-    tae = tae.rename(columns={"ID": "CycPeptMPDB_ID"})
-    tae["PAMPA"] = tae["CycPeptMPDB_ID"].map(pampa_lookup)
-    tae["PAMPA_norm"] = tae["PAMPA"].map(to_norm)
-    tae["dedup_note"] = ""
-
-    # Merge Taechalertpaisarn within-source duplicates (SUIs 7401, 7402)
-    tae_drop = []
-    for sui in [7401, 7402]:
-        group = tae[tae["Structurally_Unique_ID"] == sui]
-        if len(group) > 1:
-            canon_id = group["CycPeptMPDB_ID"].min()
-            other_ids = [pid for pid in group["CycPeptMPDB_ID"] if pid != canon_id]
-            mean_pampa = group["PAMPA"].mean()
-
-            canon_idx = tae[tae["CycPeptMPDB_ID"] == canon_id].index[0]
-            tae.loc[canon_idx, "PAMPA"] = mean_pampa
-            tae.loc[canon_idx, "PAMPA_norm"] = to_norm(mean_pampa)
-            tae.loc[canon_idx, "dedup_note"] = f"merged_with={other_ids}; pampa_mean_of_{len(group)}"
-            tae_drop.extend(other_ids)
-
-    tae = tae[~tae["CycPeptMPDB_ID"].isin(tae_drop)].reset_index(drop=True)
-    print(f"Faris rows: {len(faris)}, Taechalertpaisarn rows: {len(tae)} (dropped {len(tae_drop)})")
-
-    cols = [
-        "CycPeptMPDB_ID", "Source", "SMILES", "Original_Name_in_Source_Literature",
-        "HELM", "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
-        "Monomer_Length", "dedup_note",
-    ]
-    return pd.concat([faris[cols], tae[cols]], ignore_index=True)
 
 
 def assign_quartiles(df: pd.DataFrame) -> pd.DataFrame:
@@ -217,22 +191,8 @@ def make_splits(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    print("Loading pristine master lookups (PAMPA and HELM)...")
-    pampa_lookup, helm_lookup = load_master_lookups()
-
-    print("\nBuilding 5-source base table...")
-    base_5src = build_5sources_base(pampa_lookup, helm_lookup)
-
-    print("\nBuilding Faris & Taechalertpaisarn rows...")
-    faris_tae = build_faris_and_tae_rows(pampa_lookup)
-
-    # Align columns
-    common_cols = [
-        "CycPeptMPDB_ID", "Source", "SMILES", "Original_Name_in_Source_Literature",
-        "HELM", "Sequence", "Structurally_Unique_ID", "PAMPA", "PAMPA_norm",
-        "Monomer_Length", "dedup_note",
-    ]
-    df = pd.concat([base_5src[common_cols], faris_tae[common_cols]], ignore_index=True)
+    print("Building 7-source table directly from master CycPeptMPDB_Peptide_All.csv...")
+    df = build_7sources_from_master()
     print(f"\nCombined 7-source table: {len(df)} total peptides")
     print("Source counts:\n", df["Source"].value_counts())
 

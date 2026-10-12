@@ -59,7 +59,7 @@ The two problems above can be mitigated by difference learning on matched molecu
 
 To our knowledge, all these difference learning studies focus on small molecules or proteins, with none applied to cyclic peptides. Conventional pairing methods do not work for cyclic peptides: the standard molecular pairing algorithm in RDKit (Hussain--Rea fragmentation~\cite{hussain2010mmp}) cleaves only acyclic single bonds, so it cannot represent modifications within the macrocyclic ring backbone. Fingerprint-based matching, such as count-based ECFP4 Tanimoto similarity~\cite{zhang2023siamese}, counts substructures without tracking their positions along the ring, so two peptides with the same residues in a different sequence order yield nearly identical fingerprints. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
 
-In this study, we apply matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,426 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 2,960), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
+In this study, we apply matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,674 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 3,086), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
 
 \section*{Methods}
 
@@ -68,7 +68,7 @@ We screened all sources curated by CycPeptMPDB~\cite{li2023cycpeptmpdb} from the
 
 Duplicate peptides in the selected sources were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $331$ of the $5{,}426$ peptides ($6.1\%$) at a bound, $316$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale:
+Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $337$ of the $5{,}674$ peptides ($5.9\%$) at a bound, $322$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale:
 \begin{align}
     y \; =\; \log P_{\text{app}}^{\text{norm}}
       \; & =\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app}}, -8, -4\right) + 3
@@ -92,13 +92,13 @@ Naylor~\cite{naylor2018lpe} & 6 & Circular & 54 & 602 & 11.1\\
 Wang~\cite{wang2015islands} & 6 & Circular & 62 & 173 & 2.8\\
 Faris~\cite{faris2024saddle} & 9 & Circular, thioether & 234 & 4{,}433 & 18.9\\
 Furukawa~\cite{furukawa2016peptomer} & 6 & Circular & 670 & 107{,}943 & 161.1\\
-Kelly~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 85 & 1{,}360 & 16.0\\
-Kelly~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 213 & 6{,}081 & 28.5\\
-Kelly~\cite{kelly2021lariat} & 10 & Lariat, $4\!\to\!10$ & 1{,}098 & 51{,}508 & 46.9\\
-Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}041 & 49{,}121 & 47.2\\
-Townsend~\cite{townsend2020passive} & 7 & Circular & 1{,}919 & 101{,}781 & 53.0\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $2\!\to\!10$ & 86 & 1{,}393 & 16.2\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $3\!\to\!10$ & 214 & 6{,}123 & 28.6\\
+Kelly~\cite{kelly2021lariat} & 10 & Lariat, $4\!\to\!10$ & 1{,}218 & 59{,}115 & 48.5\\
+Townsend~\cite{townsend2020passive} & 6 & Circular & 1{,}063 & 50{,}910 & 47.9\\
+Townsend~\cite{townsend2020passive} & 7 & Circular & 2{,}023 & 112{,}562 & 55.6\\
 \midrule
-\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}426} & \textbf{323{,}887} & 59.7 \\
+\textbf{Total} & \textbf{6--10} & \textbf{All} & \textbf{5{,}674} & \textbf{344{,}139} & 60.7 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -115,7 +115,7 @@ We formalize these modifications into four distinct \textbf{modification types} 
 
 For two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four modification types differ at position $k$; the pair distance $d(i, j)$ sums that over the $L$ positions. Head-to-tail rings have no canonical first residue, so there $d(i, j)$ is the smallest such sum over the $L$ rotations of $j$ against $i$. Where an exocyclic tail (Kelly) or a side-chain closure (Faris) fixes the numbering, the two peptides are compared position by position and no rotation is tried.
 
-Two peptides form a valid matched pair when: (1) they originate from the same source; (2) they have the same sequence length $L$; (3) their distance satisfies $d(i, j) \le 3$; and (4) for lariat peptides, they share the same ring closure, since moving the closure alters macrocyclic ring topology rather than editing individual residues. Viewing each peptide as a node and each valid matched pair as an edge, these criteria define a macrocyclic mutation graph that naturally partitions into 10 disjoint subgraphs across the seven sources, encompassing 5,426 peptide nodes and 323,887 matched-pair edges in total (Table~\ref{tab:dataset_summary}).
+Two peptides form a valid matched pair when: (1) they originate from the same source; (2) they have the same sequence length $L$; (3) their distance satisfies $d(i, j) \le 3$; and (4) for lariat peptides, they share the same ring closure, since moving the closure alters macrocyclic ring topology rather than editing individual residues. Viewing each peptide as a node and each valid matched pair as an edge, these criteria define a macrocyclic mutation graph that naturally partitions into 10 disjoint subgraphs across the seven sources, encompassing 5,674 peptide nodes and 344,139 matched-pair edges in total (Table~\ref{tab:dataset_summary}).
 
 \begin{figure*}[t]
 \centering
@@ -125,7 +125,7 @@ Two peptides form a valid matched pair when: (1) they originate from the same so
 \end{figure*}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}338 / 541 / 547 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
+We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
@@ -324,7 +324,7 @@ From the predicted difference we can convert to a prediction of each peptide's a
 
 \section*{Discussion}
 
-In this study, we organized 5,426 cyclic peptides into a mutation graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse GNN backbones over 10 independent random splits, our results show that on pairwise differences, pair mode consistently outperforms single-molecule regression on small sources ($N < 1{,}000$), while direct single-molecule mapping takes the lead on large datasets ($N \approx 3{,}000$). Furthermore, maintaining continuous regression with a leaky censored loss resolves subtle directional shifts on clamped pairs near assay detection limits. Finally, when reconstructing individual test peptides via multi-anchor consensus, pairwise errors cancel out, extending pair mode's advantage to Kelly across all five backbones, with anchor spread providing a useful uncertainty ranking signal.
+In this study, we organized 5,674 cyclic peptides into a mutation graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse GNN backbones over 10 independent random splits, our results show that on pairwise differences, pair mode consistently outperforms single-molecule regression on small sources ($N < 1{,}000$), while direct single-molecule mapping takes the lead on large datasets ($N \approx 3{,}000$). Furthermore, maintaining continuous regression with a leaky censored loss resolves subtle directional shifts on clamped pairs near assay detection limits. Finally, when reconstructing individual test peptides via multi-anchor consensus, pairwise errors cancel out, extending pair mode's advantage to Kelly across all five backbones, with anchor spread providing a useful uncertainty ranking signal.
 
 A key limitation of the present framework is its reliance on 2D molecular graphs augmented solely with stereochemical atom flags. Passive membrane permeability in cyclic peptides is fundamentally governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation---the ability of a macrocycle to expose polar groups in aqueous solution while switching to internally hydrogen-bonded, shielded conformations to cross hydrophobic lipid bilayers. Because 2D graph representations cannot explicitly capture solvent-dependent conformational ensembles or hydrogen-bonding transitions, they struggle to resolve subtle conformational shifts induced by backbone modifications. Incorporating 3D conformer ensembles (e.g., through Boltzmann-weighted representations or SE(3)-equivariant networks) or 4D representations derived from molecular dynamics trajectories across membrane-mimetic environments (such as water and nonpolar solvents) represents a natural next frontier for computational macrocycle optimization.
 

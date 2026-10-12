@@ -74,6 +74,21 @@ KELLY_MONOMER_TABLE: dict[str, Residue] = {
     "dA":    Residue("alpha_aa", "methyl",         "D", False),
     "meA":   Residue("alpha_aa", "methyl",         "L", True),
     "Me_dA": Residue("alpha_aa", "methyl",         "D", True),
+    # L5 diversity library alpha-amino acids
+    "Abu":           Residue("alpha_aa", "ethyl",             "L", False),
+    "dAbu":          Residue("alpha_aa", "ethyl",             "D", False),
+    "Nva":           Residue("alpha_aa", "n_propyl",          "L", False),
+    "dNva":          Residue("alpha_aa", "n_propyl",          "D", False),
+    "dCha":          Residue("alpha_aa", "cyclohexylmethyl",  "D", False),
+    "F":             Residue("alpha_aa", "benzyl",            "L", False),
+    "dF":            Residue("alpha_aa", "benzyl",            "D", False),
+    "Hph":           Residue("alpha_aa", "phenylethyl",       "L", False),
+    "Phe(4-F)":      Residue("alpha_aa", "4_fluorobenzyl",    "L", False),
+    "dPhe(4-F)":     Residue("alpha_aa", "4_fluorobenzyl",    "D", False),
+    "dPhe(3,4-diF)": Residue("alpha_aa", "3_4_difluorobenzyl", "D", False),
+    "Phe(4-NO2)":    Residue("alpha_aa", "4_nitrobenzyl",     "L", False),
+    "Tyr(Me)":       Residue("alpha_aa", "4_methoxybenzyl",   "L", False),
+    "d1-Nal":        Residue("alpha_aa", "1_naphthylmethyl",  "D", False),
 }
 
 KELLY_SPEC = PairGraphSpec(

@@ -34,15 +34,19 @@ sys.path.insert(0, str(_PREPROCESSING_DIR))
 import generate_7sources_csv as gen  # noqa: E402
 
 EXPECTED_ROWS_PER_SOURCE = {
-    "2020_Townsend": 2960,
-    "2021_Kelly": 1396,
+    "2020_Townsend": 3086,
+    "2021_Kelly": 1518,
     "2016_Furukawa": 670,
     "2018_Naylor": 54,
     "2015_Wang": 62,
     "2024_Faris": 234,
     "2022_Taechalertpaisarn": 50,
 }
-EXPECTED_MERGED_ROWS_PER_SOURCE = {"2016_Furukawa": 18, "2022_Taechalertpaisarn": 2}
+EXPECTED_MERGED_ROWS_PER_SOURCE = {
+    "2016_Furukawa": 18,
+    "2022_Taechalertpaisarn": 2,
+    "2021_Kelly": 1,
+}
 CROSS_SOURCE_SUIS = {10, 25}
 CROSS_SOURCE_SOURCES = {"2018_Naylor", "2015_Wang"}
 SPLIT_COLUMNS = [f"strat_split_{k}" for k in range(gen.N_SPLITS)]
@@ -79,8 +83,8 @@ def merged_twin_ids(dedup_note: str) -> list[int]:
 # ---------------------------------------------------------------------------
 @pytest.mark.slow
 def test_generator_reproduces_committed_csv(tmp_path, monkeypatch):
-    if not gen.BASE_4D_CSV.exists():
-        pytest.skip(f"external base table not available: {gen.BASE_4D_CSV}")
+    if not gen.MASTER_CSV.exists():
+        pytest.skip(f"master table not available: {gen.MASTER_CSV}")
     monkeypatch.setattr(gen, "OUTPUT_CSV", tmp_path / "regenerated.csv")
     with contextlib.redirect_stdout(io.StringIO()):
         gen.main()
@@ -123,7 +127,7 @@ def test_cross_source_duplicates_are_kept_tagged_and_forced_to_train(seven_sourc
     assert (rows[SPLIT_COLUMNS] == "train").all().all(), "cross-source twins must be in train in every split"
 
 
-def test_merged_rows_are_only_furukawa_and_taechalertpaisarn_twins(seven_sources):
+def test_merged_rows_are_within_source_twins(seven_sources):
     note = seven_sources["dedup_note"].fillna("")
     prefixes = {n.split("=", 1)[0] for n in note if n}
     assert prefixes == {"merged_with", "cross_source_dup_of"}

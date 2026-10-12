@@ -117,10 +117,10 @@ def test_wang_pair_graph_rotation_edges():
     assert len(rotated) == 4
 
     expected_rotated = {
-        (1096, 1099): (3, 4),
+        (1096, 1099): (3, 2),
         (1096, 1097): (2, 3),
-        (1066, 1068): (3, 1),
-        (1046, 1066): (3, 5),
+        (1066, 1068): (3, 5),
+        (1046, 1066): (3, 1),
     }
 
     found = {}
@@ -130,13 +130,13 @@ def test_wang_pair_graph_rotation_edges():
 
     assert found == expected_rotated, f"rotated edges mismatch: {found} vs {expected_rotated}"
 
-    clear_pair = rotated[(rotated["id_i"] == 1097) & (rotated["id_j"] == 1096)].iloc[0]
+    clear_pair = rotated[(rotated["id_i"] == 1096) & (rotated["id_j"] == 1097)].iloc[0]
     assert clear_pair.dis == 2
     assert clear_pair.rotation == 3
     assert len(clear_pair.events) == 2
     assert clear_pair.events == [
-        {"pos": 3, "axes": ["side_chain"], "from_token": "V", "to_token": "P"},
-        {"pos": 4, "axes": ["side_chain"], "from_token": "I", "to_token": "F"},
+        {"pos": 0, "axes": ["side_chain"], "from_token": "P", "to_token": "V"},
+        {"pos": 1, "axes": ["side_chain"], "from_token": "F", "to_token": "I"},
     ]
 
 
