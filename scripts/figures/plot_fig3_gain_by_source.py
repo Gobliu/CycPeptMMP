@@ -125,9 +125,9 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
 
     # Two lines: on one, this label is taller than the panel and runs into the
     # panel letter above it.
-    ax.set_ylabel("Pair Mode Gain\n" + r"$\Delta\mathrm{MAE}$ ($\log P_{\mathrm{app}}$)",
+    ax.set_ylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$" + "\n" + r"($\log P_{\mathrm{app}}$)",
                   fontsize=11.0, fontweight="bold", labelpad=1)
-    ax.set_title(rf"{regime_label} Pair Mode Advantage Across Literature Subsets ($\Delta\mathrm{{MAE}}$)",
+    ax.set_title(rf"{regime_label} Pair Mode Advantage Across Sources",
                  fontsize=10.5, fontweight="bold", loc="center", pad=9)
     ax.set_ylim(y_bottom, y_top)
     # Step chosen to keep roughly eight labels whatever the panel spans. A

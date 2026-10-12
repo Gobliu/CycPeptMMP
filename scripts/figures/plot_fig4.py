@@ -112,7 +112,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                   stars=True)
     axes[1].set_xlabel("mutation axis at $d = 1$ (pairs below each label)")
     axes[1].set_title("sources $N < 1{,}000$", fontsize=9.5, pad=5, color="#333333")
-    fig.supylabel(r"pair-mode gain  (log $P_{\mathrm{app}}$)", fontsize=10.0)
+    fig.supylabel(r"MAE$_{\mathrm{single}}$ $-$ MAE$_{\mathrm{pair}}$  ($\log P_{\mathrm{app}}$)", fontsize=10.0)
 
     for ax, letter in zip(axes, "ab"):
         ax.text(-0.02, 1.07, letter, transform=ax.transAxes, fontsize=12.0,
