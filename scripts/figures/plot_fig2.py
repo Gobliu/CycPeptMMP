@@ -148,13 +148,13 @@ def render_panel_a(ax, y: float) -> None:
     draw_arrow(ax, 64.0, y, vec_x - _VEC_W / 2.0, y, _INK)
 
     draw_vector_block(ax, vec_x, y - _FEATURE_H / 2.0, _FEATURE_H, ns.PALETTE["blue"])
-    ax.text(vec_x, y + _FEATURE_H / 2.0 + 1.4, "feature", ha="center", va="bottom",
+    ax.text(vec_x, y + _FEATURE_H / 2.0 + 1.4, r"feature $\mathbf{h}$", ha="center", va="bottom",
             fontsize=_FONT_PT["feature_label"], color=_INK)
 
     draw_arrow(ax, vec_x + _VEC_W / 2.0, y, 112.0, y, _INK)
     draw_box(ax, 112.0, 148.0, y, box_h, "MLP")
     draw_arrow(ax, 148.0, y, 158.0, y, _INK)
-    ax.text(160.0, y, r"$\hat{y}_i$", ha="left", va="center", fontsize=_FONT_PT["io_label"], color=_INK)
+    ax.text(160.0, y, r"$\hat{y}$", ha="left", va="center", fontsize=_FONT_PT["io_label"], color=_INK)
 
 
 def render_panel_b(ax, y_a: float, y_b: float) -> None:
