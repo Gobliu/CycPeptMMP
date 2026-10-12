@@ -213,7 +213,7 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 %   exposure imbalance does not arise. Sources checked:
 %   tynes2021pairwise, fralish2023deepdelta, belaid2024weighted all pair
 %   exhaustively (all-vs-all), where every molecule has n-1 partners and exposure
-%   is already equal -- nothing to criticize. fralish2026pairwise (review, Front
+%   is already equal -- nothing to criticize. fralish2026review (review, Front
 %   Drug Discov 6:1859068, p.4) states exhaustive pairing IS the field default and
 %   calls similarity-restricted pairing a recent departure. nelen2025matched trains
 %   no model at all.
@@ -253,7 +253,7 @@ Models train on censored mean squared error and are evaluated with mean absolute
 
 At the pair level, each matched pair is scored as one $\Delta y$ prediction. Pair mode predicts it directly. Single mode builds it from per-peptide values. In $R_2$, the training peptide's measured value is used directly, and only the unseen peptide is predicted. In $R_3$, both peptides are predicted.
 
-Directional accuracy covers the pairs with at least one clamped endpoint, which clear the same $|\Delta \log P_{\text{app}}| > 0.42$ floor. These are binned by the size of the true difference into seven bins spanning $0.42$ to $3.3 \log P_{\text{app}}$, each $0.4$ wide except the first, $0.42$ to $0.8$, and the last, $2.8$ to $3.3$. Within each bin two rules are reported: direction only, $\Delta \log P_{\text{app}} \cdot \Delta \log \hat{P}_{\text{app}} > 0$; and a strict rule that additionally requires $|\Delta \log \hat{P}_{\text{app}}| > 0.42$, so a prediction that leans the right way without committing to a decisive magnitude counts as wrong.
+Pairs with at least one clamped endpoint are scored by directional accuracy instead. We include a pair only when its true difference is larger than the noise floor used in training, $|\Delta \log P_{\text{app}}| > 0.42$ (equivalently $|\Delta y_{ij}| > 0.21$). These pairs are grouped by the size of the true difference into seven bins from $0.42$ to $3.3 \log P_{\text{app}}$, each $0.4$ wide except the first, $0.42$ to $0.8$, and the last, $2.8$ to $3.3$. Every bin reports two rules. Direction only asks for the correct sign, $\Delta \log P_{\text{app}} \cdot \Delta \log \hat{P}_{\text{app}} > 0$. The strict rule adds $|\Delta \log \hat{P}_{\text{app}}| > 0.42$, so a prediction with the right sign but a predicted difference inside the noise floor counts as wrong.
 
 At the peptide level, single mode predicts a peptide directly. Pair mode reaches a query peptide $q$ through its anchors $\mathcal{A}_q$, the training peptides it forms a pair with. Clamped peptides are excluded, both as anchors and as queries. Each anchor $i$ gives one estimate $\hat{y}_q^{(i)}$ from its measured value and the predicted difference. The prediction $\hat{y}_q$ is their mean, and their spread $\sigma_q$ gives an uncertainty estimate when $|\mathcal{A}_q| \ge 2$:
 \begin{align}
@@ -282,7 +282,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \input{tables/table2_r2_by_source.tex}
 \end{table*}
 
-The all-test-pairs average obscures a strong dependence on source size: the three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs, dominating the pooled aggregate. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}a,b, and Supplementary Table~\ref{tab:si_r3_by_source}), pair mode wins over single mode on four sources, with three and two reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026pairwise}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.3$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
+The all-test-pairs average obscures a strong dependence on source size: the three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs, dominating the pooled aggregate. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}a,b, and Supplementary Table~\ref{tab:si_r3_by_source}), pair mode wins over single mode on four sources, with three and two reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026review}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.3$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
 
 \begin{figure*}[tp]
 \centering
@@ -338,8 +338,10 @@ Looking forward, although we constructed the mutation graph across four modifica
     \item \textbf{D-MPNN:} Directed Message Passing Neural Network
     \item \textbf{GIN-VN:} Graph Isomorphism Network with Virtual Node
     \item \textbf{GraphGPS:} General Powerful Scalable Graph Transformer
+    \item \textbf{PNA:} Principal Neighborhood Aggregation
     \item \textbf{OGB:} Open Graph Benchmark
     \item \textbf{SAR:} Structure--Activity Relationship
+    \item \textbf{ECFP4:} Extended-Connectivity Fingerprint, diameter 4
     \item \textbf{SMILES:} Simplified Molecular Input Line Entry System
     \item \textbf{MAE:} Mean Absolute Error
 \end{itemize}
