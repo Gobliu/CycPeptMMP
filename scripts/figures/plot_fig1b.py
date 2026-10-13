@@ -1,4 +1,4 @@
-"""figs/plot_fig1b.py — Empirical Permeability Shift Magnitude Distributions across the 4 Mutation Axes.
+"""figs/plot_fig1b.py — Empirical Permeability Shift Magnitude Distributions across the 4 Modification Types.
 
 Generates compact Figure 1B with full 4-sided frame.
 """
@@ -34,7 +34,7 @@ _RAW_TYPE_MAP = {
 
 
 def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
-    """Load single-step mutation pairs across 7 sources."""
+    """Load single-step modification pairs across 7 sources."""
     sources = ("kelly", "furukawa", "townsend", "naylor", "wang", "faris", "taechalertpaisarn")
     suffix = "_pair_graph.pkl"
     frames = []

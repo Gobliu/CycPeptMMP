@@ -1,7 +1,7 @@
 """figs/plot_fig1.py — Master Script for Figure 1 (Panels A & B).
 
 Renders the submission figure for Nature Machine Intelligence:
-- Panel A: 4-axis macrocyclic mutation schematic
+- Panel A: 4-axis macrocyclic modification schematic
 - Panel B: permeability shift magnitude distributions
 
 The figure is authored at its final published size (180 mm, 2-column), so every point
@@ -144,7 +144,7 @@ def apply_style(font_family: str) -> str:
 
     # macOS ships Helvetica as a .ttc collection whose faces all resolve to one file, so
     # matplotlib renders bold and italic as regular without complaint -- which would drop
-    # the emphasis on the mutation labels and, worse, the italic N in "N-methylation".
+    # the emphasis on the modification labels and, worse, the italic N in "N-methylation".
     # Refuse to render rather than ship silently de-emphasised text.
     collisions = {a: b for a, b in (("bold", "regular"), ("italic", "regular")) if faces[a] == faces[b]}
     if collisions:
@@ -187,7 +187,7 @@ def make_transparent(img: Image.Image, threshold: int) -> Image.Image:
 
 
 def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
-    """Load single-step mutation pairs across all 7 sources. Raises if any is missing."""
+    """Load single-step modification pairs across all 7 sources. Raises if any is missing."""
     sources = ("kelly", "furukawa", "townsend", "naylor", "wang", "faris", "taechalertpaisarn")
     suffix = "_pair_graph.pkl"
 
@@ -215,7 +215,7 @@ def load_dist1_data(data_dir: pathlib.Path) -> pd.DataFrame:
 
 
 def render_panel_a(ax: plt.Axes, alpha_threshold: int) -> None:
-    """Render Panel A: 4-axis macrocyclic mutation schematic."""
+    """Render Panel A: 4-axis macrocyclic modification schematic."""
     ax.set_xlim(*_PANEL_A_XLIM)
     ax.set_ylim(*_PANEL_A_YLIM)
     ax.axis("off")

@@ -1,4 +1,4 @@
-"""figs/plot_fig1a.py — 4-Axis Macrocyclic Mutation Schematic.
+"""figs/plot_fig1a.py — 4-Axis Macrocyclic Modification Schematic.
 
 Generates standalone high-resolution Panel 1A schematic with original balanced layout.
 """
@@ -32,7 +32,7 @@ def make_transparent(img: Image.Image, threshold: int = 240) -> Image.Image:
     return Image.fromarray(data)
 
 def render_panel_a(ax: plt.Axes) -> None:
-    """Render Panel A: 4-Axis Macrocyclic Mutation Schematic."""
+    """Render Panel A: 4-Axis Macrocyclic Modification Schematic."""
     ax.set_xlim(*_PANEL_A_XLIM)
     ax.set_ylim(*_PANEL_A_YLIM)
     ax.axis("off")

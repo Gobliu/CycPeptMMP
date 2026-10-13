@@ -1,4 +1,4 @@
-"""Figure 4: where pair mode's advantage sits, by mutation distance and by axis.
+"""Figure 4: where pair mode's advantage sits, by modification distance and by axis.
 
 Both panels pool every pair across the ten splits and give the standard error
 over pairs, but they cover different populations, each the one its question
@@ -15,13 +15,13 @@ negative. Mainchain swaps are the price of restricting the panel -- 18 in-range
 pairs over all ten splits, all Faris -- so that marker carries an error bar
 three to ten times the others and settles nothing on its own.
 
-Panel a: pair-mode gain against mutation distance, standardized to a common
+Panel a: pair-mode gain against modification distance, standardized to a common
 |dy| distribution so the three distances are scored on the same spread of true
 differences (see ``standardized``). The gain falls from d = 1 to d = 3 in all
 five backbones, by 0.005 to 0.013 log Papp, against 0.004 to 0.016 before
 standardizing, so distance matters in its own right.
 
-Panel b: pair-mode gain on each mutation axis at d = 1, where one edit
+Panel b: pair-mode gain on each modification type at d = 1, where one edit
 separates the two peptides. Pair mode gains in all twenty axis-backbone
 combinations, 11 of them significant. Within the small sources the axes still
 lean on one source each --
@@ -103,11 +103,11 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                              gridspec_kw={"width_ratios": [3, 4]})
     scatter_panel(axes[0], by_distance, [str(d) for d in _DISTANCES], legend=False,
                   connect=True, dodge=False)
-    axes[0].set_xlabel("Mutation distance $d$")
+    axes[0].set_xlabel("Modification distance $d$")
 
     counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
     scatter_panel(axes[1], by_axis, [label for _, label in _AXES], legend=True, stars=True)
-    axes[1].set_xlabel("Mutation axis at $d = 1$")
+    axes[1].set_xlabel("Modification type at $d = 1$")
 
     # Counts go inside the frame, as Figure 1b writes them, so the x axis carries
     # the axis names alone. Headroom first: the tallest error bar reaches the old
@@ -154,7 +154,7 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
     """One backbone marker per category, dodged, with the pooled standard error.
 
     ``connect`` joins a backbone's markers with a line, which suits an ordered
-    x axis such as mutation distance and not a nominal one such as the axis.
+    x axis such as modification distance and not a nominal one such as the axis.
 
     ``stars`` puts a star above each marker whose gain clears the paired
     Wilcoxon signed-rank test over the 10 splits at p < 0.05.
