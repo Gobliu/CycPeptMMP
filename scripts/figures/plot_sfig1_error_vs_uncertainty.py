@@ -1,7 +1,7 @@
-"""Prediction error against anchor-spread uncertainty, one panel per backbone.
+"""Prediction error against the anchor-based uncertainty score, one panel per backbone.
 
 Pair mode rebuilds a peptide's value from every training anchor it has, and the
-spread of those estimates is a free uncertainty score. This figure asks whether
+standard error of their mean is a free uncertainty score. This figure asks whether
 that score tracks the error it is meant to predict.
 
 Figure 5b already shows the same quantities as five quintile means per
@@ -9,15 +9,15 @@ backbone. Here the full point cloud is drawn as a hexbin, with the quintile
 cloud drawn as a hexbin, so the reader sees how much scatter sits behind the
 coefficient: the
 rank correlation is real and significant everywhere, but it is weak, and a low
-spread does not promise a small error for any single peptide.
+score does not promise a small error for any single peptide.
 
-The two axes carry different ranges because the spread is far smaller than the
-error it predicts -- median sigma runs 0.05 to 0.18 log Papp against a median
-error near 0.19, and the quintile means reach 0.44. Read as an absolute
+The two axes carry different ranges because the score is far smaller than the
+error it predicts -- median sigma runs 0.006 to 0.021 log Papp against a median
+error of 0.19 to 0.22, and the quintile means reach 0.44. Read as an absolute
 estimate of the error, sigma is therefore badly under-scaled; it is useful as
 a ranking, which is what the Spearman coefficient measures.
 
-Peptides with one anchor have no spread and are excluded, as the Methods says.
+Peptides with one anchor have no score and are excluded, as the Methods says.
 Censored peptides stay out too, since their error is measured against a bound.
 
 Saves manuscript/figures/sfig1_error_vs_uncertainty.{png,pdf} and the same under figs/.
@@ -43,10 +43,10 @@ from src.metrics import load_pair_predictions, reconstruct_from_anchors  # noqa:
 
 _N_SPLITS = 10
 _NORM_TO_LOGP = 2.0
-# log Papp. The spread is an order of magnitude smaller than the error it
-# predicts, so the two axes cannot share a range: sigma reaches 0.32 at the
-# 99th percentile across backbones, the error 2.24.
-_SIGMA_MAX = 0.35
+# log Papp. The score is an order of magnitude smaller than the error it
+# predicts, so the two axes cannot share a range: sigma reaches 0.03 to 0.06 at
+# the 99th percentile across backbones, the error 2.24.
+_SIGMA_MAX = 0.06
 _ERROR_MAX = 1.00
 
 plt.rcParams.update({
@@ -66,7 +66,7 @@ plt.rcParams.update({
 
 def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     """Draw one hexbin panel per backbone and write the PNG and PDF."""
-    clouds = {name: error_vs_spread(pair_dir)
+    clouds = {name: error_vs_uncertainty(pair_dir)
               for name, _, _, _, pair_dir, _ in _BACKBONE_INFO}
 
     # 6.3 in is \textwidth on A4 with 2.5 cm margins, so the figure prints 1:1.
@@ -80,7 +80,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     fig.colorbar(mesh, ax=spare, location="left", fraction=0.4, pad=0.02,
                  label="peptides per bin")
 
-    fig.supxlabel(r"Anchor spread $\sigma_q$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
+    fig.supxlabel(r"Uncertainty score $\sigma_q$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
     fig.supylabel(r"Absolute error  (log $P_{\mathrm{app}}$)", fontsize=9.5)
     for path in (out_png, out_pdf):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,8 +111,8 @@ def panel(ax, cloud: pd.DataFrame, title: str):
     return mesh
 
 
-def error_vs_spread(pair_dir: str) -> pd.DataFrame:
-    """One row per multi-anchor test peptide and split: its spread and its error."""
+def error_vs_uncertainty(pair_dir: str) -> pd.DataFrame:
+    """One row per multi-anchor test peptide and split: its score and its error."""
     peptides = pd.read_csv(SPLIT_CSV)
     frames = []
     for split_i in range(_N_SPLITS):

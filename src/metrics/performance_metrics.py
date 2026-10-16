@@ -353,8 +353,10 @@ def delta_y_to_y(
           * ``pid``          — peptide id.
           * ``y_pred``       — mean reconstruction, NaN if no train neighbor.
           * ``y_pred_std``   — sample standard deviation (ddof=1) of the
-            per-neighbor estimates, the ``sigma_q`` of the Methods. NaN with
-            fewer than two neighbors, where a spread is not defined.
+            per-neighbor estimates. NaN with fewer than two neighbors, where a
+            spread is not defined. The ``sigma_q`` of the Methods is this
+            divided by the square root of ``n_neighbors``, taken in
+            ``reconstruct_from_anchors``.
           * ``n_neighbors``  — count of train neighbors used (0 if missing).
     """
     estimates: dict[int, list[float]] = defaultdict(list)

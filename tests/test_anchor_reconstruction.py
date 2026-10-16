@@ -47,7 +47,8 @@ def test_both_stored_orientations_count_as_anchors(peptides):
     assert out.loc[3, "n_anchors"] == 2
     # 0.10 + 0.35 = 0.45 from the (3, 1) row; 0.20 - (-0.15) = 0.35 from (2, 3).
     assert out.loc[3, "y_pred"] == pytest.approx(0.40)
-    assert out.loc[3, "sigma"] == pytest.approx(np.std([0.45, 0.35], ddof=1))
+    # sigma is the standard error of the mean over the two anchors.
+    assert out.loc[3, "sigma"] == pytest.approx(np.std([0.45, 0.35], ddof=1) / np.sqrt(2))
 
 
 def test_a_training_peptide_is_never_reconstructed_as_a_query(peptides):

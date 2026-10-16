@@ -5,8 +5,8 @@ peptide's measured training anchors::
 
     y_hat(q | t) = y(t) + Delta_hat(q from t)
 
-averaged over the anchors, with their spread as the uncertainty estimate
-``sigma_q`` of the Methods. That reconstruction was written out four times across
+averaged over the anchors, with the standard error of that mean as the
+uncertainty score ``sigma_q`` of the Methods. That reconstruction was written out four times across
 the analysis and figure scripts and got three different answers, so it lives here
 once. Three things are easy to get wrong and are handled here:
 
@@ -69,8 +69,9 @@ def reconstruct_from_anchors(
             and the query are measured values.
 
     Returns:
-        Columns ``pid``, ``source``, ``y_true``, ``y_pred``, ``sigma``
-        (NaN below two anchors) and ``n_anchors``.
+        Columns ``pid``, ``source``, ``y_true``, ``y_pred``, ``sigma`` (the
+        standard error of ``y_pred`` over its anchors, NaN below two anchors)
+        and ``n_anchors``.
 
     Raises:
         ValueError: ``regime`` is not an anchored regime.
@@ -121,7 +122,7 @@ def reconstruct_from_anchors(
     reached = recon[recon["n_neighbors"] >= 1].reset_index(drop=True)
     logging.info(
         "reconstruct_from_anchors %s split %d: %d of %d query peptides reached "
-        "(in_range_only=%s), %d with a spread",
+        "(in_range_only=%s), %d with an uncertainty score",
         regime, split_k, len(reached), len(recon), in_range_only,
         int((reached["n_neighbors"] >= 2).sum()),
     )
@@ -131,7 +132,10 @@ def reconstruct_from_anchors(
         "source":    reached["pid"].map(source_of),
         "y_true":    reached["pid"].map(y_true),
         "y_pred":    reached["y_pred"].to_numpy(dtype=np.float64),
-        "sigma":     reached["y_pred_std"].to_numpy(dtype=np.float64),
+        # Standard error of the anchor mean, not the spread of the estimates: the
+        # reported value is the mean, and anchor counts run from 2 to several
+        # hundred, so the two are not a constant factor apart.
+        "sigma":     (reached["y_pred_std"] / np.sqrt(reached["n_neighbors"])).to_numpy(dtype=np.float64),
         "n_anchors": reached["n_neighbors"].astype(int),
     })
 
