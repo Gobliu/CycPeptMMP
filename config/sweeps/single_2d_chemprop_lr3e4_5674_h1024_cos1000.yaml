@@ -1,8 +1,8 @@
-# Sweep: Single 2D Chemprop at D=128, readout h=1024, LR 3.0e-4, cosine 1000, patience 300 (7 sources, 5674 peptides, split 0 pilot)
+# Sweep: Single 2D Chemprop at D=128, readout h=1024, LR 3.0e-4, cosine 1000, patience 300 (7 sources, 5674 peptides, all 10 splits)
 mode: single
 run_name: single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000
 experiments_dir: experiments/single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000
-splits: [0]
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 paths:
   split_csv: data/CycPeptMPDB-4D_7sources.csv

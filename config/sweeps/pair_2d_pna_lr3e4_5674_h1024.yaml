@@ -1,0 +1,83 @@
+# Sweep: Pair 2D PNA at D=128, readout h=1024, LR 3.0e-4, cosine 1000, patience 300 counted from the LR floor, 8000-epoch cap (7 sources, 5674 peptides)
+# Same settings as pair_2d_gin_vn_h1024.yaml; only the backbone block differs, so the two arms
+# isolate the aggregator (PNA's four aggregators + degree scalers vs GIN-VN's sum).
+# backbone.pna.deg is deliberately absent: run_sweep.py fills in this split's training
+# atom-degree histogram from data/pna_degree_histogram.json when it materialises train_config.yaml.
+mode: pair
+run_name: pair_pna_lr3e4_7sources_5674_h1024_cos1000
+experiments_dir: experiments/pair_pna_lr3e4_7sources_5674_h1024_cos1000
+splits: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+paths:
+  split_csv: data/CycPeptMPDB-4D_7sources.csv
+
+data:
+  sources:
+    kelly:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      pair_dist_cutoff: 3
+    townsend:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      pair_dist_cutoff: 3
+    furukawa:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      pair_dist_cutoff: 3
+    naylor:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      pair_dist_cutoff: 3
+    wang:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      pair_dist_cutoff: 3
+    faris:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      pair_dist_cutoff: 3
+    taechalertpaisarn:
+      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      pair_dist_cutoff: 3
+  clamp_min_absdiff: 0.21   # keep edges with a clipped endpoint only if |pampa_diff| > 0.21 (noise threshold)
+
+backbone:
+  kind: pna
+  pna:
+    # 1,803,008 backbone params at emb_dim=128 vs 495,876 for gin_vn at the same D:
+    # towers split the width 4 ways and each layer carries 4 aggregators x 3 scalers,
+    # so PNA is 3.6x heavier at matched D. Kept at 128 to match every other arm's D.
+    num_layers: 4
+    emb_dim: 128
+    towers: 4
+    dropout: 0.2
+    # mean, matching every other backbone. PNA's aggregators are all
+    # scale-invariant, which makes sum pooling look better at initialisation,
+    # but that reverses once training starts: over 150 steps on split 0, sum
+    # started at loss 5.91 (vs 0.37 for mean) because unnormalised sums over
+    # ~70 atoms blow up the feature scale, and ended with LESS across-peptide
+    # feature spread (0.330 vs 0.395).
+    graph_pool: mean
+
+head:
+  kind: concat_diff_hadamard
+  hidden_dim: 1024
+  dropout: 0.2
+
+loss:
+  kind: censored_mse
+  censor_lo: -1.0
+  censor_hi: 1.0
+  alpha: 0.1
+
+training:
+  seed: 42
+  batch_size: 50
+  warmup_epochs: 2
+  init_lr: 3.0e-5
+  max_lr: 3.0e-4
+  final_lr: 3.0e-5
+  lr_cosine_epochs: 1000   # cosine to epoch 1000, then hold; patience counts from here
+  # 8000 rather than the 5000 used elsewhere: at 1e-3 PNA's longest pair split
+  # already stopped on patience at epoch 4997, so the lower rate could be
+  # truncated by a 5000 cap. The cap does not touch the LR schedule, which
+  # follows lr_cosine_epochs and then holds flat, so this only lets a run
+  # continue if patience has not fired. Every 1e-3 run stopped on patience
+  # below 5000, so the two arms stay comparable.
+  max_epochs: 8000
+  patience: 300
