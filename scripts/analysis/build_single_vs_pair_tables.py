@@ -34,17 +34,36 @@ from scipy.stats import wilcoxon
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 
+# Every run is on the 5,674-peptide table. Within a backbone both modes share
+# one learning rate, so a cell compares modes and not recipes.
+#
+# Four of the five backbones run at the reduced learning rate (max 3e-4 against
+# the 1e-3 default); only PNA stays at the default, and PNA has never been
+# trained at 3e-4.
+#
+# The four are not all selected the same way, so the reason is recorded per
+# backbone:
+#   AttentiveFP  the default fails outright, converging early to a worse optimum
+#                and losing to lr3e4 on 9 of 10 splits by 0.024 R2_val/MAE.
+#   GraphGPS     set the same way as AttentiveFP.
+#   Chemprop     validation splits by mode -- pair prefers 3e-4 on 8 of 10
+#                splits (p = 0.037), single prefers 1e-3 on 9 of 10 (p = 0.064)
+#                -- and the two-mode average is a tie, 0.2995 against 0.2990.
+#   GIN-VN       reported at 3e-4 by author's choice. Its validation prefers the
+#                default in both modes: single 0 of 10 splits (p = 0.002), pair
+#                2 of 10 (p = 0.193). This is the one case where the reported
+#                recipe is not the validation-selected one.
+#
+# Both 1e-3 arms are kept on disk as sensitivity checks. Switching Chemprop back
+# moves three cells of this table (Taechalertpaisarn, Furukawa, Kelly) plus the
+# small-source macro row; switching GIN-VN back removes its two pair cells
+# (Taechalertpaisarn, Furukawa).
 BACKBONES = [
-    ("Chemprop",    "chemprop2d_7sources_h1024_cos1000"),
-    ("GIN-VN",      "gin_vn_7sources_h1024_cos1000"),
-    # AttentiveFP and GraphGPS both run at the reduced learning rate (max 3e-4
-    # against the 1e-3 default); at 1e-3 AttentiveFP converges early to a worse
-    # optimum, losing to lr3e4 on 9 of 10 splits by 0.024 R2_val/MAE. Reporting
-    # the tuned variant for one backbone and the default for another would make
-    # the comparison a learning-rate artifact.
-    ("AttentiveFP", "attentivefp_lr3e4_7sources_h1024_cos1000"),
-    ("GraphGPS",    "graphgps_lr3e4_7sources_h1024_cos1000"),
-    ("PNA",         "pna_7sources_h1024_cos1000"),
+    ("Chemprop",    "chemprop2d_lr3e4_7sources_5674_h1024_cos1000"),
+    ("GIN-VN",      "gin_vn_lr3e4_7sources_5674_h1024_cos1000"),
+    ("AttentiveFP", "attentivefp_lr3e4_7sources_5674_h1024_cos1000"),
+    ("GraphGPS",    "graphgps_lr3e4_7sources_5674_h1024_cos1000"),
+    ("PNA",         "pna_7sources_5674_h1024_cos1000"),
 ]
 SMALL = [("taechalertpaisarn", "Taechalert."), ("naylor", "Naylor"), ("wang", "Wang"),
          ("faris", "Faris"), ("furukawa", "Furukawa")]
