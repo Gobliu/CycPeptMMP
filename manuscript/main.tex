@@ -54,8 +54,33 @@
 \maketitle
 
 \begin{abstract}
-% TODO: rewrite (see manuscript/TODO.md)
-\noindent\textit{[To be added.]}
+\noindent Cyclic peptides reach intracellular targets that small molecules cannot, but poor
+passive membrane permeability limits their use. Permeability is tuned by local edits such as
+$N$-methylation or a $\text{D}/\text{L}$ flip, and the same edit can help one sequence and hurt
+another. Models that predict one peptide's permeability at a time inherit the calibration shifts
+between laboratories and do not answer which edit to make next. Learning the difference within a
+matched molecular pair (MMP) addresses both, but it has not been applied to cyclic peptides:
+standard MMP fragmentation cleaves only acyclic bonds, so it cannot represent an edit inside the
+macrocyclic ring.
+
+\noindent We define cyclic peptide matched pairs over four modification types
+($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap) and
+organize 5,674 peptides from seven CycPeptMPDB sources into a graph of 344,139 pairs. Single and
+pair modes were trained on five graph neural network backbones across 10 random splits, with a
+node-balanced sampler that keeps the two modes comparable source by source.
+
+\noindent The benefit of pair mode tracks source size. On sources below $1{,}000$ peptides it
+lowers mean absolute error on held-out pairs in all five backbones, significantly in four, and the
+gain is largest for single-edit pairs and decays with edit distance. Over all test pairs single
+mode is level or ahead, and it wins on the largest source. A leaky censored loss keeps pairs at the
+assay detection limits in the regression: on the smallest resolvable differences pair mode assigns
+a usable direction $83\%$ to $86\%$ of the time against $69\%$ to $81\%$ for single mode. Averaging
+a peptide's predicted differences over its training anchors carries the advantage to absolute
+per-peptide prediction and yields an uncertainty score at no extra cost.
+
+\noindent Pairwise learning is therefore worth its added cost where data are scarce and labels are
+censored, the regime of a new cyclic peptide series, while single-peptide regression remains
+preferable once a source is large.
 
 \vspace{0.8em}
 \noindent\textbf{Keywords:} Cyclic peptides, Matched molecular pairs, Graph neural networks, Passive membrane permeability.
