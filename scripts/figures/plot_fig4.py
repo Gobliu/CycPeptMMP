@@ -1,8 +1,8 @@
 """Figure 4: where pair mode's advantage sits, by modification distance and by axis.
 
-Both panels pool every pair across the ten splits and give the standard error
-over pairs, but they cover different populations, each the one its question
-needs.
+Both panels pool every pair across the ten splits for the mean and give the
+standard error of the ten per-split values, but they cover different
+populations, each the one its question needs.
 
 Both panels cover the sources below 1,000 peptides less Wang, the regime where
 pair mode leads, so both are read where the method is useful. Wang is left out
