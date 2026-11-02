@@ -21,7 +21,7 @@ one colour is how often that mode knows the sign but will not commit to a
 usable magnitude.
 
 Both modes separate only at the small differences. In the lowest bin, single
-mode scores 63 to 83 percent strict and pair mode 81 to 86; from 1.5 log Papp
+mode scores 69 to 81 percent strict and pair mode 83 to 86; from 1.5 log Papp
 up the two are indistinguishable under either rule.
 
 One panel per backbone, all on one y axis so the levels compare directly.

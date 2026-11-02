@@ -45,16 +45,17 @@ plt.rcParams.update({
 
 # Okabe-Ito Color Palette
 _BACKBONE_INFO = [
-    # Runs on the 5,674-peptide table. Chemprop, GIN-VN, AttentiveFP and GraphGPS
-    # report at max LR 3e-4; PNA reports at the 1e-3 default because its 3e-4 arm
-    # is still training. See BACKBONES in
+    # Runs on the 5,674-peptide table, all five backbones at max LR 3e-4. PNA's
+    # validation did not separate 3e-4 from the 1e-3 default (two-mode average
+    # 0.251 against 0.257 log Papp, 7 of 10 splits, p = 0.28), so it reports at
+    # 3e-4 like the other four. See BACKBONES in
     # scripts/analysis/build_single_vs_pair_tables.py for why each one is where it
     # is -- the two lists must name the same runs or figures and tables disagree.
     ("Chemprop",    "Chemprop (D-MPNN)", "#0072B2", "o", "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000", "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000"),
     ("GIN-VN",      "GIN-VN",            "#E69F00", "^", "pair_gin_vn_lr3e4_7sources_5674_h1024_cos1000",     "single_gin_vn_lr3e4_7sources_5674_h1024_cos1000"),
     ("AttentiveFP", "AttentiveFP",       "#D55E00", "D", "pair_attentivefp_lr3e4_7sources_5674_h1024_cos1000", "single_attentivefp_lr3e4_7sources_5674_h1024_cos1000"),
     ("GraphGPS",    "GraphGPS",          "#009E73", "s", "pair_graphgps_lr3e4_7sources_5674_h1024_cos1000",   "single_graphgps_lr3e4_7sources_5674_h1024_cos1000"),
-    ("PNA",         "PNA",               "#CC79A7", "v", "pair_pna_7sources_5674_h1024_cos1000",              "single_pna_7sources_5674_h1024_cos1000"),
+    ("PNA",         "PNA",               "#CC79A7", "v", "pair_pna_lr3e4_7sources_5674_h1024_cos1000",        "single_pna_lr3e4_7sources_5674_h1024_cos1000"),
 ]
 # 7 sources metadata: key -> (short_label, n_str, e_str)
 _SOURCES = [

@@ -11,19 +11,19 @@ because it contributes 3.2 test pairs per split at d = 1.
 Scoring the axes on all seven sources instead measures source size, not
 chemistry: N-methylation is 96% Kelly plus Townsend and mainchain swaps 96%
 Townsend, the two sources single mode wins, which flips three of the four axes
-negative. Mainchain swaps are the price of restricting the panel -- 18 in-range
+negative. Mainchain swaps are the price of restricting the panel -- 17 in-range
 pairs over all ten splits, all Faris -- so that marker carries an error bar
 three to ten times the others and settles nothing on its own.
 
 Panel a: pair-mode gain against modification distance, standardized to a common
 |dy| distribution so the three distances are scored on the same spread of true
 differences (see ``standardized``). The gain falls from d = 1 to d = 3 in all
-five backbones, by 0.005 to 0.013 log Papp, against 0.004 to 0.016 before
+five backbones, by 0.001 to 0.010 log Papp, against 0.004 to 0.013 before
 standardizing, so distance matters in its own right.
 
 Panel b: pair-mode gain on each modification type at d = 1, where one edit
 separates the two peptides. Pair mode gains in all twenty axis-backbone
-combinations, 11 of them significant. Within the small sources the axes still
+combinations, 14 of them significant. Within the small sources the axes still
 lean on one source each --
 sidechain swaps are 91% Furukawa, N-methylation is entirely Furukawa, mainchain
 swaps entirely Faris -- so the ordering across axes is weaker evidence than the

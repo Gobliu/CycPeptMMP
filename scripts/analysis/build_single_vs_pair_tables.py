@@ -37,11 +37,10 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 # Every run is on the 5,674-peptide table. Within a backbone both modes share
 # one learning rate, so a cell compares modes and not recipes.
 #
-# Four of the five backbones run at the reduced learning rate (max 3e-4 against
-# the 1e-3 default); only PNA stays at the default, and PNA has never been
-# trained at 3e-4.
+# All five backbones run at the reduced learning rate (max 3e-4 against the
+# 1e-3 default).
 #
-# The four are not all selected the same way, so the reason is recorded per
+# They are not all selected the same way, so the reason is recorded per
 # backbone:
 #   AttentiveFP  the default fails outright, converging early to a worse optimum
 #                and losing to lr3e4 on 9 of 10 splits by 0.024 R2_val/MAE.
@@ -53,8 +52,14 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 #                default in both modes: single 0 of 10 splits (p = 0.002), pair
 #                2 of 10 (p = 0.193). This is the one case where the reported
 #                recipe is not the validation-selected one.
+#   PNA          validation does not separate the two rates: pair prefers 3e-4
+#                on 7 of 10 splits (p = 0.232), single on 5 of 10 (p = 0.846),
+#                two-mode average 0.2508 against 0.2573. Reported at 3e-4 so
+#                every backbone shares one rate. Its 3e-4 arm ran under an
+#                8000-epoch cap instead of 5000 (every run stopped on patience,
+#                the longest at epoch 5175).
 #
-# Both 1e-3 arms are kept on disk as sensitivity checks. Switching Chemprop back
+# All 1e-3 arms are kept on disk as sensitivity checks. Switching Chemprop back
 # moves three cells of this table (Taechalertpaisarn, Furukawa, Kelly) plus the
 # small-source macro row; switching GIN-VN back removes its two pair cells
 # (Taechalertpaisarn, Furukawa).
@@ -63,7 +68,7 @@ BACKBONES = [
     ("GIN-VN",      "gin_vn_lr3e4_7sources_5674_h1024_cos1000"),
     ("AttentiveFP", "attentivefp_lr3e4_7sources_5674_h1024_cos1000"),
     ("GraphGPS",    "graphgps_lr3e4_7sources_5674_h1024_cos1000"),
-    ("PNA",         "pna_7sources_5674_h1024_cos1000"),
+    ("PNA",         "pna_lr3e4_7sources_5674_h1024_cos1000"),
 ]
 SMALL = [("taechalertpaisarn", "Taechalert."), ("naylor", "Naylor"), ("wang", "Wang"),
          ("faris", "Faris"), ("furukawa", "Furukawa")]

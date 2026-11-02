@@ -12,8 +12,8 @@ rank correlation is real and significant everywhere, but it is weak, and a low
 score does not promise a small error for any single peptide.
 
 The two axes carry different ranges because the score is far smaller than the
-error it predicts -- median sigma runs 0.006 to 0.021 log Papp against a median
-error of 0.19 to 0.22, and the quintile means reach 0.44. Read as an absolute
+error it predicts -- median sigma runs 0.006 to 0.022 log Papp against a median
+error of 0.18 to 0.22, and the quintile means reach 0.44. Read as an absolute
 estimate of the error, sigma is therefore badly under-scaled; it is useful as
 a ranking, which is what the Spearman coefficient measures.
 
