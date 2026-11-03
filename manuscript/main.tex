@@ -54,27 +54,31 @@
 \maketitle
 
 \begin{abstract}
-\noindent Cyclic peptides reach intracellular targets that small molecules cannot, but poor
-passive membrane permeability limits their use. Permeability is tuned by local edits such as
-$N$-methylation or a $\text{D}/\text{L}$ flip, and the same edit can help one sequence and hurt
-another. Models that predict one peptide's permeability at a time inherit the calibration shifts
-between laboratories and do not answer which edit to make next. Learning the difference within a
-matched molecular pair (MMP) addresses both, but it has not been applied to cyclic peptides:
-standard MMP fragmentation cleaves only acyclic bonds, so it cannot represent an edit inside the
-macrocyclic ring.
+\noindent Cyclic peptides are a promising drug scaffold, able to target proteins considered
+undruggable by small molecules, but their poor passive membrane permeability limits further
+application. Deep learning approaches can help lower the wet-lab burden of exploring
+cell-permeable peptides, and the area is drawing increasing attention. The models published so far
+all take the same route: train on permeability measurements curated from many literature sources
+and predict one peptide's value directly. That formulation raises two problems. It ignores the
+substantial measurement variability across sources, which harms model performance, and it does not
+answer the actual question drug development asks: not whether a peptide is permeable, but which
+modification would make a given lead more permeable.
 
-\noindent We define cyclic peptide matched pairs over four modification types
-($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap) and
-organize 5,674 peptides from seven CycPeptMPDB sources into a graph of 344,139 pairs. Single and
-pair modes were trained on five graph neural network backbones across 10 random splits, with a
-node-balanced sampler that keeps the two modes comparable source by source.
+\noindent Here we introduce CycPeptMMP, which tackles both problems by learning the permeability
+difference within a matched molecular pair (MMP; pair mode) instead of a single peptide's value
+(single mode). Conventional molecular pairing approaches do not apply to cyclic peptides. We
+therefore constructed per-source MMP graphs over the four modification types commonly used to
+improve permeability ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap,
+and mainchain swap), organizing 5,674 peptides from seven CycPeptMPDB sources.
 
-\noindent The benefit of pair mode tracks source size. On sources below $1{,}000$ peptides it
-lowers mean absolute error on held-out pairs in all five backbones, significantly in four, and the
-gain is largest for single-edit pairs and decays with edit distance. Over all test pairs single
-mode is level or ahead, and it wins on the largest source. A leaky censored loss keeps pairs at the
-assay detection limits in the regression: on the smallest resolvable differences pair mode assigns
-a usable direction $83\%$ to $86\%$ of the time against $69\%$ to $81\%$ for single mode. Averaging
+\noindent Single and pair modes were trained on five graph neural network backbones across 10
+random splits, with a node-balanced sampler that keeps the two modes comparable source by source.
+The benefit of pair mode tracks source size. On sources below $1{,}000$ peptides it lowers mean
+absolute error on held-out pairs in all five backbones, significantly in four, and the gain is
+largest for single-edit pairs and decays with edit distance. Over all test pairs single mode is
+level or ahead, and it wins on the largest source. A leaky censored loss keeps pairs at the assay
+detection limits in the regression: on the smallest resolvable differences pair mode assigns a
+usable direction $83\%$ to $86\%$ of the time against $69\%$ to $81\%$ for single mode. Averaging
 a peptide's predicted differences over its training anchors carries the advantage to absolute
 per-peptide prediction and yields an uncertainty score at no extra cost.
 
@@ -98,7 +102,7 @@ The two problems above can be mitigated by difference learning on matched molecu
 
 To our knowledge, all these difference learning studies focus on small molecules or proteins, with none applied to cyclic peptides. Conventional pairing methods do not work for cyclic peptides: the standard molecular pairing algorithm in RDKit (Hussain--Rea fragmentation~\cite{hussain2010mmp}) cleaves only acyclic single bonds, so it cannot represent modifications within the macrocyclic ring backbone. Fingerprint-based matching, such as count-based ECFP4 Tanimoto similarity~\cite{zhang2023siamese}, counts substructures without tracking their positions along the ring, so two peptides with the same residues in a different sequence order yield nearly identical fingerprints. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
 
-In this study, we apply matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,674 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 3,086), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
+In this study, we introduce CycPeptMMP, applying matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,674 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 3,086), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
 
 \section*{Methods}
 
@@ -446,7 +450,7 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 
 \section*{Ablation: Sensitivity to the $d \le 3$ Training Cutoff}
 
-Pairwise difference frameworks in small molecules, such as PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, typically train on all combinatorial pairs ($\mathcal{O}(N^2)$). In contrast, MacroMMP restricts training pairs to local MMP graph edges ($d \le 3$) sharing the same ring closure. To evaluate whether this $10\times$ sparsification discards informative training signal, we retrained pair mode Chemprop across all 10 random splits on the unconstrained pool of all training pairs sharing a source and ring closure, with no distance limit (Table~\ref{tab:si_all_pairs}). Node-uniform sampling, early stopping, and the test pools ($d \le 3$) were unchanged, so only the training partner pool differed: approximately 2.1 million pairs per split instead of 0.2 million.
+Pairwise difference frameworks in small molecules, such as PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, typically train on all combinatorial pairs ($\mathcal{O}(N^2)$). In contrast, CycPeptMMP restricts training pairs to local MMP graph edges ($d \le 3$) sharing the same ring closure. To evaluate whether this $10\times$ sparsification discards informative training signal, we retrained pair mode Chemprop across all 10 random splits on the unconstrained pool of all training pairs sharing a source and ring closure, with no distance limit (Table~\ref{tab:si_all_pairs}). Node-uniform sampling, early stopping, and the test pools ($d \le 3$) were unchanged, so only the training partner pool differed: approximately 2.1 million pairs per split instead of 0.2 million.
 
 Test MAE on local edits was unchanged within split-to-split variation: in-range MAE on $R_2^{\text{test}}$ was $0.260 \pm 0.010$ with matched pairs and $0.263 \pm 0.013$ with all pairs ($p = 0.557$), and on $R_3^{\text{test}}$ was $0.363 \pm 0.021$ and $0.372 \pm 0.018$ ($p = 0.193$), with no significant difference at any individual distance $d \in \{1, 2, 3\}$. The all-pairs model was not under-trained: each run drew at least 5.5 million pairs ($2.7\times$ its pool) and converged at a similar point (mean best epoch 1{,}291 vs.\ 1{,}391). Pairs more than three edits apart therefore add no predictive signal for local edits, and the MMP graph keeps that signal in a tenth of the pairwise comparisons.
 
