@@ -1,0 +1,27 @@
+% Single-paragraph abstract for Chemical Science, which runs unstructured
+% abstracts. The four-paragraph version in main.tex is the J. Cheminformatics
+% one; keep both until the journal is chosen.
+%
+% Cut relative to the four-paragraph version: the node-balanced sampler, the
+% anchor-averaging and uncertainty score, the gain-by-distance result, and the
+% definition sentence for pair mode and single mode.
+\noindent Cyclic peptides are a promising drug scaffold, able to target proteins considered
+undruggable by small molecules, but their poor passive membrane permeability limits further
+application. Deep learning can lower the wet-lab burden of finding cell-permeable peptides, yet
+every published model trains on permeability measurements curated from many literature sources and
+predicts one peptide's value directly. That formulation ignores the substantial measurement
+variability across sources, and it does not answer the actual question drug development asks: not
+whether a peptide is permeable, but which modification would make a given lead more permeable.
+Here we introduce CycPeptMMP, which learns the permeability difference within a matched molecular
+pair instead of a single peptide's value. Conventional molecular pairing approaches do not apply
+to cyclic peptides, so we constructed per-source matched-pair graphs over the four modification
+types commonly used to improve permeability ($N$-methylation, $\text{D}/\text{L}$ stereochemical
+flip, sidechain swap, and mainchain swap), organizing 5,674 peptides from seven sources. Across
+five graph neural network backbones and 10 random splits, pair mode performs better on sources
+below $1{,}000$ peptides, except one whose peptides often lack a close analogue, while single
+peptide regression stays preferable once a source is large. We also implemented a censored loss,
+so peptides whose permeability is out of the assay's measurement range stay in the regression
+instead of being discarded. For pairs involving those peptides, pair mode is more accurate when
+predicting which one of the pair is more permeable. Taken together, we provide a controlled
+framework for comparing single and pair mode source by source, and show where pair mode is worth
+using.
