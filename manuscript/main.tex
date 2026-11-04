@@ -54,39 +54,25 @@
 \maketitle
 
 \begin{abstract}
-\noindent Cyclic peptides are a promising drug scaffold, able to target proteins considered
+\noindent Cyclic peptides are a promising drug scaffold able to target proteins considered
 undruggable by small molecules, but their poor passive membrane permeability limits further
-application. Deep learning approaches can help lower the wet-lab burden of exploring
-cell-permeable peptides, and the area is drawing increasing attention. The models published so far
-all take the same route: train on permeability measurements curated from many literature sources
-and predict one peptide's value directly. That formulation raises two problems. It ignores the
-substantial measurement variability across sources, which harms model performance, and it does not
-answer the actual question drug development asks: not whether a peptide is permeable, but which
-modification would make a given lead more permeable.
-
-\noindent Here we introduce CycPeptMMP, which tackles both problems by learning the permeability
+application. Deep learning has been used to lower the wet-lab burden of finding cell-permeable
+peptides. Every model published so far trains on permeability measurements curated from many
+literature sources and predicts one peptide's value directly. That formulation ignores the
+substantial measurement variability across sources, and it does not answer the actual question
+drug development asks: not whether a peptide is permeable, but which modification would make a
+given lead peptide more permeable. Here we introduce CycPeptMMP, which learns the permeability
 difference within a matched molecular pair (MMP) instead of a single peptide's value. We refer to
 these two settings as pair mode and single mode. Conventional molecular pairing approaches do not
-apply to cyclic peptides. We therefore constructed per-source MMP graphs over the four
-modification types commonly used to improve permeability ($N$-methylation, $\text{D}/\text{L}$
-stereochemical flip, sidechain swap, and mainchain swap), organizing 5,674 peptides from seven
-CycPeptMPDB sources.
-
-\noindent Single and pair modes were trained on five graph neural network backbones across 10
-random splits, with a node-balanced sampler that keeps the two modes comparable source by source.
-We found that sources below $1{,}000$ peptides consistently benefit from pair mode, with one
-exception, a source whose peptides are markedly less similar to one another than in the other
-sources. The gain is largest for single-edit pairs and decays with edit distance. Over all test
-pairs single mode is level or ahead, and it wins on the largest source. A leaky censored loss
-keeps pairs at the assay detection limits in the regression: on the smallest resolvable
-differences pair mode assigns a usable direction $83\%$ to $86\%$ of the time against $69\%$ to
-$81\%$ for single mode. Averaging a peptide's predicted differences over its training anchors
-carries the advantage to absolute per-peptide prediction and yields an uncertainty score at no
-extra cost.
-
-\noindent Pairwise learning is therefore worth its added cost where data are scarce and labels are
-censored, the regime of a new cyclic peptide series, while single-peptide regression remains
-preferable once a source is large.
+apply to cyclic peptides, so we constructed per-source MMP graphs over the four modification types
+commonly used to improve permeability, organizing 5,674 peptides from seven sources. Across five
+graph neural network backbones and 10 random splits, pair mode performs better on sources below
+$1{,}000$ peptides, except one whose peptides often lack a close analogue, while single peptide
+regression stays preferable once a source is large. We also implemented a censored loss, so
+peptides whose permeability is out of the assay's measurement range stay in the regression instead
+of being discarded. For pairs involving those peptides, pair mode is more accurate when predicting
+which one of the pair is more permeable. Taken together, we provide a framework for comparing
+single and pair mode source by source, and show where pair mode is worth using.
 
 \vspace{0.8em}
 \noindent\textbf{Keywords:} Cyclic peptides, Matched molecular pairs, Graph neural networks, Passive membrane permeability.
