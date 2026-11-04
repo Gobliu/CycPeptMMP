@@ -64,15 +64,15 @@ drug development asks: not whether a peptide is permeable, but which modificatio
 given lead peptide more permeable. Here we introduce CycPeptMMP, which learns the permeability
 difference within a matched molecular pair (MMP) instead of a single peptide's value. We refer to
 these two settings as pair mode and single mode. Conventional molecular pairing approaches do not
-apply to cyclic peptides, so we constructed per-source MMP graphs over the four modification types
-commonly used to improve permeability, organizing 5,674 peptides from seven sources. Across five
-graph neural network backbones and 10 random splits, pair mode performs better on sources below
-$1{,}000$ peptides, except one whose peptides often lack a close analogue, while single peptide
-regression stays preferable once a source is large. We also implemented a censored loss, so
-peptides whose permeability is out of the assay's measurement range stay in the regression instead
-of being discarded. For pairs involving those peptides, pair mode is more accurate when predicting
-which one of the pair is more permeable. Taken together, we provide a framework for comparing
-single and pair mode source by source, and show where pair mode is worth using.
+apply to cyclic peptides, so we constructed an MMP graph per source over the four modification
+types commonly used to improve permeability, organizing 5,674 peptides from seven sources. Across
+five graph neural network backbones and 10 random splits, pair mode performs better on sources
+below $1{,}000$ peptides, except one whose peptides often lack a close analogue, while single
+peptide regression stays preferable once a source is large. We also implemented a censored loss,
+so peptides whose permeability is out of the assay's measurement range stay in the regression
+instead of being discarded. For pairs involving those peptides, pair mode is more accurate when
+predicting which one of the pair is more permeable. Taken together, we provide a framework for
+comparing single and pair mode source by source, and show where pair mode is worth using.
 
 \vspace{0.8em}
 \noindent\textbf{Keywords:} Cyclic peptides, Matched molecular pairs, Graph neural networks, Passive membrane permeability.
@@ -90,7 +90,7 @@ The two problems above can be mitigated by difference learning on matched molecu
 
 To our knowledge, all these difference learning studies focus on small molecules or proteins, with none applied to cyclic peptides. Conventional pairing methods do not work for cyclic peptides: the standard molecular pairing algorithm in RDKit (Hussain--Rea fragmentation~\cite{hussain2010mmp}) cleaves only acyclic single bonds, so it cannot represent modifications within the macrocyclic ring backbone. Fingerprint-based matching, such as count-based ECFP4 Tanimoto similarity~\cite{zhang2023siamese}, counts substructures without tracking their positions along the ring, so two peptides with the same residues in a different sequence order yield nearly identical fingerprints. Furthermore, difference learning is argued to cancel systematic differences between sources~\cite{nelen2025matched,fralish2026review}, but no actual study has compared the two modes' performance on a multi-source dataset, source by source.
 
-In this study, we introduce CycPeptMMP, applying matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,674 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into a matched-pair network. Second, because the number of peptides per source varies widely (from 50 to 3,086), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
+In this study, we introduce CycPeptMMP, applying matched molecular pair learning to cyclic peptides. First, we formalize cyclic peptide transformations across the four modification types introduced above ($N$-methylation, chirality, sidechain, and backbone), organizing 5,674 peptides from seven literature sources in CycPeptMPDB~\cite{li2023cycpeptmpdb} into an MMP graph. Second, because the number of peptides per source varies widely (from 50 to 3,086), we designed a node-balanced sampler that makes single and pair modes directly comparable source by source. Third, we trained both modes over five diverse graph neural network backbones across 10 random splits. Lastly, we systematically evaluated their performance across source sizes, network densities, and modification types, assessing both pairwise difference accuracy and downstream lead optimization.
 
 \section*{Methods}
 
