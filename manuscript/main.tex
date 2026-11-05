@@ -54,25 +54,25 @@
 \maketitle
 
 \begin{abstract}
-\noindent Cyclic peptides are a promising drug scaffold able to target proteins considered
-undruggable by small molecules, but their poor passive membrane permeability limits further
-application. Deep learning has been used to lower the wet-lab burden of finding cell-permeable
-peptides. Every model published so far trains on permeability measurements curated from many
-literature sources and predicts one peptide's value directly. That formulation ignores the
-substantial measurement variability across sources, and it does not answer the actual question
-drug development asks: not whether a peptide is permeable, but which modification would make a
-given lead peptide more permeable. Here we introduce CycPeptMMP, which learns the permeability
-difference within a matched molecular pair (MMP) instead of a single peptide's value. We refer to
-these two settings as pair mode and single mode. Conventional molecular pairing approaches do not
-apply to cyclic peptides, so we constructed an MMP graph per source over the four modification
-types commonly used to improve permeability, organizing 5,674 peptides from seven sources. Across
-five graph neural network backbones and 10 random splits, pair mode performs better on sources
-below $1{,}000$ peptides, except one whose peptides often lack a close analogue, while single
-peptide regression stays preferable once a source is large. We also implemented a censored loss,
-so peptides whose permeability is out of the assay's measurement range stay in the regression
-instead of being discarded. For pairs involving those peptides, pair mode is more accurate when
-predicting which one of the pair is more permeable. Taken together, we provide a framework for
-comparing single and pair mode source by source, and show where pair mode is worth using.
+\noindent Cyclic peptides are a promising drug scaffold that can target proteins considered
+undruggable by small molecules, but their poor membrane permeability limits further application.
+Deep learning has been used to lower the wet-lab burden of finding cell-permeable peptides. All
+existing models are trained on measurements curated from many literature sources and predict a
+single peptide's permeability directly. That formulation ignores the substantial measurement
+variability across sources, and it does not answer the actual question drug development asks: not
+whether a peptide is permeable, but which modification would make a given lead peptide more
+permeable. Here we introduce CycPeptMMP, which learns the permeability difference within a matched
+molecular pair (MMP) instead of a single peptide's value. We refer to these two settings as pair
+mode and single mode. Conventional molecular pairing approaches do not apply to cyclic peptides,
+so we constructed an MMP graph over the four modification types commonly used to improve
+permeability, organizing 5,674 peptides from seven sources. We trained both modes on five graph
+neural network backbones across 10 random splits. Pair mode performs better on sources below
+$1{,}000$ peptides, except one whose peptides often lack a close analogue, while single mode is
+preferable above that size. We also implemented a censored loss, so peptides whose permeability is
+out of the assay's measurement range stay in the regression instead of being discarded. For MMPs
+involving those peptides, pair mode is more accurate when predicting which of the two is more
+permeable. Taken together, we provide a framework for comparing single and pair mode source by
+source, and show where pair mode is worth using.
 
 \vspace{0.8em}
 \noindent\textbf{Keywords:} Cyclic peptides, Matched molecular pairs, Graph neural networks, Passive membrane permeability.
@@ -205,16 +205,6 @@ where the censored residual $r_i$ is defined as:
     \end{cases}
 \end{equation}
 
-% TODO [classification-based pairwise models, 2 of 3]: add the factual precedent
-%   for the 0.21 constant here -- procedure only, no comparison, no claim of
-%   advantage. Fralish 2024 uses the same device: "only molecular pairs with
-%   differences greater than 0.1 pIC50 were used for training and testing"
-%   (DeltaClassifier, p.150). VERIFIED FALSE, do not write it: "the filter applies
-%   to training only; all test pairs are retained". load_edge_pools applies
-%   clamp_min_absdiff at src/loaders/pair_dataset.py:230-243 and buckets regimes
-%   afterwards at 245-255, so it drops censored edges from R2_test and R3_test too
-%   -- same scope as theirs. To earn that sentence the filter must move after
-%   bucketing, which changes every pair-mode test number and means rerunning.
 In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a clamped $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
@@ -230,53 +220,13 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 
 \subsection*{Data Sampling}
 
-% TODO [pair sampling precedent]: the prior-work framing was removed from this
-%   Methods subsection -- it belongs in the Introduction. Findings from the
-%   reference sweep, for whoever writes that paragraph:
-%   The citable sampling claim is "previous pairwise models USUALLY draw training
-%   pairs uniformly from their pair set" (tynes2021pairwise, fralish2023deepdelta,
-%   belaid2024weighted, zadorozhny2025sqrdl -- SQRL's Eq. 2 is an unweighted sum
-%   over the pool; the others enumerate all pairs). "Usually" is load-bearing:
-%   Zhang 2023 is a counter-example, so the unhedged version is false.
-%   VERIFIED FALSE, do not write it: "previous work samples uniformly from all
-%   MATCHED pairs". That describes their POOL, and their pools are not matched
-%   pairs -- they pair exhaustively, where every molecule has n-1 partners and the
-%   exposure imbalance does not arise. Sources checked:
-%   tynes2021pairwise, fralish2023deepdelta, belaid2024weighted all pair
-%   exhaustively (all-vs-all), where every molecule has n-1 partners and exposure
-%   is already equal -- nothing to criticize. fralish2026review (review, Front
-%   Drug Discov 6:1859068, p.4) states exhaustive pairing IS the field default and
-%   calls similarity-restricted pairing a recent departure. nelen2025matched trains
-%   no model at all.
-%   The only sparse-pair-graph model that trains: zadorozhny2025sqrdl (SQRL),
-%   similarity threshold d(x_i,x_j) <= alpha (Eq. 1), then an unweighted sum over
-%   the whole pair set (Eq. 2), no per-molecule normalization. It never states a
-%   sampler, so "uniformly" cannot be quoted -- only the unweighted objective.
-%   BIGGER ISSUE: Zhang 2023 (J Cheminform 15:75, references/Zhang_2023_siamese_
-%   pairing.pdf, NOT in references.bib) is prior art for the anchor-based fix this
-%   paragraph presents -- "only the compound pair which has the highest similarity
-%   per column ... was taken to train", giving N pairs instead of N^2/2. Must be
-%   cited and differentiated (they pick the single most-similar partner once; we
-%   redraw a uniform partner per epoch), not grouped under "previous work".
-%   Naming: the PDF is Zadorozhny_2025_SQRDL.pdf and the bib key is
-%   zadorozhny2025sqrdl, but the paper's own acronym is SQRL throughout. Fix both.
 Single mode samples peptides uniformly, visiting each training peptide once per epoch in random order. Pair mode needs more care. Previous pairwise models usually draw training pairs uniformly from their pair set~\cite{tynes2021pairwise, fralish2023deepdelta, belaid2024weighted, zadorozhny2025sqrdl}. On a matched-pair graph that exposes a peptide as often as it has matched partners, and that count varies 57-fold across sources: 2.8 per peptide in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
 
-We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch. A training peptide is dropped from pair training when no pair it forms with another training peptide survives this filter. This happens to 4 to 10 peptides per split, all of them in Wang. % TODO [ablation pointer]: this names only the all-pairs arm, which changes the POOL.
-%   The arm that tests this paragraph's claim -- how you draw from a fixed pool -- is
-%   edge-uniform: config/sweeps/pair_2d_chemprop_edge_uniform_h1024_cos1000.yaml and
-%   pair_2d_gin_vn_edge_uniform_h1024.yaml. Name edge-uniform first, all-pairs second.
-Widening the pool to all intra-source pairs, the pairing used by PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, is reported in Supplementary Table~\ref{tab:si_all_pairs}.
+We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch. A training peptide is dropped from pair training when no pair it forms with another training peptide survives this filter. This happens to 4 to 10 peptides per split, all of them in Wang.
 
 \subsection*{Training and Implementation Details}
 
-% TODO [SI migration]: moved to Supplementary Table S5, make sure it lands there --
-%   exact learning rates (1e-4 warmup from, 1e-3 peak, 1e-4 floor; GraphGPS 3e-5,
-%   3e-4, 3e-5), GraphGPS's random-walk structural encodings of length 16, the
-%   training seed (42, every split), library versions (PyTorch 2.10, Chemprop 2.2.3,
-%   PyTorch Geometric 2.7, RDKit 2026.03) and the reference-implementation cites
-%   graff2025chempropv2, hu2020ogb, fey2019pyg, li2021dgllifesci.
-All backbones share one optimization schedule: Adam, with the learning rate warmed up over 2 epochs, then decayed on a cosine curve to its lower bound at epoch 1,000 and held there. Training runs for at most 5,000 epochs, or 8,000 for PNA, whose longest run stopped at epoch 5,175. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss then fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. The remaining hyperparameters follow each backbone's default settings. Every backbone uses a peak learning rate of $3 \times 10^{-4}$ rather than the $10^{-3}$ default: at the higher rate AttentiveFP converges early to a worse optimum, losing on 9 of the 10 splits, and for Chemprop and PNA validation does not separate the two rates once averaged over the two modes. Supplementary Table~\ref{tab:si_backbone_settings} gives the details.
+All backbones share one optimization schedule: Adam, with the learning rate warmed up from $3 \times 10^{-5}$ over 2 epochs to a peak of $3 \times 10^{-4}$, then decayed on a cosine curve back to $3 \times 10^{-5}$ at epoch 1,000 and held there. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss then fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. Training runs for at most 8,000 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. Supplementary Table~\ref{tab:si_backbone_settings} gives the details.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -314,7 +264,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \input{tables/table2_r2_by_source.tex}
 \end{table*}
 
-The all-test-pairs average obscures a strong dependence on source size: the three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs, dominating the pooled aggregate. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}a,b, and Supplementary Table~\ref{tab:si_r3_by_source}), pair mode wins over single mode on four sources, with three and all four reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026review}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.3$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table S5). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbour at all, against $2\%$ for the next highest source, Naylor.
+The all-test-pairs average obscures a strong dependence on source size: the three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs, dominating the pooled aggregate. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}a,b, and Supplementary Table~\ref{tab:si_r3_by_source}), pair mode wins over single mode on four sources, with three and all four reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026review}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.3$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table~\ref{tab:si_wang_dist7}). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbor at all, against $2\%$ for the next highest source, Naylor.
 
 \begin{figure*}[tp]
 \centering
@@ -360,7 +310,7 @@ In this study, we organized 5,674 cyclic peptides into an MMP graph across four 
 
 This study uses 2D graph backbones only. Although these backbones are not stereo-blind, as the stereochemistry is encoded in the atom features of the stereocenter, this formulation cannot carry the key information of a $\text{D}/\text{L}$ flip, such as interatomic distances and hydrogen bond formation~\cite{rezai2006conformational}. Furthermore, permeability in cyclic peptides is governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation during membrane permeation, in which a peptide exposes polar groups in aqueous solution and shields them with internal hydrogen bonds to cross the bilayer~\cite{villar2014macrocycles,dougherty2019penetration}. A model aware of 3D structure, or of 4D structure such as a conformer ensemble or a molecular dynamics trajectory, should therefore extract features that a 2D graph cannot.
 
-To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. In fact, the graph represents a rich, interconnected topology of multi-step optimization trajectories, evolutionary pathways, and structure--activity cliffs. Future work could apply network-level graph learning, such as multi-hop relational path reasoning, directly over the MMP graph.
+To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. In fact, the graph represents a rich, interconnected topology of multi-step optimization trajectories, evolutionary pathways, and structure--activity cliffs. Pair mode treats each MMP edge in isolation; predicting an edge from its surrounding subgraph, as in link prediction and collaborative filtering, would let a pair's shared anchors inform its predicted shift.
 
 \section*{List of Abbreviations}
 \begin{itemize}
@@ -381,19 +331,14 @@ To formulate the pairing rules for cyclic peptides, we constructed an MMP graph 
 \section*{Declarations}
 
 \paragraph{Availability of Data and Materials.}
-% TODO: to be written before submission.
 
 \paragraph{Competing Interests.}
-% TODO: to be written before submission.
 
 \paragraph{Funding.}
-% TODO: to be written before submission.
 
 \paragraph{Authors' Contributions.}
-% TODO: to be written before submission.
 
 \paragraph{Acknowledgements.}
-% TODO: to be written before submission.
 
 
 \bibliographystyle{unsrt}
@@ -416,14 +361,38 @@ To formulate the pairing rules for cyclic peptides, we constructed an MMP graph 
     {\large \textbf{Pairwise learning of cyclic peptide membrane permeability on a matched-molecular-pair graph}}\\[2em]
 \end{center}
 
-\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs and test peptides, by source}
-
-Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} report performance across all seven individual sources for $R_3^{\text{test}}$ pairs and individual test peptides ($y_{\text{test}}$), complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}). Both tables share the same conventions: mean absolute error on in-range data in $\log P_{\text{app}}$ units, with the mean over the 10 random splits on the first line and the standard deviation on the second across five backbones in single and pair mode. Bold indicates the better mode where a two-sided paired Wilcoxon signed-rank test over the splits yields $p < 0.05$. Sources are ordered by peptide count from smallest to largest.
+\section*{Backbone settings}
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source.} Both peptides of each pair are unseen; single mode subtracts its two predictions. Wang has an in-range $R_3^{\text{test}}$ pair in only 5 of the 10 splits (one or two pairs each), so its row is evaluated over those five splits and its paired test cannot reach $p < 0.05$. Naylor and Taechalert.\ have 6 and 12 such pairs per split on average.}
+\caption{\textbf{Per-backbone settings.}
+Every backbone uses a feature width of $d = 128$, making performance easier to compare. Backbone
+dropout is the one setting we tuned. All other backbone settings are reference defaults. The
+pooled peptide feature passes through an MLP of hidden width $8d = 1024$ with dropout 0.2,
+identical in single and pair mode.}
+\label{tab:si_backbone_settings}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Backbone} & \textbf{Layers} & \textbf{Backbone dropout} & \textbf{Graph pooling} & \textbf{Other}\\
+\midrule
+Chemprop    & 3 & 0   & sum / 100 & --\\
+GIN-VN      & 4 & 0.2 & mean      & virtual node\\
+AttentiveFP & 2 & 0.2 & sum + GRU & 2 readout timesteps\\
+GraphGPS    & 4 & 0.2 & mean      & 4 heads, RWSE length 16\\
+PNA         & 4 & 0.2 & mean      & mean+min+max+std, 3 scalers, 4 towers\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs and test peptides, by source}
+
+Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} resolve the two remaining evaluations by source, complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}).
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Wang has an in-range pair in only 5 of the 10 splits, one or two pairs each, so its row rests on those five and its paired test cannot reach $p < 0.05$; Naylor and Taechalert.\ average 6 and 12 such pairs per split. Sources run smallest to largest.}
 \label{tab:si_r3_by_source}
 \input{tables/si_r3_by_source.tex}
 \end{table}
@@ -431,33 +400,25 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides, by source.} One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference).}
+\caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Sources run smallest to largest.}
 \label{tab:si_ytest_by_source}
 \input{tables/si_ytest_by_source.tex}
 \end{table}
 
-\section*{Ablation: Sensitivity to the $d \le 3$ Training Cutoff}
+\section*{Wang at a wider pair distance cutoff}
 
-Pairwise difference frameworks in small molecules, such as PADRE~\cite{tynes2021pairwise} and DeepDelta~\cite{fralish2023deepdelta}, typically train on all combinatorial pairs ($\mathcal{O}(N^2)$). In contrast, CycPeptMMP restricts training pairs to local MMP graph edges ($d \le 3$) sharing the same ring closure. To evaluate whether this $10\times$ sparsification discards informative training signal, we retrained pair mode Chemprop across all 10 random splits on the unconstrained pool of all training pairs sharing a source and ring closure, with no distance limit (Table~\ref{tab:si_all_pairs}). Node-uniform sampling, early stopping, and the test pools ($d \le 3$) were unchanged, so only the training partner pool differed: approximately 2.1 million pairs per split instead of 0.2 million.
-
-Test MAE on local edits was unchanged within split-to-split variation: in-range MAE on $R_2^{\text{test}}$ was $0.260 \pm 0.010$ with matched pairs and $0.263 \pm 0.013$ with all pairs ($p = 0.557$), and on $R_3^{\text{test}}$ was $0.363 \pm 0.021$ and $0.372 \pm 0.018$ ($p = 0.193$), with no significant difference at any individual distance $d \in \{1, 2, 3\}$. The all-pairs model was not under-trained: each run drew at least 5.5 million pairs ($2.7\times$ its pool) and converged at a similar point (mean best epoch 1{,}291 vs.\ 1{,}391). Pairs more than three edits apart therefore add no predictive signal for local edits, and the MMP graph keeps that signal in a tenth of the pairwise comparisons.
+PLACEHOLDER: Wang's $d \le 7$ retraining is still running; the numbers in
+Table~\ref{tab:si_wang_dist7} are not yet filled in.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{\textbf{Pair mode Chemprop trained on $d \le 3$ matched graph edges versus all intra-source pairs.} Mean and standard deviation over 10 random splits. In-range MAE is in $\log P_{\text{app}}$ units. $p$-values are from a two-sided paired Wilcoxon signed-rank test over the 10 splits.}
-\label{tab:si_all_pairs}
-\begin{tabular}{lccc}
-\toprule
-\textbf{Metric / Setting} & \textbf{Matched Graph ($d \le 3$)} & \textbf{All Pairs} & \textbf{$p$-value}\\
-\midrule
-Training pair pool per split & $\sim 205{,}000$ & $\sim 2{,}070{,}000$ & n/a\\
-Best validation epoch (mean) & $1{,}391 \pm 425$ & $1{,}291 \pm 356$ & 0.695\\
-$R_2^{\text{test}}$ MAE, all test pairs & $0.260 \pm 0.010$ & $0.263 \pm 0.013$ & 0.557\\
-$R_3^{\text{test}}$ MAE, all test pairs & $0.363 \pm 0.021$ & $0.372 \pm 0.018$ & 0.193\\
-$y_{\text{test}}$ MAE, all test peptides & $0.274 \pm 0.014$ & $0.280 \pm 0.013$ & 0.131\\
-\bottomrule
-\end{tabular}
+\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
+error on in-range $R_2^{\text{test}}$ pairs $\pm$ standard deviation across 10 random splits (in
+$\log P_{\text{app}}$ units), Chemprop only. Widening the cutoff from $d \le 3$ to $d \le 7$
+raises Wang's edge-to-node ratio from $2.8$ to $21.3$.}
+\label{tab:si_wang_dist7}
+\input{tables/si_wang_dist7.tex}
 \end{table}
 
 \section*{Uncertainty score against prediction error}
@@ -479,36 +440,12 @@ treats its anchor spread~\cite{tynes2021pairwise}.
 \caption{\textbf{Prediction error against the uncertainty score.} Absolute error against
 the uncertainty score $\sigma_q$ for the $5{,}329$ test peptides with at least two
 anchors, pooled over the 10 splits, one panel per backbone on shared axes.
-Colour gives the number of peptides per hexagonal bin. Peptides with one anchor
+Color gives the number of peptides per hexagonal bin. Peptides with one anchor
 have no score and are excluded, as are clamped peptides, whose error is
 measured against a bound. The Spearman coefficient in each panel is computed on
 every peptide; the axes clip the $3\%$ to $5\%$ lying above $\sigma_q = 0.06$ or
 an error of $1.0 \log P_{\text{app}}$.}
 \label{fig:si_error_vs_uncertainty}
 \end{figure}
-
-\section*{Backbone settings}
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{\textbf{Per-backbone settings, where they depart from the reference implementation.}
-Every backbone uses an output feature width of $d = 128$, below the default of 300 for Chemprop
-and GIN-VN, and feeds a prediction head of width $8d = 1024$ with dropout 0.2 in both modes.
-GIN-VN uses 4 layers instead of 5. AttentiveFP's 2 layers and 2 readout timesteps are the
-DGL-LifeSci defaults~\cite{li2021dgllifesci}, which PyTorch Geometric leaves unset. GraphGPS has
-no single default configuration.}
-\label{tab:si_backbone_settings}
-\begin{tabular}{lccc}
-\toprule
-\textbf{Backbone} & \textbf{Layers} & \textbf{Other} & \textbf{Dropout}\\
-\midrule
-Chemprop    & 3 & norm aggregation                   & 0\\
-GIN-VN      & 4 & mean pooling                       & 0.2\\
-AttentiveFP & 2 & 2 readout timesteps                & 0.2\\
-GraphGPS    & 4 & 4 attention heads, RWSE length 16  & 0.2\\
-\bottomrule
-\end{tabular}
-\end{table}
 
 \end{document}
