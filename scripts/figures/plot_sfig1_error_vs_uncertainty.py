@@ -49,6 +49,20 @@ _NORM_TO_LOGP = 2.0
 _SIGMA_MAX = 0.06
 _ERROR_MAX = 1.00
 
+# Panel geometry in inches. The layout is explicit because constrained layout
+# sizes each grid column separately once it reserves room for the y tick labels,
+# which leaves the five panels between 1.13 and 1.42 in wide -- on a shared axis
+# that reads as a mistake. 6.3 in is \textwidth on A4 with 2.5 cm margins, so the
+# figure prints 1:1. The row gap holds the upper row's tick labels and the lower
+# row's titles; the right margin holds the colorbar.
+_FIG_W, _FIG_H = 6.3, 4.1
+_MARGIN_L, _MARGIN_R, _MARGIN_B, _MARGIN_T = 0.62, 0.95, 0.46, 0.26
+# The column gap keeps one panel's 0.06 tick label clear of the next one's 0.00.
+_GAP_X, _GAP_Y = 0.38, 0.55
+# Three panels over two, the lower row centered on the upper, so five backbones
+# leave no empty cell for the colorbar to sit in.
+_SLOTS = [(0, 1), (1, 1), (2, 1), (0.5, 0), (1.5, 0)]
+
 plt.rcParams.update({
     "font.family": "sans-serif",
     "font.sans-serif": ["DejaVu Sans", "Helvetica", "Arial"],
@@ -69,22 +83,41 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     clouds = {name: error_vs_uncertainty(pair_dir)
               for name, _, _, _, pair_dir, _ in _BACKBONE_INFO}
 
-    # 6.3 in is \textwidth on A4 with 2.5 cm margins, so the figure prints 1:1.
-    fig, grid = plt.subplots(2, 3, figsize=(6.3, 4.4), sharex=True, sharey=True,
-                             layout="constrained")
-    axes, spare = grid.ravel()[:len(_BACKBONE_INFO)], grid.ravel()[-1]
-    mesh = None
-    for ax, (name, full, _, _, _, _) in zip(axes, _BACKBONE_INFO):
+    fig = plt.figure(figsize=(_FIG_W, _FIG_H))
+    panel_w = (_FIG_W - _MARGIN_L - _MARGIN_R - 2 * _GAP_X) / 3
+    panel_h = (_FIG_H - _MARGIN_B - _MARGIN_T - _GAP_Y) / 2
+    axes, mesh = [], None
+    for (col, row), (name, full, *_) in zip(_SLOTS, _BACKBONE_INFO):
+        box = [(_MARGIN_L + col * (panel_w + _GAP_X)) / _FIG_W,
+               (_MARGIN_B + row * (panel_h + _GAP_Y)) / _FIG_H,
+               panel_w / _FIG_W, panel_h / _FIG_H]
+        shared = dict(sharex=axes[0], sharey=axes[0]) if axes else {}
+        ax = fig.add_axes(box, **shared)
         mesh = panel(ax, clouds[name], full)
-    spare.axis("off")
-    fig.colorbar(mesh, ax=spare, location="left", fraction=0.4, pad=0.02,
-                 label="peptides per bin")
+        axes.append(ax)
+    # The rows are offset, so no panel sits directly above another and every one
+    # keeps its x ticks; only the leftmost of each row keeps its y tick labels.
+    for ax in (axes[1], axes[2], axes[4]):
+        ax.tick_params(labelleft=False)
 
-    fig.supxlabel(r"Uncertainty score $\sigma_q$  (log $P_{\mathrm{app}}$)", fontsize=9.5)
-    fig.supylabel(r"Absolute error  (log $P_{\mathrm{app}}$)", fontsize=9.5)
+    bar_h = 1.7
+    cax = fig.add_axes([(_FIG_W - _MARGIN_R + 0.20) / _FIG_W,
+                        (_FIG_H - bar_h) / 2 / _FIG_H,
+                        0.11 / _FIG_W, bar_h / _FIG_H])
+    fig.colorbar(mesh, cax=cax, label="peptides per bin")
+
+    # Centered on the block of panels, not on the figure, which the colorbar
+    # would pull the axis labels off center.
+    panels_cx = _MARGIN_L + (_FIG_W - _MARGIN_L - _MARGIN_R) / 2
+    panels_cy = _MARGIN_B + (_FIG_H - _MARGIN_B - _MARGIN_T) / 2
+    fig.text(panels_cx / _FIG_W, 0.025,
+             r"Uncertainty score $\sigma_q$  (log $P_{\mathrm{app}}$)",
+             ha="center", va="bottom", fontsize=9.5)
+    fig.text(0.012, panels_cy / _FIG_H, r"Absolute error  (log $P_{\mathrm{app}}$)",
+             ha="left", va="center", rotation=90, fontsize=9.5)
     for path in (out_png, out_pdf):
         path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(path, dpi=400, bbox_inches="tight")
+        fig.savefig(path, dpi=400)
     plt.close(fig)
     print(f"saved {out_png}\nsaved {out_pdf}")
 

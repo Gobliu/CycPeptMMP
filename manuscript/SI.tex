@@ -5,6 +5,8 @@
 
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{microtype}
@@ -32,7 +34,7 @@
 
 \section*{Backbone settings}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Per-backbone settings.}
@@ -41,15 +43,15 @@ dropout is the one setting we tuned. All other backbone settings are reference d
 pooled peptide feature passes through an MLP of hidden width $8d = 1024$ with dropout 0.2,
 identical in single and pair mode.}
 \label{tab:si_backbone_settings}
-\begin{tabular}{lcccc}
+\begin{tabular}{lccc}
 \toprule
-\textbf{Backbone} & \textbf{Layers} & \textbf{Backbone dropout} & \textbf{Graph pooling} & \textbf{Other}\\
+\textbf{Backbone} & \textbf{Layers} & \textbf{Backbone dropout} & \textbf{Graph pooling}\\
 \midrule
-Chemprop    & 3 & 0   & sum / 100 & --\\
-GIN-VN      & 4 & 0.2 & mean      & virtual node\\
-AttentiveFP & 2 & 0.2 & sum + GRU & 2 readout timesteps\\
-GraphGPS    & 4 & 0.2 & mean      & 4 heads, RWSE length 16\\
-PNA         & 4 & 0.2 & mean      & mean+min+max+std, 3 scalers, 4 towers\\
+Chemprop    & 3 & 0   & sum / 100\\
+GIN-VN      & 4 & 0.2 & mean\\
+AttentiveFP & 2 & 0.2 & sum + GRU\\
+GraphGPS    & 4 & 0.2 & mean\\
+PNA         & 4 & 0.2 & mean\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -61,7 +63,7 @@ PNA         & 4 & 0.2 & mean      & mean+min+max+std, 3 scalers, 4 towers\\
 
 Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} resolve the two remaining evaluations by source, complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}).
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Wang has an in-range pair in only 5 of the 10 splits, one or two pairs each, so its row rests on those five and its paired test cannot reach $p < 0.05$; Naylor and Taechalert.\ average 6 and 12 such pairs per split. Sources run smallest to largest.}
@@ -69,7 +71,7 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 \input{tables/si_r3_by_source.tex}
 \end{table}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Sources run smallest to largest.}
@@ -82,7 +84,7 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 PLACEHOLDER: Wang's $d \le 7$ retraining is still running; the numbers in
 Table~\ref{tab:si_wang_dist7} are not yet filled in.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
@@ -106,7 +108,7 @@ which is why the two axes carry different ranges. It is therefore a ranking
 signal, not a calibrated error bar, which is how pairwise difference regression
 treats its anchor spread~\cite{tynes2021pairwise}.
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/sfig1_error_vs_uncertainty.pdf}
 \caption{\textbf{Prediction error against the uncertainty score.} Absolute error against

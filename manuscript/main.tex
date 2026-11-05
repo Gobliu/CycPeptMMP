@@ -4,6 +4,7 @@
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{bm}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{multirow}
@@ -109,7 +110,7 @@ Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurem
 so one normalized unit corresponds to two $\log P_{\text{app}}$ units.
 
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Overview of the 7-source cyclic peptide dataset and MMP graph.} Kelly's $n\!\to\!10$ is the ring closure, from the $n$th residue's threonine side chain onto residue 10. Faris's side-chain closure is a thioether from the position-9 cysteine, not a head-to-tail bond. Length counts CycPeptMPDB monomers, so Faris reads 9 where the source paper says 10-mer.}
@@ -148,12 +149,12 @@ For two cyclic peptides $(i, j)$ of length $L$, the per-residue distance $d(r_i^
 
 Two peptides form a valid matched pair when: (1) they originate from the same source; (2) they have the same sequence length $L$; (3) their distance satisfies $d(i, j) \le 3$; and (4) for lariat peptides, they share the same ring closure, since moving the closure alters macrocyclic ring topology rather than editing individual residues. Viewing each peptide as a node and each valid matched pair as an edge, these criteria define a macrocyclic MMP graph that naturally partitions into 10 disjoint subgraphs across the seven sources, encompassing 5,674 peptide nodes and 344,139 matched-pair edges in total (Table~\ref{tab:dataset_summary}).
 
-\begin{figure*}[t]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig1_taxonomy.pdf}
 \caption{\textbf{The four modification types and the permeability shifts each produces.} (\textbf{a}) Schematic of the four cyclic peptide modification types: $N$-methylation, $\text{D}/\text{L}$ flip, sidechain swap, and mainchain swap. (\textbf{b}) Measured permeability shift ($\Delta\log P_{\text{app}}$) distributions across single-modification matched pairs from CycPeptMPDB, with the number of pairs ($n$) above each violin.}
 \label{fig:fig1_taxonomy}
-\end{figure*}
+\end{figure}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
 We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
@@ -182,12 +183,12 @@ where $\|$ is concatenation and $\odot$ the element-wise (Hadamard) product. A s
 \end{equation}
 Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction.
 
-\begin{figure*}[t]
+\begin{figure}[H]
 \centering
 \includegraphics[width=0.95\textwidth]{figures/fig2_architecture.pdf}
 \caption{\textbf{Single and pair mode architectures.} (\textbf{a}) Single mode: the backbone encodes one peptide into a feature vector $\mathbf{h}$, and an MLP maps it to the predicted $\hat{y}$. (\textbf{b}) Pair mode: the same backbone, with shared weights, encodes both peptides. The two features are concatenated in both orders, $\mathbf{z}_{ij}$ and $\mathbf{z}_{ji}$, and a shared MLP predicts $\widetilde{\Delta}_{ij}$ and $\widetilde{\Delta}_{ji}$. Subtracting and halving them enforces $\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$ and $\Delta \hat{y}_{ii} = 0$.}
 \label{fig:fig2_architecture}
-\end{figure*}
+\end{figure}
 
 \subsection*{Training Loss Functions}
 
@@ -256,22 +257,22 @@ To examine prediction accuracy across modification distances ($d \in \{1, 2, 3\}
 
 We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}) and $R_3^{\text{test}}$ pairs (Supplementary Table~\ref{tab:si_r3_by_source}). Over all test pairs, pair mode is trained directly on $\Delta y$, yet this does not pay off in aggregate: single mode is ahead or on par in both regimes, the one exception being PNA in $R_3^{\text{test}}$. Error in $R_3^{\text{test}}$ is higher than in $R_2^{\text{test}}$ throughout, as expected. In $R_2^{\text{test}}$, single mode directly uses the measured value of the anchor peptide in the training set, and pair mode compares an unseen peptide against a training peptide the model has already seen. In $R_3^{\text{test}}$, both peptides are unseen.
 
-\begin{table*}[t]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}.}
 \label{tab:table2_r2_by_source}
 \input{tables/table2_r2_by_source.tex}
-\end{table*}
+\end{table}
 
 The all-test-pairs average obscures a strong dependence on source size: the three largest sources (Townsend, Furukawa, and Kelly) supply $98\%$ of all test pairs, dominating the pooled aggregate. Resolving performance per source (Table~\ref{tab:table2_r2_by_source}, Figure~\ref{fig:fig3_scaling}a,b, and Supplementary Table~\ref{tab:si_r3_by_source}), pair mode wins over single mode on four sources, with three and all four reaching statistical significance in $R_2^{\text{test}}$ and $R_3^{\text{test}}$, respectively. This is consistent with a recent review of molecular pairwise learning, which reports the same advantage on datasets below $1{,}000$ data points~\cite{fralish2026review}. Wang is the only exception among the small sources. It has the lowest edge-to-node ratio of the seven sources, 2.8 against 11.1 for the second lowest (Table~\ref{tab:dataset_summary}). Increasing Wang's distance cutoff from $d \le 3$ to $d \le 7$ raises its edge-to-node ratio to $21.3$, but after retraining Chemprop single mode still slightly outperforms pair mode, and the difference is not statistically significant (Supplementary Table~\ref{tab:si_wang_dist7}). The more likely reason is that Wang's peptides sit further apart in modification distance: $39\%$ of them have no $d = 1$ neighbor at all, against $2\%$ for the next highest source, Naylor.
 
-\begin{figure*}[tp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig3_gain_by_source.pdf}
 \caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair mean absolute error on in-range data, in $\log P_{\text{app}}$ units. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks a two-sided paired Wilcoxon signed-rank test on them at $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources run smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
 \label{fig:fig3_scaling}
-\end{figure*}
+\end{figure}
 
 Unexpectedly, single mode wins on the two largest sources, with statistical significance for Kelly in $R_2^{\text{test}}$ and for Townsend in both regimes. This might be because these two sources contribute $80.3\%$ of all peptides. The models are trained mainly on them, hence the measurement shift across sources has little effect on them. To test this, we peeled Kelly and Townsend each down to a core graph of 80 peptides and trained them alongside the other sources. Single mode's advantage disappears. Details are given in the Supplementary Information.
 
@@ -281,22 +282,22 @@ Focusing on the four small sources where pair mode leads, we examined in-range $
 
 Breaking down $d = 1$ pairs by modification type, pair mode achieves positive gains across all twenty type--backbone combinations (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few pairs in these four sources to evaluate conclusively (only 17 pairs across all 10 splits). For the remaining three types, pair mode shows consistent gains, with the strongest statistical advantage on sidechain swaps (significant in all five backbones, compared to three for $\text{D}/\text{L}$ flips and three for $N$-methylation).
 
-\begin{figure*}[tp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
 \caption{\textbf{Pair-mode gain by modification distance and type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units, across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). (\textbf{a}) Gain by modification distance, each distance standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). Error bars show the standard error across the 10 random splits. (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top. The mean pools every pair; error bars again show the standard error across the 10 splits, and stars mark $p < 0.05$ from a two-sided paired Wilcoxon signed-rank test on the 10 per-split gains.}
 \label{fig:fig4_distance_axis}
-\end{figure*}
+\end{figure}
 
 \subsection*{Navigating Assay Detection Limits: Performance on Clamped Data}
 Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with clamped data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the clamped data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with clamped pairs. We only evaluate clamped pairs where the censored difference is large enough to claim that one peptide is more permeable than the other ($|\Delta \log P_{\text{app}}| > 0.42$, exceeding experimental noise). With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard (which additionally requires the predicted difference to remain above the noise threshold, $> 0.42 \log P_{\text{app}}$), especially in the hardest bin, $0.42$ to $0.8$, where single mode falls to $69.4\%$ to $80.7\%$. Pair mode shows a clear advantage there, achieving $83.1\%$ to $85.7\%$. For larger differences ($> 1.5$), the gap closes and both modes achieve high accuracy.                                                                                  
 
-\begin{figure*}[tp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
 \caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by true difference from the $0.42$ noise cutoff to $3.3$ (Methods). One panel per backbone on a shared $y$ axis across 10 random splits. Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error across splits.}
 \label{fig:fig5_censored}
-\end{figure*}
+\end{figure}
 
 \subsection*{Predicting Absolute Candidate Permeability via Multi-Anchor Consensus}
 
@@ -363,7 +364,7 @@ To formulate the pairing rules for cyclic peptides, we constructed an MMP graph 
 
 \section*{Backbone settings}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Per-backbone settings.}
@@ -372,15 +373,15 @@ dropout is the one setting we tuned. All other backbone settings are reference d
 pooled peptide feature passes through an MLP of hidden width $8d = 1024$ with dropout 0.2,
 identical in single and pair mode.}
 \label{tab:si_backbone_settings}
-\begin{tabular}{lcccc}
+\begin{tabular}{lccc}
 \toprule
-\textbf{Backbone} & \textbf{Layers} & \textbf{Backbone dropout} & \textbf{Graph pooling} & \textbf{Other}\\
+\textbf{Backbone} & \textbf{Layers} & \textbf{Backbone dropout} & \textbf{Graph pooling}\\
 \midrule
-Chemprop    & 3 & 0   & sum / 100 & --\\
-GIN-VN      & 4 & 0.2 & mean      & virtual node\\
-AttentiveFP & 2 & 0.2 & sum + GRU & 2 readout timesteps\\
-GraphGPS    & 4 & 0.2 & mean      & 4 heads, RWSE length 16\\
-PNA         & 4 & 0.2 & mean      & mean+min+max+std, 3 scalers, 4 towers\\
+Chemprop    & 3 & 0   & sum / 100\\
+GIN-VN      & 4 & 0.2 & mean\\
+AttentiveFP & 2 & 0.2 & sum + GRU\\
+GraphGPS    & 4 & 0.2 & mean\\
+PNA         & 4 & 0.2 & mean\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -389,7 +390,7 @@ PNA         & 4 & 0.2 & mean      & mean+min+max+std, 3 scalers, 4 towers\\
 
 Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} resolve the two remaining evaluations by source, complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}).
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Wang has an in-range pair in only 5 of the 10 splits, one or two pairs each, so its row rests on those five and its paired test cannot reach $p < 0.05$; Naylor and Taechalert.\ average 6 and 12 such pairs per split. Sources run smallest to largest.}
@@ -397,7 +398,7 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 \input{tables/si_r3_by_source.tex}
 \end{table}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Sources run smallest to largest.}
@@ -410,7 +411,7 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 PLACEHOLDER: Wang's $d \le 7$ retraining is still running; the numbers in
 Table~\ref{tab:si_wang_dist7} are not yet filled in.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
@@ -434,7 +435,7 @@ which is why the two axes carry different ranges. It is therefore a ranking
 signal, not a calibrated error bar, which is how pairwise difference regression
 treats its anchor spread~\cite{tynes2021pairwise}.
 
-\begin{figure}[htbp]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/sfig1_error_vs_uncertainty.pdf}
 \caption{\textbf{Prediction error against the uncertainty score.} Absolute error against
