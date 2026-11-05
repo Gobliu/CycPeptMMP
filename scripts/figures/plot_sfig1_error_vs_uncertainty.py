@@ -32,6 +32,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
+from matplotlib.ticker import MaxNLocator
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -56,12 +57,13 @@ _ERROR_MAX = 1.00
 # figure prints 1:1. The row gap holds the upper row's tick labels and the lower
 # row's titles; the right margin holds the colorbar.
 _FIG_W, _FIG_H = 6.3, 4.1
-_MARGIN_L, _MARGIN_R, _MARGIN_B, _MARGIN_T = 0.62, 0.95, 0.46, 0.26
+_MARGIN_L, _MARGIN_R, _MARGIN_B, _MARGIN_T = 0.62, 0.24, 0.46, 0.26
 # The column gap keeps one panel's 0.06 tick label clear of the next one's 0.00.
 _GAP_X, _GAP_Y = 0.38, 0.55
-# Three panels over two, the lower row centered on the upper, so five backbones
-# leave no empty cell for the colorbar to sit in.
-_SLOTS = [(0, 1), (1, 1), (2, 1), (0.5, 0), (1.5, 0)]
+# Three panels over two. Five backbones leave the lower-right cell free, and the
+# colorbar fills it, lying flat so it spans the cell rather than stranding itself
+# at one edge.
+_SLOTS = [(0, 1), (1, 1), (2, 1), (0, 0), (1, 0)]
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -100,15 +102,17 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     for ax in (axes[1], axes[2], axes[4]):
         ax.tick_params(labelleft=False)
 
-    bar_h = 1.7
-    cax = fig.add_axes([(_FIG_W - _MARGIN_R + 0.20) / _FIG_W,
-                        (_FIG_H - bar_h) / 2 / _FIG_H,
-                        0.11 / _FIG_W, bar_h / _FIG_H])
-    fig.colorbar(mesh, cax=cax, label="peptides per bin")
+    bar_w, bar_h = 1.15, 0.13
+    free_cell_x = _MARGIN_L + 2 * (panel_w + _GAP_X)
+    cax = fig.add_axes([(free_cell_x + (panel_w - bar_w) / 2) / _FIG_W,
+                        (_MARGIN_B + panel_h / 2 + 0.08) / _FIG_H,
+                        bar_w / _FIG_W, bar_h / _FIG_H])
+    bar = fig.colorbar(mesh, cax=cax, orientation="horizontal",
+                       label="peptides per bin")
+    bar.ax.xaxis.set_major_locator(MaxNLocator(4))
 
-    # Centered on the block of panels, not on the figure, which the colorbar
-    # would pull the axis labels off center.
-    panels_cx = _MARGIN_L + (_FIG_W - _MARGIN_L - _MARGIN_R) / 2
+    # Centered on the three panel columns, not on the figure.
+    panels_cx = _MARGIN_L + (3 * panel_w + 2 * _GAP_X) / 2
     panels_cy = _MARGIN_B + (_FIG_H - _MARGIN_B - _MARGIN_T) / 2
     fig.text(panels_cx / _FIG_W, 0.025,
              r"Uncertainty score $\sigma_q$  (log $P_{\mathrm{app}}$)",
