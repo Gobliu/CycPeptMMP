@@ -55,25 +55,7 @@
 \maketitle
 
 \begin{abstract}
-\noindent Cyclic peptides are a promising drug scaffold that can target proteins considered
-undruggable by small molecules, but their poor membrane permeability limits further application.
-Deep learning has been used to lower the wet-lab burden of finding cell-permeable peptides. All
-existing models are trained on measurements curated from many literature sources and predict a
-single peptide's permeability directly. That formulation ignores the substantial measurement
-variability across sources, and it does not answer the actual question drug development asks: not
-whether a peptide is permeable, but which modification would make a given lead peptide more
-permeable. Here we introduce CycPeptMMP, which learns the permeability difference within a matched
-molecular pair (MMP) instead of a single peptide's value. We refer to these two settings as pair
-mode and single mode. Conventional molecular pairing approaches do not apply to cyclic peptides,
-so we constructed an MMP graph over the four modification types commonly used to improve
-permeability, organizing 5,674 peptides from seven sources. We trained both modes on five graph
-neural network backbones across 10 random splits. Pair mode performs better on sources below
-$1{,}000$ peptides, except one whose peptides often lack a close analogue, while single mode is
-preferable above that size. We also implemented a censored loss, so peptides whose permeability is
-out of the assay's measurement range stay in the regression instead of being discarded. For MMPs
-involving those peptides, pair mode is more accurate when predicting which of the two is more
-permeable. Taken together, we provide a framework for comparing single and pair mode source by
-source, and show where pair mode is worth using.
+\noindent Cyclic peptides are a promising drug scaffold that can target proteins considered undruggable by small molecules, but their poor membrane permeability limits further application. Deep learning has been used to lower the wet-lab burden of finding cell-permeable peptides. All existing models are trained on measurements curated from many literature sources and predict a single peptide's permeability directly. That formulation ignores the substantial measurement variability across sources, and it does not answer the actual question drug development asks: not whether a peptide is permeable, but which modification would make a given lead peptide more permeable. Here we introduce CycPeptMMP, which learns the permeability difference within a matched molecular pair (MMP) instead of a single peptide's value. We refer to these two settings as pair mode and single mode. Conventional molecular pairing approaches do not apply to cyclic peptides, so we constructed an MMP graph over the four modification types commonly used to improve permeability, organizing 5,674 peptides from seven sources. We trained both modes on five graph neural network backbones across 10 random splits. Pair mode performs better on sources below $1{,}000$ peptides, except one whose peptides often lack a close analogue, while single mode is preferable above that size. We also implemented a censored loss, so peptides whose permeability is out of the assay's measurement range stay in the regression instead of being discarded. For MMPs involving those peptides, pair mode is more accurate when predicting which of the two is more permeable. Taken together, we provide a framework for comparing single and pair mode source by source, and show where pair mode is worth using.
 
 \vspace{0.8em}
 \noindent\textbf{Keywords:} Cyclic peptides, Matched molecular pairs, Graph neural networks, Passive membrane permeability.
