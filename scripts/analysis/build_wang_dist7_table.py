@@ -1,0 +1,112 @@
+"""Supplementary Table S4: Wang at two pair distance cutoffs, Chemprop only.
+
+Writes ``manuscript/tables/si_wang_dist7.tex``; the caption and label stay in
+``main.tex`` and ``SI.tex``, which ``\\input`` this file.
+
+Wang has the sparsest MMP graph of the seven sources, 2.8 edges per peptide
+against 11.1 for the second sparsest, and it is the one small source where pair
+mode does not clearly win. Widening its cutoff from d <= 3 to d <= 7 raises that
+ratio to 21.3, and this table asks whether the extra edges change the comparison.
+
+Each row is one cutoff, and the two cutoffs are scored on different pair pools:
+widening the cutoff adds test pairs as well as training pairs, 18 in-range
+R2_test pairs per split at d <= 3 against 104 at d <= 7. So the two rows are not
+two measurements of one quantity, and only the single-against-pair comparison
+within a row is paired.
+
+Pair mode is retrained at the wider cutoff. Single mode is not: it never sees a
+pair, so its per-peptide predictions are reused as they are and only the pool
+they are scored over changes, which is why both of its rows come from one
+training run.
+
+Cells are in-range MAE in log P_app units (PAMPA_norm error times two), mean over
+the 10 splits plus or minus the standard deviation, as in Table 2. The better
+mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits
+gives p < 0.05.
+"""
+
+import pathlib
+
+import numpy as np
+import pandas as pd
+from scipy.stats import wilcoxon
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+
+# PAMPA_norm spans [-1, 1] over log P_app -8 to -4, so an error in norm units is
+# half the error in log P_app units.
+_NORM_TO_LOGP = 2.0
+
+# One row per cutoff: (label, single-mode run, pair-mode run). The d <= 7
+# single-mode directory holds the d <= 3 run's own per-peptide predictions
+# scored against the wider pair pool, so the two single rows share one model.
+_CUTOFFS = [
+    (r"$d \le 3$",
+     "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000",
+     "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000"),
+    (r"$d \le 7$",
+     "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
+     "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
+]
+
+
+def wang_table() -> str:
+    """The LaTeX tabular body, one row per cutoff."""
+    lines = [
+        r"\begin{tabular}{lcccc}",
+        r"\toprule",
+        r"\textbf{Wang pair cutoff} & \textbf{Pairs per split} & \textbf{Single} "
+        r"& \textbf{Pair} & \textbf{$p$-value}\\",
+        r"\midrule",
+    ]
+    for label, single_run, pair_run in _CUTOFFS:
+        lines.append(row(label, single_run, pair_run))
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    return "\n".join(lines)
+
+
+def row(label: str, single_run: str, pair_run: str) -> str:
+    """One cutoff: pair count, both modes as mean +/- sd, and the paired p-value."""
+    single, pair = wang_mae(single_run), wang_mae(pair_run)
+    if not single.index.equals(pair.index) or not single["n"].equals(pair["n"]):
+        raise ValueError(
+            f"{single_run} and {pair_run} were scored over different Wang pools; "
+            "the paired test needs the same pairs in both"
+        )
+    p = wilcoxon(single["mae"], pair["mae"]).pvalue
+    better = None if p >= 0.05 else ("pair" if pair["mae"].mean() < single["mae"].mean()
+                                     else "single")
+    cells = [f"{single['n'].mean():.0f}"]
+    for mode, values in (("single", single["mae"]), ("pair", pair["mae"])):
+        text = rf"{values.mean():.3f} \pm {values.std(ddof=1):.3f}"
+        cells.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
+    cells.append(f"${p:.3f}$")
+    return f"{label} & " + " & ".join(cells) + r"\\"
+
+
+def wang_mae(run: str) -> pd.DataFrame:
+    """Per-split in-range MAE on Wang's R2_test pairs, in log P_app units."""
+    path = _REPO_ROOT / "experiments" / run / "perf_metrics.csv"
+    metrics = pd.read_csv(path)
+    wang = metrics[(metrics["source"] == "wang") & (metrics["regime"] == "R2_test")
+                   & (metrics["subset"] == "all") & (metrics["bucket"] == "in_range")
+                   & (metrics["level"] == "delta")]
+    cell = wang.set_index("split").sort_index()[["n", "mae"]]
+    if len(cell) != 10:
+        raise ValueError(f"{path} has {len(cell)} Wang R2_test splits, expected 10")
+    cell["mae"] *= _NORM_TO_LOGP
+    return cell
+
+
+def write(path: pathlib.Path, text: str) -> None:
+    path.write_text(text)
+    print(f"wrote {path.relative_to(_REPO_ROOT)}")
+
+
+if __name__ == "__main__":
+    OUT_PATH = _REPO_ROOT / "manuscript" / "tables" / "si_wang_dist7.tex"
+
+    write(OUT_PATH, wang_table())
+    for cutoff_label, single_dir, pair_dir in _CUTOFFS:
+        s, p_ = wang_mae(single_dir)["mae"], wang_mae(pair_dir)["mae"]
+        print(f"  {cutoff_label}: pair better on {int((p_ < s).sum())} of 10 splits")

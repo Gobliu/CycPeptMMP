@@ -81,8 +81,9 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 
 \section*{Wang at a wider pair distance cutoff}
 
-PLACEHOLDER: Wang's $d \le 7$ retraining is still running; the numbers in
-Table~\ref{tab:si_wang_dist7} are not yet filled in.
+Wang has the sparsest MMP graph of the seven sources, and it is the one small source where pair
+mode does not clearly win. Supplementary Table~\ref{tab:si_wang_dist7} widens its pair distance
+cutoff and retrains, to ask whether the extra edges change the comparison.
 
 \begin{table}[H]
 \centering
@@ -90,35 +91,31 @@ Table~\ref{tab:si_wang_dist7} are not yet filled in.
 \caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
 error on in-range $R_2^{\text{test}}$ pairs $\pm$ standard deviation across 10 random splits (in
 $\log P_{\text{app}}$ units), Chemprop only. Widening the cutoff from $d \le 3$ to $d \le 7$
-raises Wang's edge-to-node ratio from $2.8$ to $21.3$.}
+raises Wang's edge-to-node ratio from $2.8$ to $21.3$. It also adds test pairs, 18 per split
+against 104, so the two rows are scored on different pools and only the comparison within a row
+is paired ($p$ from a two-sided paired Wilcoxon signed-rank test across splits). Pair mode is
+retrained at the wider cutoff; single mode never sees a pair, so one training run serves both
+rows and only the pool it is scored over changes.}
 \label{tab:si_wang_dist7}
 \input{tables/si_wang_dist7.tex}
 \end{table}
 
 \section*{Uncertainty score against prediction error}
 
-Figure~\ref{fig:si_error_vs_uncertainty} plots the uncertainty score $\sigma_q$
-against the error it is meant to predict, for every test peptide with at least
-two anchors. The rank correlation is positive in all five backbones but weak,
-and the cloud is a vertical smear: at any $\sigma_q$ the error runs from zero to
-beyond $1 \log P_{\text{app}}$, so a low score does not promise a small error
-for an individual peptide. The score is also far smaller than the error, median
-$\sigma_q$ running $0.006$ to $0.022$ against a median error of $0.18$ to $0.22$,
-which is why the two axes carry different ranges. It is therefore a ranking
-signal, not a calibrated error bar, which is how pairwise difference regression
-treats its anchor spread~\cite{tynes2021pairwise}.
+Figure~\ref{fig:si_error_vs_uncertainty} plots the uncertainty score $\sigma_q$,
+defined in Methods, Eq.~\eqref{eq:sigma_q}, against absolute error for every
+test peptide with at least two anchors. The rank correlation is positive in all
+five backbones but generally weak.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/sfig1_error_vs_uncertainty.pdf}
 \caption{\textbf{Prediction error against the uncertainty score.} Absolute error against
-the uncertainty score $\sigma_q$ for the $5{,}329$ test peptides with at least two
-anchors, pooled over the 10 splits, one panel per backbone on shared axes.
-Color gives the number of peptides per hexagonal bin. Peptides with one anchor
-have no score and are excluded, as are clamped peptides, whose error is
-measured against a bound. The Spearman coefficient in each panel is computed on
-every peptide; the axes clip the $3\%$ to $5\%$ lying above $\sigma_q = 0.06$ or
-an error of $1.0 \log P_{\text{app}}$.}
+the uncertainty score $\sigma_q$ for the $5{,}329$ test peptides that have at least two
+anchors and are not clamped, pooled over the 10 splits.
+Color gives the number of peptides per hexagonal bin, on one scale across the
+five panels, with every bin above 100 drawn in the same darkest color.
+$\rho$ is the Spearman coefficient.}
 \label{fig:si_error_vs_uncertainty}
 \end{figure}
 

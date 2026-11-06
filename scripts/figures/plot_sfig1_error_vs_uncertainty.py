@@ -32,7 +32,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
-from matplotlib.ticker import MaxNLocator
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
@@ -49,6 +48,12 @@ _NORM_TO_LOGP = 2.0
 # the 99th percentile across backbones, the error 2.24.
 _SIGMA_MAX = 0.06
 _ERROR_MAX = 1.00
+# Shared ceiling on the color scale. The panels' own maxima run 61 to 270, so
+# scaling to the largest leaves the two sparsest panels a flat dark field, and
+# scaling each to its own makes one colorbar mean five things. The bulk is far
+# below either: the median bin holds 3 to 5 peptides and only 33 bins of 2,020
+# exceed 100, so those saturate and the colorbar carries an arrow for them.
+_COUNT_CEILING = 100
 
 # Panel geometry in inches. The layout is explicit because constrained layout
 # sizes each grid column separately once it reserves room for the y tick labels,
@@ -88,28 +93,34 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     fig = plt.figure(figsize=(_FIG_W, _FIG_H))
     panel_w = (_FIG_W - _MARGIN_L - _MARGIN_R - 2 * _GAP_X) / 3
     panel_h = (_FIG_H - _MARGIN_B - _MARGIN_T - _GAP_Y) / 2
-    axes, mesh = [], None
+    axes, meshes = [], []
     for (col, row), (name, full, *_) in zip(_SLOTS, _BACKBONE_INFO):
         box = [(_MARGIN_L + col * (panel_w + _GAP_X)) / _FIG_W,
                (_MARGIN_B + row * (panel_h + _GAP_Y)) / _FIG_H,
                panel_w / _FIG_W, panel_h / _FIG_H]
         shared = dict(sharex=axes[0], sharey=axes[0]) if axes else {}
         ax = fig.add_axes(box, **shared)
-        mesh = panel(ax, clouds[name], full)
+        meshes.append(panel(ax, clouds[name], full))
         axes.append(ax)
+    # One colorbar needs one scale; hexbin otherwise autoscales each panel to
+    # its own densest bin.
+    for m in meshes:
+        m.set_clim(1, _COUNT_CEILING)
     # The rows are offset, so no panel sits directly above another and every one
     # keeps its x ticks; only the leftmost of each row keeps its y tick labels.
     for ax in (axes[1], axes[2], axes[4]):
         ax.tick_params(labelleft=False)
 
-    bar_w, bar_h = 1.15, 0.13
+    bar_w, bar_h = 1.30, 0.13
     free_cell_x = _MARGIN_L + 2 * (panel_w + _GAP_X)
     cax = fig.add_axes([(free_cell_x + (panel_w - bar_w) / 2) / _FIG_W,
                         (_MARGIN_B + panel_h / 2 + 0.08) / _FIG_H,
                         bar_w / _FIG_W, bar_h / _FIG_H])
-    bar = fig.colorbar(mesh, cax=cax, orientation="horizontal",
-                       label="peptides per bin")
-    bar.ax.xaxis.set_major_locator(MaxNLocator(4))
+    # Both ends are labeled, so the reader can see where the scale starts and
+    # stops rather than reading it off two round numbers in the middle.
+    bar = fig.colorbar(meshes[0], cax=cax, orientation="horizontal",
+                       label="peptides per bin", extend="max")
+    bar.set_ticks([1, _COUNT_CEILING // 2, _COUNT_CEILING])
 
     # Centered on the three panel columns, not on the figure.
     panels_cx = _MARGIN_L + (3 * panel_w + 2 * _GAP_X) / 2
