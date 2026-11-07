@@ -1,4 +1,4 @@
-"""Supplementary Table S4: Wang at two pair distance cutoffs, Chemprop only.
+"""Supplementary Table S4: Wang at two pair distance cutoffs, Chemprop and AttentiveFP.
 
 Writes ``manuscript/tables/si_wang_dist7.tex``; the caption and label stay in
 ``main.tex`` and ``SI.tex``, which ``\\input`` this file.
@@ -37,36 +37,43 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 # half the error in log P_app units.
 _NORM_TO_LOGP = 2.0
 
-# One row per cutoff: (label, single-mode run, pair-mode run). The d <= 7
-# single-mode directory holds the d <= 3 run's own per-peptide predictions
+# One row per backbone and cutoff: (backbone, cutoff, single-mode run, pair-mode
+# run). The backbone is printed once per block, so it is blank on a repeat. The
+# d <= 7 single-mode directory holds the d <= 3 run's own per-peptide predictions
 # scored against the wider pair pool, so the two single rows share one model.
-_CUTOFFS = [
-    (r"$d \le 3$",
+_ROWS = [
+    ("Chemprop", r"$d \le 3$",
      "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000",
      "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000"),
-    (r"$d \le 7$",
+    ("", r"$d \le 7$",
      "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
      "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
+    ("AttentiveFP", r"$d \le 3$",
+     "single_attentivefp_lr3e4_7sources_5674_h1024_cos1000",
+     "pair_attentivefp_lr3e4_7sources_5674_h1024_cos1000"),
+    ("", r"$d \le 7$",
+     "single_attentivefp_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
+     "pair_attentivefp_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
 ]
 
 
 def wang_table() -> str:
     """The LaTeX tabular body, one row per cutoff."""
     lines = [
-        r"\begin{tabular}{lcccc}",
+        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccc@{}}",
         r"\toprule",
-        r"\textbf{Wang pair cutoff} & \textbf{Pairs per split} & \textbf{Single} "
-        r"& \textbf{Pair} & \textbf{$p$-value}\\",
+        r"\textbf{Backbone} & \textbf{Pair distance cutoff} & \textbf{Average pairs per split} "
+        r"& \textbf{Single} & \textbf{Pair} & \textbf{$p$-value}\\",
         r"\midrule",
     ]
-    for label, single_run, pair_run in _CUTOFFS:
-        lines.append(row(label, single_run, pair_run))
-    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    for backbone, label, single_run, pair_run in _ROWS:
+        lines.append(row(backbone, label, single_run, pair_run))
+    lines += [r"\bottomrule", r"\end{tabular*}", ""]
     return "\n".join(lines)
 
 
-def row(label: str, single_run: str, pair_run: str) -> str:
-    """One cutoff: pair count, both modes as mean +/- sd, and the paired p-value."""
+def row(backbone: str, label: str, single_run: str, pair_run: str) -> str:
+    """One cutoff over two lines: the means and the p-value, then the deviations."""
     single, pair = wang_mae(single_run), wang_mae(pair_run)
     if not single.index.equals(pair.index) or not single["n"].equals(pair["n"]):
         raise ValueError(
@@ -76,12 +83,14 @@ def row(label: str, single_run: str, pair_run: str) -> str:
     p = wilcoxon(single["mae"], pair["mae"]).pvalue
     better = None if p >= 0.05 else ("pair" if pair["mae"].mean() < single["mae"].mean()
                                      else "single")
-    cells = [f"{single['n'].mean():.0f}"]
+    means, stds = [], []
     for mode, values in (("single", single["mae"]), ("pair", pair["mae"])):
-        text = rf"{values.mean():.3f} \pm {values.std(ddof=1):.3f}"
-        cells.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
-    cells.append(f"${p:.3f}$")
-    return f"{label} & " + " & ".join(cells) + r"\\"
+        text = f"{values.mean():.3f}"
+        means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
+        stds.append(rf"{{\scriptsize $\pm{values.std(ddof=1):.3f}$}}")
+    return (f"{backbone} & {label} & {single['n'].mean():.0f} & "
+            + " & ".join(means) + rf" & ${p:.3f}$\\" + "\n"
+            + " & & & " + " & ".join(stds) + r" & \\[2pt]")
 
 
 def wang_mae(run: str) -> pd.DataFrame:
@@ -107,6 +116,6 @@ if __name__ == "__main__":
     OUT_PATH = _REPO_ROOT / "manuscript" / "tables" / "si_wang_dist7.tex"
 
     write(OUT_PATH, wang_table())
-    for cutoff_label, single_dir, pair_dir in _CUTOFFS:
+    for _, cutoff_label, single_dir, pair_dir in _ROWS:
         s, p_ = wang_mae(single_dir)["mae"], wang_mae(pair_dir)["mae"]
         print(f"  {cutoff_label}: pair better on {int((p_ < s).sum())} of 10 splits")

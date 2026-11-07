@@ -81,21 +81,17 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 
 \section*{Wang at a wider pair distance cutoff}
 
-Wang has the sparsest MMP graph of the seven sources, and it is the one small source where pair
-mode does not clearly win. Supplementary Table~\ref{tab:si_wang_dist7} widens its pair distance
-cutoff and retrains, to ask whether the extra edges change the comparison.
-
 \begin{table}[H]
 \centering
 \small
 \caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
 error on in-range $R_2^{\text{test}}$ pairs $\pm$ standard deviation across 10 random splits (in
-$\log P_{\text{app}}$ units), Chemprop only. Widening the cutoff from $d \le 3$ to $d \le 7$
+$\log P_{\text{app}}$ units). Widening the cutoff from $d \le 3$ to $d \le 7$
 raises Wang's edge-to-node ratio from $2.8$ to $21.3$. It also adds test pairs, 18 per split
-against 104, so the two rows are scored on different pools and only the comparison within a row
-is paired ($p$ from a two-sided paired Wilcoxon signed-rank test across splits). Pair mode is
-retrained at the wider cutoff; single mode never sees a pair, so one training run serves both
-rows and only the pool it is scored over changes.}
+against 104, so the two cutoffs are scored on different pools and only the comparison within a
+row is paired ($p$ from a two-sided paired Wilcoxon signed-rank test across splits). Pair mode
+is retrained at the wider cutoff; single mode never sees a pair, so one training run serves both
+of a backbone's rows and only the pool it is scored over changes.}
 \label{tab:si_wang_dist7}
 \input{tables/si_wang_dist7.tex}
 \end{table}
