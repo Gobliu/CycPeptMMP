@@ -9,11 +9,18 @@ labels stay in ``main.tex`` and ``SI.tex``, which ``\\input`` these files.
   si_r2_by_source.tex          SI: every source for R2 test pairs.
   si_r3_by_source.tex          SI: every source for R3 test pairs.
   si_ytest_by_source.tex       SI: every source for test peptides.
+  si_spearman_r2_by_source.tex    SI: R2 test pairs, by Spearman rank
+  si_spearman_r3_by_source.tex    correlation instead of MAE. A correlation is
+  si_spearman_ytest_by_source.tex undefined on a cell of fewer than three
+                               pairs, so such splits are dropped and a cell
+                               left with fewer than three prints a dash.
 
 Every cell is the in-range MAE in log P_app units (PAMPA_norm error times two),
 mean over the 10 splits on the first line and standard deviation on the second.
 The better mode is bold where a two-sided paired Wilcoxon signed-rank test
-over the splits gives p < 0.05.
+over the splits gives p < 0.05. The three ``si_spearman_*`` files are the
+exception: their cells are Spearman rank correlations, which are unitless and
+for which a higher value is the better one.
 
 Summary rows, as defined in the Methods:
   Small / Large sources   source-averaged MAE: the mean of the per-source MAEs
@@ -84,6 +91,13 @@ LEVELS = {
 }
 N_SPLITS = 10
 NORM_TO_LOGP = 2.0
+# Metrics in the target's own units, so they convert from PAMPA_norm to
+# log P_app. A rank correlation is unitless and must not be scaled.
+UNIT_METRICS = {"mae", "rmse", "censored_mae"}
+# Below this many usable splits a cell prints a dash. A Spearman correlation is
+# undefined on a cell of fewer than three pairs, which removes most of Wang's
+# $R_3$ splits, and a mean over one or two splits is not a measurement.
+MIN_SPLITS_TO_REPORT = 3
 SMALL_LABEL = r"\textbf{Small sources}"
 SMALL_NOTE = r"{\scriptsize (macro-averaged)}"
 LARGE_LABEL = r"\textbf{Large sources}"
@@ -112,6 +126,13 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
     for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
         write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
 
+    for level, name in (("r2", "si_spearman_r2_by_source"),
+                        ("r3", "si_spearman_r3_by_source"),
+                        ("ytest", "si_spearman_ytest_by_source")):
+        spearman = load_level(level, metric="spearman")
+        write(out_dir / f"{name}.tex",
+              by_source_table(spearman, ALL_LABELS[level], higher_is_better=True))
+
 
 def summary_table(blocks: list) -> str:
     """Three blocks of four rows: small sources, Kelly, Townsend, all test data."""
@@ -127,12 +148,13 @@ def summary_table(blocks: list) -> str:
     return "\n".join(lines) + "\n"
 
 
-def by_source_table(mae: pd.DataFrame, all_label: str) -> str:
+def by_source_table(mae: pd.DataFrame, all_label: str,
+                    higher_is_better: bool = False) -> str:
     """Each source running smallest to largest, then all test data."""
     lines = table_header() + [r"\midrule"]
     for key, label in SMALL + LARGE:
-        lines += row(label, "", source_vectors(mae, key))
-    lines += [r"\midrule"] + row(all_label, "", source_vectors(mae, "all"))
+        lines += row(label, "", source_vectors(mae, key), higher_is_better)
+    lines += [r"\midrule"] + row(all_label, "", source_vectors(mae, "all"), higher_is_better)
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"
 
@@ -155,12 +177,16 @@ def table_header() -> list:
     ]
 
 
-def row(label: str, note: str, vectors: dict) -> list:
+def row(label: str, note: str, vectors: dict, higher_is_better: bool = False) -> list:
     """Two LaTeX lines: means (better one bold if significant), then standard deviations."""
     means, stds = [], []
     for name, _ in BACKBONES:
         single, pair = vectors[name]
-        better = significant_winner(single, pair)
+        if len(single) < MIN_SPLITS_TO_REPORT:
+            means += ["--", "--"]
+            stds += ["", ""]
+            continue
+        better = significant_winner(single, pair, higher_is_better)
         for mode, values in (("single", single), ("pair", pair)):
             text = f"{np.mean(values):.3f}"
             means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
@@ -169,11 +195,17 @@ def row(label: str, note: str, vectors: dict) -> list:
             f"{note}& " + " & ".join(stds) + r"\\[2pt]"]
 
 
-def significant_winner(single: np.ndarray, pair: np.ndarray):
-    """'single' or 'pair' when the paired Wilcoxon test gives p < 0.05, else None."""
+def significant_winner(single: np.ndarray, pair: np.ndarray,
+                       higher_is_better: bool = False):
+    """'single' or 'pair' when the paired Wilcoxon test gives p < 0.05, else None.
+
+    ``higher_is_better`` is False for an error and True for a correlation.
+    """
     if wilcoxon(single, pair).pvalue >= 0.05:
         return None
-    return "pair" if np.mean(pair) < np.mean(single) else "single"
+    pair_ahead = (np.mean(pair) > np.mean(single) if higher_is_better
+                  else np.mean(pair) < np.mean(single))
+    return "pair" if pair_ahead else "single"
 
 
 def source_vectors(mae: pd.DataFrame, source: str) -> dict:
@@ -231,7 +263,13 @@ def level_rows(run_dir: str, level: str, metric: str = "mae") -> pd.DataFrame:
             & (metrics["subset"] == "all"))
     keep &= (metrics["regime"] == regime) if regime else (metrics["group"] == "test")
     table = metrics.loc[keep, ["split", "source", metric]].copy()
-    table[metric] *= NORM_TO_LOGP
+    if metric in UNIT_METRICS:
+        table[metric] *= NORM_TO_LOGP
+    undefined = table[metric].isna()
+    if undefined.any():
+        counts = table.loc[undefined, "source"].value_counts().to_dict()
+        print(f"  {run_dir} {level} {metric}: dropped undefined splits {counts}")
+        table = table[~undefined]
     return table
 
 
