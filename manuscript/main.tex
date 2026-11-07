@@ -242,7 +242,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Performance on $R_3^{\text{test}}$ pairs and individual test peptides is reported in Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source}. Sources are ordered smallest to largest, here and in every later table.}
 \label{tab:table2_r2_by_source}
 \input{tables/table2_r2_by_source.tex}
 \end{table}
@@ -252,7 +252,7 @@ The all-test-pairs average obscures a strong dependence on source size: the thre
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig3_gain_by_source.pdf}
-\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair mean absolute error on in-range data, in $\log P_{\text{app}}$ units. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks a two-sided paired Wilcoxon signed-rank test on them at $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources run smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
+\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair mean absolute error on in-range data, in $\log P_{\text{app}}$ units. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks a two-sided paired Wilcoxon signed-rank test on them at $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources are ordered smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
 \label{fig:fig3_scaling}
 \end{figure}
 
@@ -368,42 +368,26 @@ PNA         & 4 & 0.2 & mean\\
 \end{tabular}
 \end{table}
 
-\section*{Single versus pair mode by rank correlation}
+\section*{Single versus pair mode on $R_2^{\text{test}}$ pairs by rank correlation}
 
-Supplementary Tables~\ref{tab:si_spearman_r2_by_source} to~\ref{tab:si_spearman_ytest_by_source} rescore all three evaluations by Spearman rank correlation, asking whether the comparison depends on the error metric.
+Supplementary Table~\ref{tab:si_spearman_r2_by_source} rescores the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}) by Spearman rank correlation, asking whether the comparison depends on the error metric.
 
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability difference on in-range pairs $\pm$ standard deviation across 10 random splits; higher is better. The cells are those of Table~\ref{tab:table2_r2_by_source} rescored, so the two tables differ only in the metric. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). The pattern holds: pair mode leads on the sources below $1{,}000$ peptides, single mode on Kelly, Townsend and all test pairs, and no significant cell reverses. Three cells move. Faris gains two pair wins that MAE leaves short of significance, Taechalert.\ keeps a favorable mean in all five backbones but only GraphGPS stays significant, and Townsend's PNA cell drops out. Wang's row rests on 18 in-range pairs per split and its standard deviations reach $\pm0.42$, so it does not support a comparison. Sources run smallest to largest.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability difference on in-range pairs $\pm$ standard deviation across 10 random splits; higher is better. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits).}
 \label{tab:si_spearman_r2_by_source}
 \input{tables/si_spearman_r2_by_source.tex}
 \end{table}
 
-\begin{table}[H]
-\centering
-\small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability difference on in-range pairs $\pm$ standard deviation across the splits that admit one; higher is better. In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). A correlation needs at least three pairs in a cell, which Wang does not reach: it has an in-range $R_3$ pair in only 5 of the 10 splits, one or two pairs each, leaving one usable split, so its row is omitted. Naylor loses one split for the same reason and rests on nine, averaging 6 pairs per split against 11 for Taechalert. The comparison matches Supplementary Table~\ref{tab:si_r3_by_source}: pair mode leads on the sources below $1{,}000$ peptides, single mode on Townsend, and Kelly reaches significance under neither metric. Sources run smallest to largest.}
-\label{tab:si_spearman_r3_by_source}
-\input{tables/si_spearman_r3_by_source.tex}
-\end{table}
+\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source}
+
+Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_spearman_r3_by_source} compare the two modes on $R_3^{\text{test}}$ pairs by mean absolute error and by rank correlation.
 
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability $\pm$ standard deviation across 10 random splits; higher is better. One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Pair mode leads the pooled row in four of the five backbones, two of them significantly, where under MAE (Supplementary Table~\ref{tab:si_ytest_by_source}) that row is split between the modes. On Kelly it leads in four backbones rather than all five, GraphGPS reversing by $0.002$. Taechalert., Naylor and Wang average 6, 6 and 4 test peptides per split, so their correlations carry little weight. Sources run smallest to largest.}
-\label{tab:si_spearman_ytest_by_source}
-\input{tables/si_spearman_ytest_by_source.tex}
-\end{table}
-
-\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs and test peptides, by source}
-
-Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} resolve the two remaining evaluations by source, complementing the main-text benchmark on $R_2^{\text{test}}$ pairs (Table~\ref{tab:table2_r2_by_source}).
-
-\begin{table}[H]
-\centering
-\small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Wang has an in-range pair in only 5 of the 10 splits, one or two pairs each, so its row rests on those five and its paired test cannot reach $p < 0.05$; Naylor and Taechalert.\ average 6 and 12 such pairs per split. Sources run smallest to largest.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Wang has an in-range pair in only 5 of the 10 splits, one or two pairs each, so its row rests on those five and its paired test cannot reach $p < 0.05$; Naylor and Taechalert.\ average 6 and 12 such pairs per split.}
 \label{tab:si_r3_by_source}
 \input{tables/si_r3_by_source.tex}
 \end{table}
@@ -411,9 +395,29 @@ Supplementary Tables~\ref{tab:si_r3_by_source} and~\ref{tab:si_ytest_by_source} 
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Sources run smallest to largest.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability difference on in-range pairs $\pm$ standard deviation across the splits that admit one; higher is better. In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). A correlation needs at least three pairs in a cell, which Wang does not reach: it has an in-range $R_3$ pair in only 5 of the 10 splits, one or two pairs each, leaving one usable split, so its row is omitted. Naylor loses one split for the same reason and rests on nine, averaging 6 pairs per split against 11 for Taechalert.}
+\label{tab:si_spearman_r3_by_source}
+\input{tables/si_spearman_r3_by_source.tex}
+\end{table}
+
+\section*{Single versus pair mode on test peptides, by source}
+
+Supplementary Tables~\ref{tab:si_ytest_by_source} and~\ref{tab:si_spearman_ytest_by_source} compare the two modes on test peptides by mean absolute error and by rank correlation.
+
+\begin{table}[H]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits).}
 \label{tab:si_ytest_by_source}
 \input{tables/si_ytest_by_source.tex}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{\textbf{Single versus pair mode on test peptides by source, scored by rank correlation.} Spearman correlation between the predicted and the measured permeability $\pm$ standard deviation across 10 random splits; higher is better. One value per test peptide: single mode's own prediction, and for pair mode the mean of the estimates from all of the peptide's training anchors (anchor value plus predicted difference). Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Taechalert., Naylor and Wang average 6, 6 and 4 test peptides per split, so their correlations carry little weight.}
+\label{tab:si_spearman_ytest_by_source}
+\input{tables/si_spearman_ytest_by_source.tex}
 \end{table}
 
 \section*{Wang at a wider pair distance cutoff}
