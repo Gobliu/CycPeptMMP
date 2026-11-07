@@ -60,15 +60,15 @@ _ROWS = [
 def wang_table() -> str:
     """The LaTeX tabular body, one row per cutoff."""
     lines = [
-        r"\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccc@{}}",
+        r"\begin{tabular}{llcccc}",
         r"\toprule",
-        r"\textbf{Backbone} & \textbf{Pair distance cutoff} & \textbf{Average pairs per split} "
+        r"\textbf{Backbone} & \textbf{Cutoff} & \textbf{Pairs per split} "
         r"& \textbf{Single} & \textbf{Pair} & \textbf{$p$-value}\\",
         r"\midrule",
     ]
     for backbone, label, single_run, pair_run in _ROWS:
         lines.append(row(backbone, label, single_run, pair_run))
-    lines += [r"\bottomrule", r"\end{tabular*}", ""]
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
     return "\n".join(lines)
 
 
