@@ -10,8 +10,15 @@ real source sits near 8:1.
 
 This builds the matched alternative: pick one class per split, peel a dense core
 of ``CORE_SIZE`` inside it, and partition that core 8/1/1 into train, validation
-and test. Both ends then come from one tight scaffold family, which is what a
-genuinely small source such as Naylor or Taechalertpaisarn looks like.
+and test. Both ends then come from one tight scaffold family.
+
+The cores are NOT a stand-in for a genuinely small source, and the experiment is
+not reported in the manuscript. A core's peptides were measured inside their
+parent study, so they carry that study's calibration -- and the offset between
+studies is the quantity pair mode exists to cancel. The design therefore varies
+peptide count while holding fixed the variable the formulation acts on, and
+cannot test whether source size drives the single-against-pair comparison. The
+runs are kept for provenance.
 
 Splits are allocated across classes in proportion to class size, and each split
 peels its own core from a different random half of its class. Peeling the whole
