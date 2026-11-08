@@ -73,7 +73,11 @@ def wang_table() -> str:
 
 
 def row(backbone: str, label: str, single_run: str, pair_run: str) -> str:
-    """One cutoff over two lines: the means and the p-value, then the deviations."""
+    """One cutoff on one line: mean and deviation in the same cell, then the p-value.
+
+    Six narrow columns leave room for the deviation beside its mean, so this
+    table does not need the second line the eleven-column tables use.
+    """
     single, pair = wang_mae(single_run), wang_mae(pair_run)
     if not single.index.equals(pair.index) or not single["n"].equals(pair["n"]):
         raise ValueError(
@@ -83,14 +87,13 @@ def row(backbone: str, label: str, single_run: str, pair_run: str) -> str:
     p = wilcoxon(single["mae"], pair["mae"]).pvalue
     better = None if p >= 0.05 else ("pair" if pair["mae"].mean() < single["mae"].mean()
                                      else "single")
-    means, stds = [], []
+    cells = []
     for mode, values in (("single", single["mae"]), ("pair", pair["mae"])):
-        text = f"{values.mean():.3f}"
-        means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
-        stds.append(rf"{{\scriptsize $\pm{values.std(ddof=1):.3f}$}}")
+        mean = f"{values.mean():.3f}"
+        body = rf"\mathbf{{{mean}}}" if better == mode else mean
+        cells.append(rf"${body} \pm {values.std(ddof=1):.3f}$")
     return (f"{backbone} & {label} & {single['n'].mean():.0f} & "
-            + " & ".join(means) + rf" & ${p:.3f}$\\" + "\n"
-            + " & & & " + " & ".join(stds) + r" & \\[2pt]")
+            + " & ".join(cells) + rf" & ${p:.3f}$\\")
 
 
 def wang_mae(run: str) -> pd.DataFrame:
