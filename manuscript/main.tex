@@ -243,7 +243,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits). Sources are ordered smallest to largest. Both conventions carry to every later table.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test). Sources are ordered smallest to largest. Both conventions carry to every later table.}
 \label{tab:table2_r2_by_source}
 \input{tables/table2_r2_by_source.tex}
 \end{table}
@@ -268,7 +268,7 @@ Breaking down $d = 1$ pairs by modification type, pair mode achieves positive ga
 \begin{figure}[H]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
-\caption{\textbf{Pair-mode gain by modification distance and type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units, across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). (\textbf{a}) Gain by modification distance, each distance standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). Error bars show the standard error across the 10 random splits. (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top. The mean pools every pair; error bars again show the standard error across the 10 splits, and stars mark $p < 0.05$.}
+\caption{\textbf{Pair-mode gain by modification distance and type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units, across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). (\textbf{a}) Gain by modification distance, each distance standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). Error bars show the standard error across 10 random splits. (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top. The mean pools every pair; error bars again show the standard error, and stars mark $p < 0.05$.}
 \label{fig:fig4_distance_axis}
 \end{figure}
 
@@ -278,7 +278,7 @@ Datasets collected from wet-lab experiments usually contain some data that fall 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
-\caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by true difference from the $0.42$ noise cutoff to $3.3$ (Methods). One panel per backbone on a shared $y$ axis across 10 random splits. Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error across splits.}
+\caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by true difference from the $0.42$ noise cutoff to $3.3$ (Methods). One panel per backbone on a shared $y$ axis across 10 random splits. Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error.}
 \label{fig:fig5_censored}
 \end{figure}
 
@@ -380,7 +380,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation on in-range pairs $\pm$ standard deviation across 10 random splits; higher is better. The cells are those of Table~\ref{tab:table2_r2_by_source} rescored. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test across splits).}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation on in-range pairs $\pm$ standard deviation across 10 random splits; higher is better. The cells are those of Table~\ref{tab:table2_r2_by_source} rescored. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
 \label{tab:si_spearman_r2_by_source}
 \input{tables/si_spearman_r2_by_source.tex}
 \end{table}
