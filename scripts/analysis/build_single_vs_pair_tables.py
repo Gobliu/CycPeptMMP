@@ -178,7 +178,11 @@ def table_header() -> list:
 
 
 def row(label: str, note: str, vectors: dict, higher_is_better: bool = False) -> list:
-    """Two LaTeX lines: means (better one bold if significant), then standard deviations."""
+    """The means line, then the standard deviations line if any cell has one.
+
+    A row whose every cell is a dash carries no deviations, so it collapses to a
+    single line rather than leaving an empty one below it.
+    """
     means, stds = [], []
     for name, _ in BACKBONES:
         single, pair = vectors[name]
@@ -191,6 +195,8 @@ def row(label: str, note: str, vectors: dict, higher_is_better: bool = False) ->
             text = f"{np.mean(values):.3f}"
             means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
             stds.append(rf"{{\scriptsize $\pm{np.std(values, ddof=1):.3f}$}}")
+    if all(s == "" for s in stds):
+        return [f"{label} & " + " & ".join(means) + r"\\[2pt]"]
     return [f"{label} & " + " & ".join(means) + r"\\",
             f"{note}& " + " & ".join(stds) + r"\\[2pt]"]
 
