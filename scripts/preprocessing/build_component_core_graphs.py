@@ -147,7 +147,7 @@ def induced_edges(edges: pd.DataFrame, pids: set[int]) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    CORE_SIZE = 80
-    OUT_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D_core80_5674")
+    CORE_SIZE = 60
+    OUT_DIR = Path("/home/liuw/GitHub/Data/CycPeptMPDB_4D_core60_5674")
 
     build_component_cores(CORE_SIZE, SPLIT_CSV, DATA_DIR, OUT_DIR)
