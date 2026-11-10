@@ -62,7 +62,7 @@ def wang_table() -> str:
     lines = [
         r"\begin{tabular}{llcccc}",
         r"\toprule",
-        r"\textbf{Backbone} & \textbf{Cutoff} & \textbf{Pairs per split} "
+        r"\textbf{Backbone} & \textbf{Wang cutoff} & \textbf{Pairs per split} "
         r"& \textbf{Single} & \textbf{Pair} & \textbf{$p$-value}\\",
         r"\midrule",
     ]

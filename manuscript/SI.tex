@@ -116,12 +116,7 @@ PNA         & 4 & 0.2 & mean\\
 \small
 \caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
 error on in-range $R_2^{\text{test}}$ pairs $\pm$ standard deviation across 10 random splits (in
-$\log P_{\text{app}}$ units). Widening the cutoff from $d \le 3$ to $d \le 7$
-raises Wang's edge-to-node ratio from $2.8$ to $21.3$. It also adds test pairs, 18 per split
-against 104, so the two cutoffs are scored on different pools and only the comparison within a
-row is paired. Pair mode
-is retrained at the wider cutoff; single mode never sees a pair, so one training run serves both
-of a backbone's rows and only the pool it is scored over changes.}
+$\log P_{\text{app}}$ units). We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
 \label{tab:si_wang_dist7}
 \input{tables/si_wang_dist7.tex}
 \end{table}

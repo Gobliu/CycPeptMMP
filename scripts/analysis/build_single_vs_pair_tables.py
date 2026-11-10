@@ -102,12 +102,13 @@ SMALL_LABEL = r"\textbf{Small sources}"
 SMALL_NOTE = r"{\scriptsize (macro-averaged)}"
 LARGE_LABEL = r"\textbf{Large sources}"
 LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
-# The MAE over all test data is named by what it counts, so it cannot be read as
-# another average over sources like the Small / Large rows beside it.
+# The bottom row is the error over all test data, so sources with more of it
+# contribute more. It is not another average over sources like the Small / Large
+# rows beside it; the caption's "micro-averaged" note carries that distinction.
 ALL_LABELS = {
-    "r2":    r"\textbf{All test pairs}",
-    "r3":    r"\textbf{All test pairs}",
-    "ytest": r"\textbf{All test peptides}",
+    "r2":    r"\textbf{All}",
+    "r3":    r"\textbf{All}",
+    "ytest": r"\textbf{All}",
 }
 ALL_NOTE = r"{\scriptsize (micro-averaged)}"
 
@@ -194,7 +195,7 @@ def row(label: str, note: str, vectors: dict, higher_is_better: bool = False) ->
         for mode, values in (("single", single), ("pair", pair)):
             text = f"{np.mean(values):.3f}"
             means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
-            stds.append(rf"{{\scriptsize $\pm{np.std(values, ddof=1):.3f}$}}")
+            stds.append(rf"$\pm{np.std(values, ddof=1):.3f}$")
     if all(s == "" for s in stds):
         return [f"{label} & " + " & ".join(means) + r"\\[2pt]"]
     return [f"{label} & " + " & ".join(means) + r"\\",
