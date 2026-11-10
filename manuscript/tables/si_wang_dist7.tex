@@ -1,10 +1,12 @@
-\begin{tabular}{llcccc}
+\begin{tabular}{lccccccc}
 \toprule
-\textbf{Backbone} & \textbf{Wang cutoff} & \textbf{Pairs per split} & \textbf{Single} & \textbf{Pair} & \textbf{$p$-value}\\
+\multirow{2}{*}{\textbf{Backbone}} & \multirow{2}{*}{\textbf{Wang cutoff}} & \multicolumn{3}{c}{\textbf{MAE}} & \multicolumn{3}{c}{\textbf{Spearman}}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+ & & Single & Pair & $p$ & Single & Pair & $p$\\
 \midrule
-Chemprop & $d \le 3$ & 18 & $0.477 \pm 0.154$ & $0.431 \pm 0.203$ & $0.322$\\
- & $d \le 7$ & 104 & $0.495 \pm 0.168$ & $0.407 \pm 0.115$ & $0.064$\\
-AttentiveFP & $d \le 3$ & 18 & $0.324 \pm 0.120$ & $0.345 \pm 0.154$ & $0.432$\\
- & $d \le 7$ & 104 & $0.423 \pm 0.165$ & $0.470 \pm 0.161$ & $0.375$\\
+Chemprop & $d \le 3$ & $0.477 \pm 0.154$ & $0.431 \pm 0.203$ & $0.322$ & $0.512 \pm 0.327$ & $0.475 \pm 0.353$ & $0.770$\\
+ & $d \le 7$ & $0.495 \pm 0.168$ & $0.407 \pm 0.115$ & $0.064$ & $0.719 \pm 0.196$ & $0.744 \pm 0.155$ & $0.375$\\
+AttentiveFP & $d \le 3$ & $0.324 \pm 0.120$ & $0.345 \pm 0.154$ & $0.432$ & $0.636 \pm 0.192$ & $0.657 \pm 0.177$ & $0.922$\\
+ & $d \le 7$ & $0.423 \pm 0.165$ & $0.470 \pm 0.161$ & $0.375$ & $0.753 \pm 0.206$ & $0.718 \pm 0.176$ & $0.275$\\
 \bottomrule
 \end{tabular}

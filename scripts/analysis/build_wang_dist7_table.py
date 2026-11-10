@@ -60,10 +60,12 @@ _ROWS = [
 def wang_table() -> str:
     """The LaTeX tabular body, one row per cutoff."""
     lines = [
-        r"\begin{tabular}{llcccc}",
+        r"\begin{tabular}{lccccccc}",
         r"\toprule",
-        r"\textbf{Backbone} & \textbf{Wang cutoff} & \textbf{Pairs per split} "
-        r"& \textbf{Single} & \textbf{Pair} & \textbf{$p$-value}\\",
+        r"\multirow{2}{*}{\textbf{Backbone}} & \multirow{2}{*}{\textbf{Wang cutoff}} "
+        r"& \multicolumn{3}{c}{\textbf{MAE}} & \multicolumn{3}{c}{\textbf{Spearman}}\\",
+        r"\cmidrule(lr){3-5}\cmidrule(lr){6-8}",
+        r" & & Single & Pair & $p$ & Single & Pair & $p$\\",
         r"\midrule",
     ]
     for backbone, label, single_run, pair_run in _ROWS:
@@ -78,32 +80,37 @@ def row(backbone: str, label: str, single_run: str, pair_run: str) -> str:
     Six narrow columns leave room for the deviation beside its mean, so this
     table does not need the second line the eleven-column tables use.
     """
-    single, pair = wang_mae(single_run), wang_mae(pair_run)
+    single, pair = wang_cell(single_run), wang_cell(pair_run)
     if not single.index.equals(pair.index) or not single["n"].equals(pair["n"]):
         raise ValueError(
             f"{single_run} and {pair_run} were scored over different Wang pools; "
             "the paired test needs the same pairs in both"
         )
-    p = wilcoxon(single["mae"], pair["mae"]).pvalue
-    better = None if p >= 0.05 else ("pair" if pair["mae"].mean() < single["mae"].mean()
-                                     else "single")
     cells = []
-    for mode, values in (("single", single["mae"]), ("pair", pair["mae"])):
-        mean = f"{values.mean():.3f}"
-        body = rf"\mathbf{{{mean}}}" if better == mode else mean
-        cells.append(rf"${body} \pm {values.std(ddof=1):.3f}$")
-    return (f"{backbone} & {label} & {single['n'].mean():.0f} & "
-            + " & ".join(cells) + rf" & ${p:.3f}$\\")
+    for metric, lower_is_better in (("mae", True), ("spearman", False)):
+        s, q = single[metric], pair[metric]
+        pv = wilcoxon(s, q).pvalue
+        ahead = (q.mean() < s.mean()) if lower_is_better else (q.mean() > s.mean())
+        better = None if pv >= 0.05 else ("pair" if ahead else "single")
+        for mode, values in (("single", s), ("pair", q)):
+            mean = f"{values.mean():.3f}"
+            body = rf"\mathbf{{{mean}}}" if better == mode else mean
+            cells.append(rf"${body} \pm {values.std(ddof=1):.3f}$")
+        cells.append(rf"${pv:.3f}$")
+    return f"{backbone} & {label} & " + " & ".join(cells) + r"\\"
 
 
-def wang_mae(run: str) -> pd.DataFrame:
-    """Per-split in-range MAE on Wang's R2_test pairs, in log P_app units."""
+def wang_cell(run: str) -> pd.DataFrame:
+    """Per-split in-range MAE and Spearman on Wang's R2_test pairs.
+
+    MAE converts to log P_app units; a rank correlation is unitless.
+    """
     path = _REPO_ROOT / "experiments" / run / "perf_metrics.csv"
     metrics = pd.read_csv(path)
     wang = metrics[(metrics["source"] == "wang") & (metrics["regime"] == "R2_test")
                    & (metrics["subset"] == "all") & (metrics["bucket"] == "in_range")
                    & (metrics["level"] == "delta")]
-    cell = wang.set_index("split").sort_index()[["n", "mae"]]
+    cell = wang.set_index("split").sort_index()[["n", "mae", "spearman"]]
     if len(cell) != 10:
         raise ValueError(f"{path} has {len(cell)} Wang R2_test splits, expected 10")
     cell["mae"] *= _NORM_TO_LOGP
@@ -120,5 +127,5 @@ if __name__ == "__main__":
 
     write(OUT_PATH, wang_table())
     for _, cutoff_label, single_dir, pair_dir in _ROWS:
-        s, p_ = wang_mae(single_dir)["mae"], wang_mae(pair_dir)["mae"]
+        s, p_ = wang_cell(single_dir)["mae"], wang_cell(pair_dir)["mae"]
         print(f"  {cutoff_label}: pair better on {int((p_ < s).sum())} of 10 splits")

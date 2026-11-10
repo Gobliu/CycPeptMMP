@@ -114,11 +114,9 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute
-error on in-range $R_2^{\text{test}}$ pairs $\pm$ standard deviation across 10 random splits (in
-$\log P_{\text{app}}$ units). We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
+\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute error in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs, each $\pm$ standard deviation across 10 random splits. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
 \label{tab:si_wang_dist7}
-\input{tables/si_wang_dist7.tex}
+{\footnotesize\input{tables/si_wang_dist7.tex}}
 \end{table}
 
 \clearpage
