@@ -139,7 +139,7 @@ Two peptides form a valid matched pair when: (1) they originate from the same so
 \end{figure}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-We evaluate all models across 10 independent random splits with different random seeds. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
+We evaluate all models across 10 independent random splits with different random seeds. The 10 splits are shared by single and pair mode, so every comparison between them is paired. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
@@ -174,7 +174,7 @@ Symmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \h
 
 \subsection*{Training Loss Functions}
 
-To account for the clamped data points, both single and pair modes use a leaky censored mean squared error loss. The leaky weight $\alpha = 0.1$ down-weights, rather than removes, a prediction that goes beyond a censored target in the direction the assay limit leaves open ($\alpha = 0$ corresponds to hard censoring and $\alpha = 1$ to standard MSE).
+To account for the clamped data points, both single and pair modes use a leaky censored mean squared error loss. On a clamped target, a prediction that lands out of the measurement range is penalized at a light weight ($\alpha = 0.1$), rather than at full weight ($\alpha = 1$, standard MSE) or not at all ($\alpha = 0$, hard censoring).
 
 In single mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch $\mathcal{B}$ of peptides, the loss is:
 \begin{equation}
