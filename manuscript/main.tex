@@ -241,7 +241,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} MAE $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test). Sources are ordered smallest to largest. Both conventions carry to every later table.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} MAE $\pm$ standard deviation (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test). Sources are ordered smallest to largest. Both conventions carry to every later table.}
 \label{tab:table2_r2_by_source}
 {\footnotesize\input{tables/table2_r2_by_source.tex}}
 \end{table}
@@ -251,7 +251,7 @@ The all-test-pairs average obscures a strong dependence on source size: the thre
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig3_gain_by_source.pdf}
-\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair MAE on in-range data, in $\log P_{\text{app}}$ units. A positive value means pair mode is better than single mode. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources are ordered smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
+\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair MAE on in-range data, in $\log P_{\text{app}}$ units. A positive value means pair mode is better than single mode. Each marker is one backbone's mean and its error bar the standard error; a star marks $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources are ordered smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
 \label{fig:fig3_scaling}
 \end{figure}
 
@@ -266,21 +266,21 @@ Breaking down $d = 1$ pairs by modification type, pair mode achieves positive ga
 \begin{figure}[H]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
-\caption{\textbf{Pair-mode gain by modification distance and type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units, across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). A positive value means pair mode is better than single mode. Error bars are standard errors over pairs. (\textbf{a}) Gain by modification distance, each distance standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top.}
+\caption{\textbf{Pair-mode gain by modification distance and type.} Single minus pair MAE on in-range $R_2^{\text{test}}$ pairs in $\log P_{\text{app}}$ units, across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa). A positive value means pair mode is better than single mode. Error bars are standard errors over pairs, not splits. (\textbf{a}) Gain by modification distance, each distance standardized to a common $|\Delta\log P_{\text{app}}|$ distribution (Methods). (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top.}
 \label{fig:fig4_distance_axis}
 \end{figure}
 
-\subsection*{Navigating Assay Detection Limits: Performance on Clamped Data}
-Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta,qian2026cycdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with clamped data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the clamped data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with clamped pairs. We only evaluate clamped pairs where the censored difference is large enough to claim that one peptide is more permeable than the other ($|\Delta \log P_{\text{app}}| > 0.42$, exceeding experimental noise). With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard (which additionally requires the predicted difference to remain above the noise threshold, $> 0.42 \log P_{\text{app}}$), especially in the hardest bin, $0.42$ to $0.8$, where single mode falls to $69.4\%$ to $80.7\%$. Pair mode shows a clear advantage there, achieving $83.1\%$ to $85.7\%$. For larger differences ($> 1.5$), the gap closes and both modes achieve high accuracy.                                                                                  
+\subsection*{Performance on Clamped Data}
+Datasets collected from wet-lab experiments usually contain some data that fall outside the equipment's measurement range, so the corresponding value can only be given as a lower or upper bound. Previous MMP regression approaches usually directly remove these data~\cite{fralish2023deepdelta,qian2026cycdelta}, which narrows the explored chemical space and harms model generalization. Alternatively, the molecular pair comparison can be formulated as a classification task, which copes with clamped data well~\cite{fralish2024bounded}, but at the price of sacrificing comparison resolution: the MMP difference is no longer quantitative. Here we introduce censored loss functions to keep the clamped data in the regression task. In Figure~\ref{fig:fig5_censored} we compare the two modes on MMPs with clamped pairs. We only evaluate clamped pairs where the censored difference is large enough to claim that one peptide is more permeable than the other ($|\Delta \log P_{\text{app}}| > 0.42$, exceeding experimental noise). With the censored loss function, both modes reach high direction-only accuracy, more than $90\%$ across all backbones and all bins. Accuracy drops under the stricter standard (which additionally requires the predicted difference to remain above the noise threshold, $> 0.42 \log P_{\text{app}}$), especially in the hardest bin, $0.42$ to $0.8$, where single mode falls to $69.4\%$ to $80.7\%$. Pair mode shows a clear advantage there, achieving $83.1\%$ to $85.7\%$.                                                                                  
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
-\caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by true difference from the $0.42$ noise cutoff to $3.3$ (Methods). One panel per backbone on a shared $y$ axis across 10 random splits. Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error.}
+\caption{\textbf{Accuracy on clamped pairs against the size of the true difference.} Out-of-range $R_2^{\text{test}}$ pairs (at least one endpoint at an assay detection bound) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by true difference from $0.42$ to $3.3$ (Methods). Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars (strict series only) show the standard error.}
 \label{fig:fig5_censored}
 \end{figure}
 
-\subsection*{Predicting Absolute Candidate Permeability via Multi-Anchor Consensus}
+\subsection*{Predicting Absolute Permeability by Averaging Over Anchors}
 
 From the predicted difference we can convert to a prediction of each peptide's absolute value, as described in Methods and as done in prior work~\cite{tynes2021pairwise}. Pair mode's advantage reaches further here than on pairs: it now wins on Kelly in all five backbones, whereas on $R_2^{\text{test}}$ pairs it lost in three (Figure~\ref{fig:fig3_scaling}c and Tables~\ref{tab:si_ytest_by_source} and~\ref{tab:si_spearman_ytest_by_source}). This suggests that even when pair mode does not provide a more accurate MMP difference, averaging across multiple anchors allows these errors to cancel out, yielding a more accurate permeability prediction. Only Townsend still favors single mode. The uncertainty score $\sigma_q$ comes free with the reconstruction and correlates with prediction error in all five backbones, but weakly (Spearman $\rho = +0.156$ to $+0.262$; Figure~\ref{fig:si_error_vs_uncertainty}), below the $0.2$ to $0.65$ reported for pairwise difference regression~\cite{tynes2021pairwise}.
 
@@ -288,7 +288,7 @@ From the predicted difference we can convert to a prediction of each peptide's a
 
 \section*{Discussion}
 
-In this study, we organized 5,674 cyclic peptides into an MMP graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse GNN backbones over 10 independent random splits, our results show that on pairwise differences, pair mode outperforms single-molecule regression on four of the five sources below $1{,}000$ peptides, while direct single-molecule mapping takes the lead on the two largest, Kelly ($N = 1{,}518$) and Townsend ($N = 3{,}086$). Furthermore, maintaining continuous regression with a leaky censored loss resolves subtle directional shifts on clamped pairs near assay detection limits. Finally, when reconstructing individual test peptides via multi-anchor consensus, pairwise errors cancel out, extending pair mode's advantage to Kelly across all five backbones, with the uncertainty score $\sigma_q$ providing a useful ranking signal.
+In this study, we organized 5,674 cyclic peptides into an MMP graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse GNN backbones over 10 independent random splits, our results show that on pairwise differences, pair mode outperforms single-molecule regression on four of the five sources below $1{,}000$ peptides, while direct single-molecule mapping takes the lead on the two largest, Kelly ($N = 1{,}518$) and Townsend ($N = 3{,}086$). Furthermore, maintaining continuous regression with a leaky censored loss resolves subtle directional shifts on clamped pairs near assay detection limits. Finally, when reconstructing individual test peptides by averaging over their anchors, pairwise errors cancel out, extending pair mode's advantage to Kelly across all five backbones, with the uncertainty score $\sigma_q$ providing a useful ranking signal.
 
 This study uses 2D graph backbones only. Although these backbones are not stereo-blind, as the stereochemistry is encoded in the atom features of the stereocenter, this formulation cannot carry the key information of a $\text{D}/\text{L}$ flip, such as interatomic distances and hydrogen bond formation~\cite{rezai2006conformational}. Furthermore, permeability in cyclic peptides is governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation during membrane permeation, in which a peptide exposes polar groups in aqueous solution and shields them with internal hydrogen bonds to cross the bilayer~\cite{whitty2016chameleonic,dougherty2019penetration}. A model aware of 3D structure, or of 4D structure such as a conformer ensemble or a molecular dynamics trajectory, should therefore extract features that a 2D graph cannot.
 
@@ -373,7 +373,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation on in-range pairs $\pm$ standard deviation across 10 random splits; higher is better. The cells are those of Table~\ref{tab:table2_r2_by_source} rescored. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Spearman correlation on in-range pairs $\pm$ standard deviation; higher is better. The cells are those of Table~\ref{tab:table2_r2_by_source} rescored. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
 \label{tab:si_spearman_r2_by_source}
 {\footnotesize\input{tables/si_spearman_r2_by_source.tex}}
 \end{table}
@@ -384,7 +384,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error (MAE) on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error (MAE) on in-range pairs $\pm$ standard deviation (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
 \label{tab:si_r3_by_source}
 {\footnotesize\input{tables/si_r3_by_source.tex}}
 \end{table}
@@ -403,7 +403,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source.} MAE on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
+\caption{\textbf{Single versus pair mode on test peptides by source.} MAE on in-range peptides $\pm$ standard deviation (in $\log P_{\text{app}}$ units). One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
 \label{tab:si_ytest_by_source}
 {\footnotesize\input{tables/si_ytest_by_source.tex}}
 \end{table}
@@ -411,7 +411,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source, scored by rank correlation.} Spearman correlation on in-range peptides $\pm$ standard deviation across 10 random splits; higher is better. One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
+\caption{\textbf{Single versus pair mode on test peptides by source, scored by rank correlation.} Spearman correlation on in-range peptides $\pm$ standard deviation; higher is better. One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
 \label{tab:si_spearman_ytest_by_source}
 {\footnotesize\input{tables/si_spearman_ytest_by_source.tex}}
 \end{table}
@@ -422,7 +422,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} MAE in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs, each $\pm$ standard deviation across 10 random splits. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
+\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} MAE in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs, each $\pm$ standard deviation. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
 \label{tab:si_wang_dist7}
 {\footnotesize\input{tables/si_wang_dist7.tex}}
 \end{table}
