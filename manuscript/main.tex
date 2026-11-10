@@ -294,7 +294,7 @@ In this study, we organized 5,674 cyclic peptides into an MMP graph across four 
 
 This study uses 2D graph backbones only. Although these backbones are not stereo-blind, as the stereochemistry is encoded in the atom features of the stereocenter, this formulation cannot carry the key information of a $\text{D}/\text{L}$ flip, such as interatomic distances and hydrogen bond formation~\cite{rezai2006conformational}. Furthermore, permeability in cyclic peptides is governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation during membrane permeation, in which a peptide exposes polar groups in aqueous solution and shields them with internal hydrogen bonds to cross the bilayer~\cite{villar2014macrocycles,dougherty2019penetration}. A model aware of 3D structure, or of 4D structure such as a conformer ensemble or a molecular dynamics trajectory, should therefore extract features that a 2D graph cannot.
 
-To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. In fact, the graph represents a rich, interconnected topology of multi-step optimization trajectories, evolutionary pathways, and structure--activity cliffs. Pair mode treats each MMP edge in isolation; predicting an edge from its surrounding subgraph, as in link prediction and collaborative filtering, would let a pair's shared anchors inform its predicted shift.
+To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. The pair mode of this study focuses on each MMP edge in isolation, but the MMP graph provides richer information than that. Future work could apply network-level graph learning to predict an MMP edge from its surrounding subgraph.
 
 \section*{List of Abbreviations}
 \begin{itemize}
@@ -355,11 +355,7 @@ This work is partially supported by the Biomedical Research Council of the Agenc
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Per-backbone settings.}
-Every backbone uses a feature width of $d = 128$, making performance easier to compare. Backbone
-dropout is the one setting we tuned. All other backbone settings are reference defaults. The
-pooled peptide feature passes through an MLP of hidden width $8d = 1024$ with dropout 0.2,
-identical in single and pair mode.}
+\caption{\textbf{Per-backbone settings.} A feature width of $d = 128$, and a readout MLP of hidden width $8d = 1024$ with dropout 0.2 over the pooled peptide feature, are fixed across all five backbones and identical in single and pair mode, which makes performance easier to compare. The layer count and the graph pooling are set per backbone, each at its reference default. Backbone dropout is the only setting we tuned.}
 \label{tab:si_backbone_settings}
 \begin{tabular}{lccc}
 \toprule

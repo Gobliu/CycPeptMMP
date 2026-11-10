@@ -37,11 +37,7 @@
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Per-backbone settings.}
-Every backbone uses a feature width of $d = 128$, making performance easier to compare. Backbone
-dropout is the one setting we tuned. All other backbone settings are reference defaults. The
-pooled peptide feature passes through an MLP of hidden width $8d = 1024$ with dropout 0.2,
-identical in single and pair mode.}
+\caption{\textbf{Per-backbone settings.} A feature width of $d = 128$, and a readout MLP of hidden width $8d = 1024$ with dropout 0.2 over the pooled peptide feature, are fixed across all five backbones and identical in single and pair mode, which makes performance easier to compare. The layer count and the graph pooling are set per backbone, each at its reference default. Backbone dropout is the only setting we tuned.}
 \label{tab:si_backbone_settings}
 \begin{tabular}{lccc}
 \toprule
