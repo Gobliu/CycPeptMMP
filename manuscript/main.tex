@@ -242,7 +242,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} Mean absolute error $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test). Sources are ordered smallest to largest. Both conventions carry to every later table.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source.} MAE $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test). Sources are ordered smallest to largest. Both conventions carry to every later table.}
 \label{tab:table2_r2_by_source}
 {\footnotesize\input{tables/table2_r2_by_source.tex}}
 \end{table}
@@ -252,7 +252,7 @@ The all-test-pairs average obscures a strong dependence on source size: the thre
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig3_gain_by_source.pdf}
-\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair mean absolute error on in-range data, in $\log P_{\text{app}}$ units. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources are ordered smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
+\caption{\textbf{Pair-mode gain by source, on test pairs and on test peptides.} Single minus pair MAE on in-range data, in $\log P_{\text{app}}$ units. Each marker is one backbone's mean over the 10 splits and its error bar the standard error of those 10 values; a star marks $p < 0.05$. (\textbf{a}) $R_2^{\text{test}}$ pairs. (\textbf{b}) $R_3^{\text{test}}$ pairs; Wang has in-range pairs there in only 5 of the 10 splits, so its \textbf{b} markers rest on those five. (\textbf{c}) Test peptides, where pair mode reaches a peptide by averaging over its training anchors. Sources are ordered smallest to largest; their peptide and pair counts are given in Table~\ref{tab:dataset_summary}.}
 \label{fig:fig3_scaling}
 \end{figure}
 
@@ -385,7 +385,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source.} Mean absolute error (MAE) on in-range pairs $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
 \label{tab:si_r3_by_source}
 {\footnotesize\input{tables/si_r3_by_source.tex}}
 \end{table}
@@ -404,7 +404,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source.} Mean absolute error on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
+\caption{\textbf{Single versus pair mode on test peptides by source.} MAE on in-range peptides $\pm$ standard deviation across 10 random splits (in $\log P_{\text{app}}$ units). One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
 \label{tab:si_ytest_by_source}
 {\footnotesize\input{tables/si_ytest_by_source.tex}}
 \end{table}
@@ -423,7 +423,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} Mean absolute error in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs, each $\pm$ standard deviation across 10 random splits. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
+\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} MAE in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs, each $\pm$ standard deviation across 10 random splits. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
 \label{tab:si_wang_dist7}
 {\footnotesize\input{tables/si_wang_dist7.tex}}
 \end{table}
