@@ -292,7 +292,7 @@ In this study, we organized 5,674 cyclic peptides into an MMP graph across four 
 
 This study uses 2D graph backbones only. Although these backbones are not stereo-blind, as the stereochemistry is encoded in the atom features of the stereocenter, this formulation cannot carry the key information of a $\text{D}/\text{L}$ flip, such as interatomic distances and hydrogen bond formation~\cite{rezai2006conformational}. Furthermore, permeability in cyclic peptides is governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation during membrane permeation, in which a peptide exposes polar groups in aqueous solution and shields them with internal hydrogen bonds to cross the bilayer~\cite{whitty2016chameleonic,dougherty2019penetration}. A model aware of 3D structure, preferably with dynamics information, should therefore extract features that a 2D graph cannot, further improving prediction accuracy.
 
-To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. The pair mode of this study focuses on each MMP edge in isolation, but the MMP graph provides richer information than that. Future work could apply network-level graph learning to predict an MMP edge from its surrounding subgraph.
+To formulate the pairing rules for cyclic peptides, we constructed an MMP graph based on four modification types. The pair mode of this study focuses on each MMP edge in isolation, but the MMP graph provides richer information than that. Future work could run message passing over the MMP graph itself, predicting an edge from its surrounding subgraph.
 
 \section*{List of Abbreviations}
 \begin{itemize}
