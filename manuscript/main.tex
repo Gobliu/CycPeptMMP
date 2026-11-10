@@ -209,7 +209,7 @@ We therefore sample pairs so that a source's exposure follows its peptide count,
 
 \subsection*{Training and Implementation Details}
 
-All backbones share one optimization schedule: Adam, with the learning rate warmed up from $3 \times 10^{-5}$ over 2 epochs to a peak of $3 \times 10^{-4}$, then decayed on a cosine curve back to $3 \times 10^{-5}$ at epoch 1,000 and held there. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss then fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. Training runs for at most 8,000 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. Supplementary Table~\ref{tab:si_backbone_settings} gives the details.
+All backbones share one optimization schedule: Adam, with the learning rate warmed up from $3 \times 10^{-5}$ over 2 epochs to a peak of $3 \times 10^{-4}$, then decayed on a cosine curve back to $3 \times 10^{-5}$ at epoch 1,000 and held there. Patience counts only from epoch 1,000, when the learning rate has reached its floor, and a run stops when validation loss fails to improve for 300 consecutive epochs, so the shortest possible run is 1,300 epochs. Training runs for at most 8,000 epochs. The feature dimension is 128 for every backbone and the batch size is 50. Each split is trained once. Supplementary Table~\ref{tab:si_backbone_settings} gives the details.
 
 \subsection*{Decision Metrics and Uncertainty Quantification}
 
@@ -219,17 +219,16 @@ At the pair level, each matched pair is scored as one $\Delta y$ prediction. Pai
 
 Pairs with at least one clamped endpoint are scored by directional accuracy instead. We include a pair only when its true difference is larger than the noise floor used in training, $|\Delta \log P_{\text{app}}| > 0.42$ (equivalently $|\Delta y_{ij}| > 0.21$). These pairs are grouped by the size of the true difference into seven bins from $0.42$ to $3.3$, each $0.4$ wide except the first, $0.42$ to $0.8$, and the last, $2.8$ to $3.3$. Every bin reports two rules. Direction only asks for the correct sign, $\Delta \log P_{\text{app}} \cdot \Delta \log \hat{P}_{\text{app}} > 0$. The strict rule adds $|\Delta \log \hat{P}_{\text{app}}| > 0.42$, so a prediction with the right sign but a predicted difference inside the noise floor counts as wrong.
 
-At the peptide level, single mode predicts a peptide directly. Pair mode reaches a query peptide $q$ through its anchors $\mathcal{A}_q$, the training peptides it forms a pair with. Clamped peptides are excluded, both as anchors and as queries. Each anchor $i$ gives one estimate $\hat{y}_q^{(i)}$ from its measured value and the predicted difference. The prediction $\hat{y}_q$ is their mean, and the standard error of that mean, $\sigma_q$, is its uncertainty score when $|\mathcal{A}_q| \ge 2$:
+At the peptide level, single mode predicts a peptide directly. Pair mode reaches a query peptide $q$ through its anchors $\mathcal{A}_q$, the training peptides it forms a pair with. Clamped peptides are excluded, both as anchors and as queries. Each anchor $i$ gives one estimate $\hat{y}_q^{(i)}$ from its measured value and the predicted difference. The prediction $\hat{y}_q$ is their mean, and the standard error of that mean serves as its uncertainty score $\sigma_q$ when $|\mathcal{A}_q| \ge 2$:
 \begin{align}
     \hat{y}_q^{(i)} &= y_i - \Delta \hat{y}_{iq}, \qquad
     \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)} \label{eq:yhat_q}\\
     \sigma_q &= \sqrt{\frac{1}{|\mathcal{A}_q|\,(|\mathcal{A}_q| - 1)} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2} \label{eq:sigma_q}
 \end{align}
-$\sigma_q$ is the uncertainty of the reported mean, not the spread of the individual estimates, so a query with more anchors scores lower. Pairwise difference regression~\cite{tynes2021pairwise} uses the spread, but there every query has the same anchor count and the two rank identically; here $|\mathcal{A}_q|$ runs from 2 to several hundred. Because the anchor estimates share the model's error on $q$, $\sigma_q$ underestimates the error and serves as a ranking signal, not a calibrated error bar.
 
 \subsection*{Statistical Analysis}
 
-To evaluate statistical significance, single and pair modes are compared per backbone using a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, with $p < 0.05$ defining statistical significance. Summary values report the mean across the 10 random splits, with variability expressed as the standard error of the mean.          
+To evaluate statistical significance, single and pair modes are compared per backbone using a two-sided paired Wilcoxon signed-rank test on the 10 per-split differences, with $p < 0.05$ defining statistical significance. Summary values report the mean across the 10 random splits. Tables give the standard deviation across splits; figure error bars give the standard error of the mean.          
 
 To examine prediction accuracy across modification distances ($d \in \{1, 2, 3\}$) while considering that larger distances usually have larger $|\Delta y|$, we standardize comparisons to a common $|\Delta y|$ distribution. All in-range test pairs are partitioned into 20 equal-frequency quantile bins of $|\Delta y|$, producing narrower bins in the dense low-$|\Delta y|$ region and wider bins in the tail. Each distance's MAE is calculated within every bin, and the standardized MAE is the average across these 20 bin-level values.
 
