@@ -39,8 +39,7 @@ needs the value, not the ranking, and this rule tests whether the value is
 usable. The gap between the two lines of one colour is how often that mode knows
 the sign but will not commit.
 
-Error bars, on the strict series only, are the standard error of the ten
-per-split accuracies.
+Error bars are the standard error of the ten per-split accuracies.
 
 Saves manuscript/figures/fig5_censored_accuracy.{png,pdf} and the same
 under figs/.
@@ -110,7 +109,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
                 cells = [accuracy(errors[name], mode, lo, hi, strict)
                          for lo, hi in bins]
                 ax.errorbar(centres, [c["mean"] for c in cells],
-                            yerr=[c["sem"] for c in cells] if strict else None,
+                            yerr=[c["sem"] for c in cells],
                             color=colour, linestyle=style, linewidth=width,
                             marker=marker, markersize=size, markerfacecolor=face,
                             markeredgecolor=colour, markeredgewidth=0.9,
