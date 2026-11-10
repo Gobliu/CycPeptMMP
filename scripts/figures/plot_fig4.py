@@ -106,7 +106,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     axes[0].set_xlabel("Modification distance $d$")
 
     counts = [by_axis[_BACKBONE_INFO[0][0]][i]["n"] for i in range(len(_AXES))]
-    scatter_panel(axes[1], by_axis, [label for _, label in _AXES], legend=True, stars=True)
+    scatter_panel(axes[1], by_axis, [label for _, label in _AXES], legend=True)
     axes[1].set_xlabel("Modification type at $d = 1$")
 
     # Counts go inside the frame, as Figure 1b writes them, so the x axis carries
@@ -157,7 +157,9 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
     x axis such as modification distance and not a nominal one such as the axis.
 
     ``stars`` puts a star above each marker whose gain clears the paired
-    Wilcoxon signed-rank test over the 10 splits at p < 0.05.
+    Wilcoxon signed-rank test over the 10 splits at p < 0.05. It is off in this
+    figure: the error bars pool pairs, so a star beside one would put a
+    split-level test next to a pair-level bar.
     """
     x = np.arange(len(tick_labels))
     span, n = (0.40 if dodge else 0.30), len(_BACKBONE_INFO)
@@ -202,14 +204,21 @@ def standardized(errors: pd.DataFrame, distance: int) -> dict:
     under one shared set of weights takes that out: every distance is then read
     off the same spread of true differences.
 
-    The mean pools the pairs inside each bin, the error bar is the standard
-    error of the ten per-split standardized gains, as in ``pooled``.
+    The mean pools the pairs inside each bin. The error bar pools pairs too, as
+    in ``pooled``, but the plotted value is a weighted sum of per-bin means, so
+    the pairs cannot simply be flattened: var(sum_b w_b * gbar_b) = sum_b w_b^2
+    * s_b^2 / n_b, each bin's own squared standard error carried through its
+    weight. The p-value is still computed over splits but is no longer drawn.
     """
     weights = errors.bin.value_counts(normalize=True).sort_index()
     cell = errors[errors.dis == distance].assign(gain=lambda f: f.err_single - f.err_pair)
     by_split = _reweight(cell.groupby(["split", "bin"]).gain.mean().unstack("bin"), weights)
+    by_bin = cell.groupby("bin").gain.agg(["mean", "std", "count"])
+    shared = [b for b in weights.index if b in by_bin.index]
+    w = weights[shared] / weights[shared].sum()
+    var = ((w ** 2) * (by_bin.loc[shared, "std"] ** 2 / by_bin.loc[shared, "count"])).sum()
     return {"mean": _reweight(cell.groupby("bin").gain.mean().to_frame().T, weights).iloc[0],
-            "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
+            "sem": float(np.sqrt(var)),
             "p": wilcoxon(by_split.to_numpy()).pvalue,
             "n": len(cell)}
 
@@ -233,19 +242,19 @@ def _reweight(by_bin: pd.DataFrame, weights: pd.Series) -> pd.Series:
 
 
 def pooled(cell: pd.DataFrame) -> dict:
-    """Pooled mean single-minus-pair error, with the standard error over splits.
+    """Pooled mean single-minus-pair error, with the standard error over pairs.
 
-    The mean pools every pair so each one counts once. The error bar is the
-    standard error of the ten per-split values, not of the pairs: a pair recurs
-    across splits and the five backbones score the same pair, so a pair-level
-    standard error treats correlated rows as independent and comes out about
-    five times too tight. The split is the independent unit here, as it is in
-    Figure 3.
+    Both the mean and the error bar pool every pair, so each pair counts once.
+
+    Note what this error bar is not. A pair recurs across splits and all five
+    backbones score the same pair, so pooling pairs treats correlated rows as
+    independent and the bar comes out roughly five times tighter than one taken
+    over the ten per-split values. The p-value is still computed over splits but is no longer drawn.
     """
     diff = (cell.err_single - cell.err_pair).to_numpy()
     by_split = cell.assign(d=cell.err_single - cell.err_pair).groupby("split").d.mean()
     return {"mean": diff.mean(),
-            "sem": by_split.std(ddof=1) / np.sqrt(len(by_split)),
+            "sem": diff.std(ddof=1) / np.sqrt(len(diff)),
             "p": wilcoxon(by_split.to_numpy()).pvalue,
             "n": len(diff)}
 
