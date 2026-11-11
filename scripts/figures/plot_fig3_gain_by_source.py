@@ -14,19 +14,30 @@ five markers agree, not by reading an average that hides a disagreement.
 A star marks a two-sided paired Wilcoxon signed-rank test over the 10 splits at
 p < 0.05, for that backbone and source alone.
 
+Panel c also carries a sample size box: above each source, its train/val/test
+peptide counts. Both modes train on the same peptide split, so there is no
+separate row of pair counts.
+
 Saves manuscript/figures/fig3_gain_by_source.{png,pdf} and the same under figs/.
 """
 
 import pathlib
+import sys
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
+
+from src.data_paths import SPLIT_CSV  # noqa: E402
+
 _ALPHA = 0.05
+_N_SPLITS = 10
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -69,18 +80,19 @@ _SOURCES = [
 ]
 
 
-def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
-    """Draw both regimes as two stacked gain panels and write the PNG and PDF."""
+def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path, sample_sizes: dict):
+    """Draw the three stacked gain panels and write the PNG and PDF."""
     r2 = source_stats(load_data("R2_test"))
     r3 = source_stats(load_data("R3_test"))
     yt = source_stats(load_ytest())
 
     # Each panel spans only its own data; the tick step adapts to the span so
-    # neither grid ends up crowded. Panel a carries the five-entry legend and so
-    # takes extra top room; b needs only enough to clear its highest star.
+    # neither grid ends up crowded. Panel a carries the five-entry legend and c
+    # the sample size box, so both take extra top room; b needs only enough to
+    # clear its highest star.
     limits = {k: (-_round_up(-st["gain_floor"] * 1.10, 0.05),
                   _round_up(st["gain_ceiling"] * head, 0.05))
-              for k, st, head in (("r2", r2, 1.70), ("r3", r3, 1.22), ("yt", yt, 1.22))}
+              for k, st, head in (("r2", r2, 1.70), ("r3", r3, 1.22), ("yt", yt, 1.60))}
 
     fig, axes = plt.subplots(
         3, 1, figsize=(8.2, 9.4), dpi=300,
@@ -94,6 +106,7 @@ def build_merged_figure(out_png: pathlib.Path, out_pdf: pathlib.Path):
                               show_legend=False)
     pair_gain_by_source_panel(axes[2], yt, "c", r"$y_{\text{test}}$", *limits["yt"],
                               show_legend=False, show_xticklabels=True)
+    sample_size_box(axes[2], sample_sizes)
 
     plt.savefig(out_png, dpi=300, bbox_inches="tight")
     plt.savefig(out_pdf, bbox_inches="tight")
@@ -149,6 +162,64 @@ def pair_gain_by_source_panel(ax, st, letter: str, regime_label: str, y_bottom: 
                   edgecolor="#cccccc", fontsize=8.5, handletextpad=0.4,
                   columnspacing=1.0, labelspacing=0.5, borderpad=0.6, numpoints=1)
     _style_axis(ax, letter, x, show_xticklabels)
+
+
+def sample_size_box(ax, sample_sizes: dict):
+    """Per-source train/val/test peptide counts in a strip along the panel top.
+
+    Each count is centred over its source tick. The frame and font size match
+    panel a's legend.
+    """
+    box_bottom, box_top = 0.845, 0.985
+    ax.add_patch(mpatches.FancyBboxPatch(
+        (0.008, box_bottom), 0.984, box_top - box_bottom, transform=ax.transAxes,
+        boxstyle="round,pad=0.0,rounding_size=0.006", facecolor="white",
+        edgecolor="#cccccc", linewidth=0.8, zorder=7))
+    ax.text(0.5, 0.948, "Number of peptides in train/val/test",
+            transform=ax.transAxes, ha="center", va="center", fontsize=8.5,
+            color="#222222", zorder=8)
+    source_x = ax.get_xaxis_transform()  # x in data units, y in axes fraction
+    for xi, (src_k, _, _, _) in enumerate(_SOURCES):
+        sizes = sample_sizes[src_k]
+        ax.text(xi, 0.884, "/".join(compact_count(sizes[role])
+                                    for role in ("train", "val", "test")),
+                transform=source_x, ha="center", va="center", fontsize=8.5,
+                color="#222222", zorder=8)
+
+
+def compact_count(count: float) -> str:
+    """Counts above two digits as x.xk / x.xM; the decimal drops from 10 units up."""
+    if count < 99.5:
+        return f"{count:.0f}"
+    unit_size, unit = (1e6, "M") if count >= 999_500 else (1e3, "k")
+    scaled = count / unit_size
+    return f"{scaled:.0f}{unit}" if scaled >= 9.95 else f"{scaled:.1f}{unit}"
+
+
+def split_sample_sizes() -> dict:
+    """Per-source mean train/val/test peptide count over the splits.
+
+    Returns {source: {role: mean count}}.
+    """
+    peptides = pd.read_csv(SPLIT_CSV)
+    peptide_source = peptides["Source"].map(_source_key)
+    counts = {src_k: {role: [] for role in ("train", "val", "test")}
+              for src_k, _, _, _ in _SOURCES}
+    for split_k in range(_N_SPLITS):
+        roles = peptides[f"strat_split_{split_k}"]
+        for src_k, by_role in counts.items():
+            for role in by_role:
+                by_role[role].append(int(((peptide_source == src_k) & (roles == role)).sum()))
+    return {src_k: {role: float(np.mean(values)) for role, values in by_role.items()}
+            for src_k, by_role in counts.items()}
+
+
+def _source_key(csv_source: str) -> str:
+    """Peptide table ``Source`` value (e.g. ``2020_Townsend``) -> ``_SOURCES`` key."""
+    matches = [src_k for src_k, _, _, _ in _SOURCES if src_k in csv_source.lower()]
+    if len(matches) != 1:
+        raise ValueError(f"Source {csv_source!r} matches {matches}, expected exactly one")
+    return matches[0]
 
 
 def source_stats(df):
@@ -247,9 +318,12 @@ if __name__ == "__main__":
     # manuscript showing a stale figure with no visible error.
     OUT_DIRS = [_REPO_ROOT / "figs", _REPO_ROOT / "manuscript" / "figures"]
     STEM = "fig3_gain_by_source"
+    SAMPLE_SIZES = split_sample_sizes()
+    print(f"Sample sizes (mean over {_N_SPLITS} splits): {SAMPLE_SIZES}")
     for out_dir in OUT_DIRS:
         out_dir.mkdir(parents=True, exist_ok=True)
         build_merged_figure(
             out_png=out_dir / f"{STEM}.png",
             out_pdf=out_dir / f"{STEM}.pdf",
+            sample_sizes=SAMPLE_SIZES,
         )
