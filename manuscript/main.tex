@@ -157,9 +157,9 @@ In single mode, the backbone feature passes directly through an MLP with layer w
 
 In pair mode, the shared backbone extracts feature vectors $\mathbf{h}_i, \mathbf{h}_j \in \mathbb{R}^d$ for a pair of cyclic peptides $(i, j)$. The two features are concatenated into a $4d$-dimensional relational representation:
 \begin{equation}
-    \mathbf{z}_{ij} = \left[ \mathbf{h}_i \,\|\, \mathbf{h}_j \,\|\, (\mathbf{h}_i - \mathbf{h}_j) \,\|\, (\mathbf{h}_i \odot \mathbf{h}_j) \right] \in \mathbb{R}^{4d}
+    \mathbf{z}_{ij} = \left[ \mathbf{h}_i,\; \mathbf{h}_j,\; \mathbf{h}_i - \mathbf{h}_j,\; \mathbf{h}_i \odot \mathbf{h}_j \right] \in \mathbb{R}^{4d}
 \end{equation}
-where $\|$ is concatenation and $\odot$ the element-wise (Hadamard) product. A shared MLP of layer widths $4d$ ($\mathbf{z}_{ij}$) $\to 8d \to 8d \to 1$ ($\widetilde{\Delta}_{ij}$) predicts both orderings, and the two are combined:
+where $\odot$ is the element-wise (Hadamard) product. A shared MLP of layer widths $4d$ ($\mathbf{z}_{ij}$) $\to 8d \to 8d \to 1$ ($\widetilde{\Delta}_{ij}$) predicts both orderings, and the two are combined:
 \begin{equation}
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \widetilde{\Delta}_{ij} - \widetilde{\Delta}_{ji} \right)
 \end{equation}
