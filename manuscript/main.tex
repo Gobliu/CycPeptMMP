@@ -178,11 +178,11 @@ To account for the clamped data points, both single and pair modes use a leaky c
 
 In single mode, given predicted permeability $\hat{y}_i$ and experimental target $y_i$ over a mini-batch $\mathcal{B}$ of peptides, the loss is:
 \begin{equation}
-    \mathcal{L}_{\text{single}} = \frac{1}{|\mathcal{B}|} \sum_{i \in \mathcal{B}} r_i^2
+    \mathcal{L}_{\text{single}} = \frac{1}{|\mathcal{B}|} \sum_{i \in \mathcal{B}} \varepsilon_i^2
 \end{equation}
-where the censored residual $r_i$ is defined as:
+where the censored residual $\varepsilon_i$ is defined as:
 \begin{equation}
-    r_i = \begin{cases}
+    \varepsilon_i = \begin{cases}
         \alpha (\hat{y}_i - y_i), & \text{if } |y_i| = 1 \text{ and } y_i (\hat{y}_i - y_i) > 0 \\
         \hat{y}_i - y_i, & \text{otherwise}
     \end{cases}
@@ -190,11 +190,11 @@ where the censored residual $r_i$ is defined as:
 
 In pair mode, a pair with a clamped endpoint gives a one-sided bound rather than a measured difference, and is kept only if that difference exceeds experimental variability, $|\Delta y_{ij}| > 0.21$, the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Below that, a clamped $\Delta y_{ij}$ barely carries direction information. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
-    \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} r_{ij}^2
+    \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} \delta_{ij}^2
 \end{equation}
-where the pairwise censored residual $r_{ij}$ is:
+where the pairwise censored residual $\delta_{ij}$ is:
 \begin{equation}
-    r_{ij} = \begin{cases}
+    \delta_{ij} = \begin{cases}
         \alpha (\Delta \hat{y}_{ij} - \Delta y_{ij}), & \text{if } (|y_i| = 1 \text{ or } |y_j| = 1) \text{ and } \Delta y_{ij} (\Delta \hat{y}_{ij} - \Delta y_{ij}) > 0 \\
         \Delta \hat{y}_{ij} - \Delta y_{ij}, & \text{otherwise}
     \end{cases}
