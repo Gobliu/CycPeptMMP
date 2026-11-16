@@ -15,11 +15,15 @@ negative. Mainchain swaps are the price of restricting the panel -- 17 in-range
 pairs over all ten splits, all Faris -- so that marker carries an error bar
 three to ten times the others and settles nothing on its own.
 
-Panel a: pair-mode gain against modification distance, standardized to a common
-|dy| distribution so the three distances are scored on the same spread of true
-differences (see ``standardized``). The gain falls from d = 1 to d = 3 in all
-five backbones, by 0.001 to 0.010 log Papp, against 0.004 to 0.013 before
-standardizing, so distance matters in its own right.
+Panel a: pair-mode gain against modification distance, as measured. The gain
+falls from d = 1 to d = 3 in all five backbones, by 0.004 to 0.013 log Papp.
+Part of that is magnitude, not distance: a d = 1 pair differs less in
+permeability than a d = 3 pair (mean |dy| 0.731, 0.863, 0.911 log Papp) and the
+gain itself shrinks as |dy| grows. Scoring the three distances on a common |dy|
+distribution (``standardized``, kept for that check) leaves a drop of 0.001 to
+0.010, so distance still matters with magnitude held fixed. The raw number is
+plotted because it is the gain a reader with a d = 1 analogue in hand would
+see: its smaller |dy| comes with it.
 
 Panel b: pair-mode gain on each modification type at d = 1, where one edit
 separates the two peptides. Pair mode gains in all twenty axis-backbone
@@ -95,7 +99,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     errors = {name: per_pair_errors(pair_dir, single_dir)
               for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
     small = {n: binned_by_abs_dy(e[e.source.isin(_SMALL_SOURCES)]) for n, e in errors.items()}
-    by_distance = {n: [standardized(e, d) for d in _DISTANCES] for n, e in small.items()}
+    by_distance = {n: [pooled(e[e.dis == d]) for d in _DISTANCES] for n, e in small.items()}
     by_axis = {n: [pooled(e[(e.dis == 1) & e.type.isin(a)]) for a, _ in _AXES]
                for n, e in small.items()}
 
