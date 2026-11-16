@@ -188,7 +188,7 @@ where the censored residual $\varepsilon_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, a pair with a clamped endpoint gives only a bound on the true difference. During training and evaluation, we filter out these pairs when $|\Delta y_{ij}| \le 0.21$. That is because a clamped $\Delta y_{ij}$ barely carries direction information due to measurement noise. This threshold is the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, a pair with a clamped endpoint gives only a bound on the true difference. During training and evaluation, we filter out these pairs when $|\Delta y_{ij}| \le 0.21$. That is because a clamped $\Delta y_{ij}$ barely carries direction information due to measurement noise. This threshold corresponds to the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} \delta_{ij}^2
 \end{equation}
