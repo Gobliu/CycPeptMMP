@@ -139,7 +139,7 @@ We define two peptides as a valid MMP by the following criteria: (1) they origin
 \end{figure}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-To avoid split bias, we evaluate all models across 10 independent random splits with different random seeds. The 10 splits are shared by single and pair mode, so every comparison between them is paired. To balance property distributions, peptides are grouped by source and permeability quartile, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
+To avoid split bias, we evaluate all models across 10 independent random splits with different random seeds. The 10 splits are shared by single and pair mode, so every comparison between them is paired. To balance property distributions, peptides are grouped by source and by permeability quartile within that source, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
