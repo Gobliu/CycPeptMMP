@@ -188,7 +188,7 @@ where the censored residual $\varepsilon_i$ is defined as:
     \end{cases}
 \end{equation}
 
-In pair mode, a pair with a clamped endpoint gives only a bound on the true difference. During training and evaluation, we filter out these pairs when $|\Delta y_{ij}| \le 0.21$. That is because a clamped $\Delta y_{ij}$ barely carries direction information due to measurement noise. This threshold corresponds to the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
+In pair mode, a pair with a clamped endpoint gives only a bound on the true difference. During training and evaluation, we filter out these pairs when $|\Delta y_{ij}| \le 0.21$. Below this threshold, a clamped difference may not reliably indicate direction because of measurement noise. This threshold corresponds to the one-sided 95\% point of the pair-difference noise floor implied by the intra-report PAMPA variability of $0.206 \log P_{\text{app}}$~\cite{liu2025benchmark}. Given predicted difference $\Delta \hat{y}_{ij}$ and experimental difference $\Delta y_{ij}$ over a mini-batch $\mathcal{B}$ of pairs, the loss is:
 \begin{equation}
     \mathcal{L}_{\text{pair}} = \frac{1}{|\mathcal{B}|} \sum_{(i, j) \in \mathcal{B}} \delta_{ij}^2
 \end{equation}
@@ -205,7 +205,7 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 
 Single mode samples peptides uniformly, visiting each training peptide once per epoch in random order. Pair mode needs more care. Previous pairwise models usually draw training pairs uniformly from their pair set~\cite{tynes2021pairwise, fralish2023deepdelta, zadorozhny2025sqrdl}. That scheme exposes each peptide in proportion to its number of matched partners, and the edge-to-node ratio varies 57-fold across sources: 2.8 in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
 
-We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly the same way as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch on average. A training peptide is dropped from pair training when no valid pair exists. This happens to 4 to 10 peptides per split, all of them in Wang.
+We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly the same way as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch on average. A peptide is excluded from pair training when no pair with another training peptide survives the filter. This happens to 4 to 10 peptides per split, all of them in Wang.
 
 \subsection*{Training and Implementation Details}
 
@@ -225,8 +225,6 @@ At the peptide level, single mode predicts a peptide directly. Pair mode estimat
     \hat{y}_q = \frac{1}{|\mathcal{A}_q|} \sum_{i \in \mathcal{A}_q} \hat{y}_q^{(i)} \label{eq:yhat_q}\\
     \sigma_q &= \sqrt{\frac{1}{|\mathcal{A}_q|\,(|\mathcal{A}_q| - 1)} \sum_{i \in \mathcal{A}_q} \left( \hat{y}_q^{(i)} - \hat{y}_q \right)^2} \label{eq:sigma_q}
 \end{align}
-
-We compare prediction accuracy across modification distances ($d \in \{1, 2, 3\}$) on the pairs as they occur, since a closer analogue comes with its smaller $|\Delta y|$ attached. To check that the comparison is not driven by that difference in magnitude alone, we also score the three distances on a common $|\Delta y|$ distribution: all in-range test pairs are partitioned into 20 equal-frequency quantile bins of $|\Delta y|$, each distance's MAE is calculated within every bin, and the standardized MAE is the average across these 20 bin-level values.
 
 \section*{Results}
 
@@ -255,7 +253,7 @@ Unexpectedly, single mode wins on the two largest sources, with statistical sign
 
 \subsection*{Accuracy Across Modification Distance and Type}
 
-Focusing on the four small sources where pair mode leads, we examined in-range $R_2^{\text{test}}$ pairs across modification distances ($d \in \{1, 2, 3\}$). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ in all five backbones and lower at $d = 2$ and $d = 3$, by $0.004$ to $0.013 \log P_{\text{app}}$, indicating that pair mode is most effective when peptides are closely related. Pairs with smaller distances also have smaller permeability differences, which favors pair mode on its own; scoring the three distances on a common $|\Delta\log P_{\text{app}}|$ distribution (Methods) leaves a drop of $0.001$ to $0.010$, so distance matters beyond that. This supports the possibility that Wang's lack of close analogues limits the benefit of pair mode.
+Focusing on the four small sources where pair mode leads, we examined in-range $R_2^{\text{test}}$ pairs across modification distances ($d \in \{1, 2, 3\}$). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ in all five backbones and lower at $d = 2$ and $d = 3$, by $0.004$ to $0.013 \log P_{\text{app}}$, indicating that pair mode is most effective when peptides are closely related. This supports the possibility that Wang's lack of close analogues limits the benefit of pair mode.
 
 Breaking down $d = 1$ pairs by modification type, pair mode achieves positive gains in all four types and all five backbones (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few pairs in these four sources to evaluate conclusively (only 17 pairs across all 10 splits). For the remaining three types, the gains from pair mode are generally comparable, and no significant pattern is observed.
 

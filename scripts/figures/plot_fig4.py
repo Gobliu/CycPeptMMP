@@ -17,13 +17,6 @@ three to ten times the others and settles nothing on its own.
 
 Panel a: pair-mode gain against modification distance, as measured. The gain
 falls from d = 1 to d = 3 in all five backbones, by 0.004 to 0.013 log Papp.
-Part of that is magnitude, not distance: a d = 1 pair differs less in
-permeability than a d = 3 pair (mean |dy| 0.731, 0.863, 0.911 log Papp) and the
-gain itself shrinks as |dy| grows. Scoring the three distances on a common |dy|
-distribution (``standardized``, kept for that check) leaves a drop of 0.001 to
-0.010, so distance still matters with magnitude held fixed. The raw number is
-plotted because it is the gain a reader with a d = 1 analogue in hand would
-see: its smaller |dy| comes with it.
 
 Panel b: pair-mode gain on each modification type at d = 1, where one edit
 separates the two peptides. Pair mode gains in all twenty axis-backbone
@@ -64,7 +57,6 @@ _REGIME = "R2_test"
 _LOG = 2.0
 _DISTANCES = (1, 2, 3)
 _ALPHA = 0.05  # one star, one level
-_N_BINS = 20  # quantile bins of |dy| used to standardize across distances
 # Below 1,000 peptides, less Wang -- see the module docstring.
 _SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
 _AXES = [
@@ -98,7 +90,7 @@ def build_figure(out_png: pathlib.Path, out_pdf: pathlib.Path) -> None:
     """
     errors = {name: per_pair_errors(pair_dir, single_dir)
               for name, _, _, _, pair_dir, single_dir in _BACKBONE_INFO}
-    small = {n: binned_by_abs_dy(e[e.source.isin(_SMALL_SOURCES)]) for n, e in errors.items()}
+    small = {n: e[e.source.isin(_SMALL_SOURCES)] for n, e in errors.items()}
     by_distance = {n: [pooled(e[e.dis == d]) for d in _DISTANCES] for n, e in small.items()}
     by_axis = {n: [pooled(e[(e.dis == 1) & e.type.isin(a)]) for a, _ in _AXES]
                for n, e in small.items()}
@@ -196,53 +188,6 @@ def scatter_panel(ax, values, tick_labels, legend: bool, connect: bool = False,
         spine.set_color("#333333")
         spine.set_linewidth(0.8)
     ax.tick_params(direction="in", length=3.0, width=0.8, color="#333333")
-
-
-def standardized(errors: pd.DataFrame, distance: int) -> dict:
-    """Pair-mode gain at one distance, on a common |dy| distribution.
-
-    Single-step pairs differ less in permeability than three-step pairs -- mean
-    |dy| runs 0.731, 0.863, 0.911 log Papp over d = 1, 2, 3 -- and a smaller
-    difference is easier to predict, so the raw gain confounds distance with
-    magnitude. Scoring each distance within |dy| bins and recombining the bins
-    under one shared set of weights takes that out: every distance is then read
-    off the same spread of true differences.
-
-    The mean pools the pairs inside each bin. The error bar pools pairs too, as
-    in ``pooled``, but the plotted value is a weighted sum of per-bin means, so
-    the pairs cannot simply be flattened: var(sum_b w_b * gbar_b) = sum_b w_b^2
-    * s_b^2 / n_b, each bin's own squared standard error carried through its
-    weight. The p-value is still computed over splits but is no longer drawn.
-    """
-    weights = errors.bin.value_counts(normalize=True).sort_index()
-    cell = errors[errors.dis == distance].assign(gain=lambda f: f.err_single - f.err_pair)
-    by_split = _reweight(cell.groupby(["split", "bin"]).gain.mean().unstack("bin"), weights)
-    by_bin = cell.groupby("bin").gain.agg(["mean", "std", "count"])
-    shared = [b for b in weights.index if b in by_bin.index]
-    w = weights[shared] / weights[shared].sum()
-    var = ((w ** 2) * (by_bin.loc[shared, "std"] ** 2 / by_bin.loc[shared, "count"])).sum()
-    return {"mean": _reweight(cell.groupby("bin").gain.mean().to_frame().T, weights).iloc[0],
-            "sem": float(np.sqrt(var)),
-            "p": wilcoxon(by_split.to_numpy()).pvalue,
-            "n": len(cell)}
-
-
-def binned_by_abs_dy(errors: pd.DataFrame) -> pd.DataFrame:
-    """Label each pair with its |dy| quantile bin, taken over all three distances."""
-    return errors.assign(bin=pd.qcut(errors.abs_dy, _N_BINS, labels=False, duplicates="drop"))
-
-
-def _reweight(by_bin: pd.DataFrame, weights: pd.Series) -> pd.Series:
-    """Recombine per-bin gains under the pooled bin weights, renormalized.
-
-    Raises:
-        ValueError: A bin is empty for this distance, which would make the
-            weighted sum skip it and silently renormalize over the rest.
-    """
-    if by_bin.isna().any().any():
-        raise ValueError(f"empty |dy| bins: {by_bin.columns[by_bin.isna().any()].tolist()}")
-    shared = [b for b in weights.index if b in by_bin.columns]
-    return (by_bin[shared] * (weights[shared] / weights[shared].sum())).sum(axis=1)
 
 
 def pooled(cell: pd.DataFrame) -> dict:
