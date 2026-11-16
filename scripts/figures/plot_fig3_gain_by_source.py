@@ -188,8 +188,11 @@ def sample_size_box(ax, sample_sizes: dict):
 
 
 def compact_count(count: float) -> str:
-    """Counts above two digits as x.xk / x.xM; the decimal drops from 10 units up."""
-    if count < 99.5:
+    """Counts up to three digits in full, larger ones as x.xk / x.xM.
+
+    The decimal drops from 10 units up (2.5k, 68k).
+    """
+    if count < 999.5:
         return f"{count:.0f}"
     unit_size, unit = (1e6, "M") if count >= 999_500 else (1e3, "k")
     scaled = count / unit_size
