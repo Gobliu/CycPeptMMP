@@ -203,7 +203,7 @@ For a pair, that direction is the sign of $\Delta y_{ij}$. For example, suppose 
 
 \subsection*{Data Sampling}
 
-Single mode samples peptides uniformly, visiting each training peptide once per epoch in random order. Pair mode needs more care. Previous pairwise models usually draw training pairs uniformly from their pair set~\cite{tynes2021pairwise, fralish2023deepdelta, zadorozhny2025sqrdl}. On a matched-pair graph that exposes a peptide as often as it has matched partners, and that count varies 57-fold across sources: 2.8 per peptide in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
+Single mode samples peptides uniformly, visiting each training peptide once per epoch in random order. Pair mode needs more care. Previous pairwise models usually draw training pairs uniformly from their pair set~\cite{tynes2021pairwise, fralish2023deepdelta, zadorozhny2025sqrdl}. That scheme exposes each peptide in proportion to its number of matched partners, and the edge-to-node ratio varies 57-fold across sources: 2.8 in Wang against 161 in Furukawa (Table~\ref{tab:dataset_summary}).
 
 We therefore sample pairs so that a source's exposure follows its peptide count, not its edge count. In each epoch of pair mode, peptides are first sampled uniformly the same way as in single mode. The selected peptide is treated as an anchor, and one pair is then sampled uniformly from all the pairs it belongs to, after the filtration rule on clamped endpoints. In this way, the model sees each peptide roughly twice per epoch on average. A training peptide is dropped from pair training when no valid pair exists. This happens to 4 to 10 peptides per split, all of them in Wang.
 
