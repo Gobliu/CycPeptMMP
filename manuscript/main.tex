@@ -280,7 +280,7 @@ We estimate each peptide's absolute permeability by combining predicted permeabi
 
 \section*{Discussion}
 
-In this study, we organized 5,674 cyclic peptides into an MMP graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse GNN backbones over 10 independent random splits, our results show that on pairwise differences, pair mode outperforms single-molecule regression on four of the five sources with fewer than $1{,}000$ peptides, while direct single-molecule mapping takes the lead on the two largest, Kelly ($N = 1{,}518$) and Townsend ($N = 3{,}086$). Furthermore, a leaky censored loss keeps clamped pairs in the regression rather than discarding them, and pair mode is more accurate on the most challenging of those pairs. Finally, when reconstructing individual test peptides by averaging over their anchors, pairwise prediction errors may partly cancel out, extending pair mode's advantage to Kelly across all five backbones, with the uncertainty score $\sigma_q$ providing a weak but useful ranking signal.
+In this study, we organized 5,674 cyclic peptides into an MMP graph across four interpretable modification types ($N$-methylation, $\text{D}/\text{L}$ stereochemical flip, sidechain swap, and mainchain swap). Evaluating five diverse graph neural network backbones over 10 independent random splits, our results show that on pairwise differences, pair mode outperforms single-molecule regression on four of the five sources with fewer than $1{,}000$ peptides, while direct single-molecule mapping takes the lead on the two largest, Kelly ($N = 1{,}518$) and Townsend ($N = 3{,}086$). Furthermore, a leaky censored loss keeps clamped pairs in the regression rather than discarding them, and pair mode is more accurate on the most challenging of those pairs. Finally, when reconstructing individual test peptides by averaging over their anchors, pairwise prediction errors may partly cancel out, extending pair mode's advantage to Kelly across all five backbones, with the uncertainty score $\sigma_q$ providing a weak but useful ranking signal.
 
 This study tested 2D graph backbones only. Although these backbones are not stereo-blind, as the stereochemistry is encoded in the atom features of the stereocenter, this formulation cannot carry the key information of a $\text{D}/\text{L}$ flip, such as interatomic distances and hydrogen bond formation~\cite{rezai2006conformational}. Furthermore, permeability in cyclic peptides is governed by three-dimensional conformational dynamics and ``chameleonic'' adaptation during membrane permeation, in which a peptide exposes polar groups in aqueous solution and shields them with internal hydrogen bonds to cross the bilayer~\cite{whitty2016chameleonic,dougherty2019penetration}. A model aware of 3D structure, preferably with dynamics information, should therefore extract features that a 2D graph cannot, and may further improve prediction accuracy.
 
@@ -288,18 +288,16 @@ To formulate the pairing rules for cyclic peptides, we constructed an MMP graph 
 
 \section*{List of Abbreviations}
 \begin{itemize}
-    \item \textbf{MMP:} Matched Molecular Pair
-    \item \textbf{PAMPA:} Parallel Artificial Membrane Permeability Assay
-    \item \textbf{GNN:} Graph Neural Network
     \item \textbf{D-MPNN:} Directed Message Passing Neural Network
+    \item \textbf{ECFP4:} Extended-Connectivity Fingerprint, diameter 4
     \item \textbf{GIN-VN:} Graph Isomorphism Network with Virtual Node
     \item \textbf{GraphGPS:} General Powerful Scalable Graph Transformer
-    \item \textbf{PNA:} Principal Neighborhood Aggregation
-    \item \textbf{OGB:} Open Graph Benchmark
-    \item \textbf{SAR:} Structure--Activity Relationship
-    \item \textbf{ECFP4:} Extended-Connectivity Fingerprint, diameter 4
-    \item \textbf{SMILES:} Simplified Molecular Input Line Entry System
     \item \textbf{MAE:} Mean Absolute Error
+    \item \textbf{MLP:} Multilayer Perceptron
+    \item \textbf{MMP:} Matched Molecular Pair
+    \item \textbf{PAMPA:} Parallel Artificial Membrane Permeability Assay
+    \item \textbf{PNA:} Principal Neighborhood Aggregation
+    \item \textbf{SMILES:} Simplified Molecular Input Line Entry System
 \end{itemize}
 
 \section*{Declarations}
