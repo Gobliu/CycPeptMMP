@@ -60,18 +60,18 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Higher is better. Same sources, backbones and predictions as Table~\ref{tab:table2_r2_by_source}. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by publication, scored by rank correlation.} Higher is better. Same publications, backbones and predictions as Table~\ref{tab:table2_r2_by_source}. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
 \label{tab:si_spearman_r2_by_source}
 {\footnotesize\input{tables/si_spearman_r2_by_source.tex}}
 \end{table}
 
 \clearpage
-\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs, by source}
+\section*{Single versus pair mode on $R_3^{\text{test}}$ pairs, by publication}
 
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source, scored by MAE (in $\log P_{\text{app}}$ units).} In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by publication, scored by MAE (in $\log P_{\text{app}}$ units).} In $R_3^{\text{test}}$, both peptides of a pair are unseen, and single mode subtracts its two predictions. Wang has an in-range pair in only 5 of the 10 splits.}
 \label{tab:si_r3_by_source}
 {\footnotesize\input{tables/si_r3_by_source.tex}}
 \end{table}
@@ -79,18 +79,18 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by source, scored by rank correlation.} Higher is better. Correlations are averaged over splits in which they can be calculated. Wang has none or too few in-range $R_3$ pairs per split to provide meaningful values. Naylor's result is based on nine splits.}
+\caption{\textbf{Single versus pair mode on $R_3^{\text{test}}$ pairs by publication, scored by rank correlation.} Higher is better. Correlations are averaged over splits in which they can be calculated. Wang has none or too few in-range $R_3$ pairs per split to provide meaningful values. Naylor's result is based on nine splits.}
 \label{tab:si_spearman_r3_by_source}
 {\footnotesize\input{tables/si_spearman_r3_by_source.tex}}
 \end{table}
 
 \clearpage
-\section*{Single versus pair mode on test peptides, by source}
+\section*{Single versus pair mode on test peptides, by publication}
 
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source, scored by MAE (in $\log P_{\text{app}}$ units).} One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
+\caption{\textbf{Single versus pair mode on test peptides by publication, scored by MAE (in $\log P_{\text{app}}$ units).} One value per test peptide, defined in Methods, Eq.~\eqref{eq:yhat_q}.}
 \label{tab:si_ytest_by_source}
 {\footnotesize\input{tables/si_ytest_by_source.tex}}
 \end{table}
@@ -98,7 +98,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on test peptides by source, scored by rank correlation.} Higher is better.}
+\caption{\textbf{Single versus pair mode on test peptides by publication, scored by rank correlation.} Higher is better.}
 \label{tab:si_spearman_ytest_by_source}
 {\footnotesize\input{tables/si_spearman_ytest_by_source.tex}}
 \end{table}
@@ -109,7 +109,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} MAE in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs. We widened the cutoff of Wang to $d \le 7$, while the other sources remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
+\caption{\textbf{Single versus pair mode on Wang at two pair distance cutoffs.} MAE in $\log P_{\text{app}}$ units and Spearman correlation on in-range $R_2^{\text{test}}$ pairs. We widened the cutoff of Wang to $d \le 7$, while the other publications remain at $d \le 3$. This change increases Wang's in-range $R_2^{\text{test}}$ pairs from 18 to 104 per split. Only pair mode needs to be retrained with the wider cutoff; single mode is not affected.}
 \label{tab:si_wang_dist7}
 {\footnotesize\input{tables/si_wang_dist7.tex}}
 \end{table}
