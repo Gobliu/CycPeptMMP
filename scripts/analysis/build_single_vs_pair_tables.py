@@ -98,9 +98,9 @@ UNIT_METRICS = {"mae", "rmse", "censored_mae"}
 # undefined on a cell of fewer than three pairs, which removes most of Wang's
 # $R_3$ splits, and a mean over one or two splits is not a measurement.
 MIN_SPLITS_TO_REPORT = 3
-SMALL_LABEL = r"\textbf{Small publications}"
+SMALL_LABEL = r"\textbf{Small sources}"
 SMALL_NOTE = r"{\scriptsize (macro-averaged)}"
-LARGE_LABEL = r"\textbf{Large publications}"
+LARGE_LABEL = r"\textbf{Large sources}"
 LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
 # The bottom row is the error over all test data, so sources with more of it
 # contribute more. It is not another average over sources like the Small / Large
@@ -172,7 +172,7 @@ def table_header() -> list:
     return [
         rf"\begin{{tabular*}}{{\textwidth}}{{@{{\extracolsep{{\fill}}}}l{'c' * N_DATA_COLS}@{{}}}}",
         r"\toprule",
-        rf"\multirow{{2}}{{*}}{{\textbf{{Publication}}}} & {heads}\\",
+        rf"\multirow{{2}}{{*}}{{\textbf{{Source}}}} & {heads}\\",
         rules,
         " & " + " & ".join(["Single & Pair"] * len(BACKBONES)) + r"\\",
     ]
