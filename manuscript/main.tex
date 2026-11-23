@@ -36,15 +36,16 @@
 
 
 \author[1,$\ast$]{Wei Liu}
-\author[1,2,3,4]{Hwee Kuan Lee}
+\author[1,2,3,4,5]{Hwee Kuan Lee}
 \author[1]{James Lu}
-\author[1,5,$\ast$]{Jianguo Li}
+\author[1,6,$\ast$]{Jianguo Li}
 
 \affil[1]{Bioinformatics Institute, Agency for Science, Technology and Research, 30 Biopolis Street, Singapore 138671}
 \affil[2]{School of Computing, National University of Singapore, 13 Computing Drive, Singapore 117417}
-\affil[3]{International Research Laboratory on Artificial Intelligence, Agency for Science, Technology and Research, 1 Fusionopolis Way, Singapore 138632}
-\affil[4]{Centre for Frontier AI Research, Agency for Science, Technology and Research, 1 Fusionopolis Way, Singapore 138632}
-\affil[5]{Singapore Eye Research Institute, 20 College Road, Singapore 169856}
+\affil[3]{School of Biological Sciences, Nanyang  Technological University, 60 Nanyang Drive,Singapore 637551}
+\affil[4]{International Research Laboratory on Artificial Intelligence, Agency for Science, Technology and Research, 1 Fusionopolis Way, Singapore 138632}
+\affil[5]{Centre for Frontier AI Research, Agency for Science, Technology and Research, 1 Fusionopolis Way, Singapore 138632}
+\affil[6]{Singapore Eye Research Institute, 20 College Road, Singapore 169856}
 \affil[$\ast$]{Corresponding authors: \href{mailto:liuwei@a-star.edu.sg}{liuwei@a-star.edu.sg}, \href{mailto:lijg@a-star.edu.sg}{lijg@a-star.edu.sg}}
 
 \renewcommand\Affilfont{\small}
@@ -83,13 +84,13 @@ We curated a sub-dataset from CycPeptMPDB~\cite{li2023cycpeptmpdb} which collect
 
 Duplicate peptides in the selected sources were identified by CycPeptMPDB's structurally unique identifier. Within a source, duplicate peptides were averaged into a single peptide, taking the mean of their raw measurements (18 duplicate pairs in Furukawa and 2 in Taechalert.). Across sources, duplicate peptides were kept intact and placed in the training set across all splits to prevent data leakage (2 duplicate pairs shared between Naylor and Wang).
 
-Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. Clamping leaves $337$ of the $5{,}674$ peptides ($5.9\%$) at a bound, $322$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale, where $i$ and $j$ index two peptides forming a matched pair, defined in the next subsection:
+Following our previous work~\cite{liu2025benchmark}, the original PAMPA measurement $\log P_{\text{app}}$ from CycPeptMPDB was clamped to $[-8, -4]$, since measurements below $-8$ are increasingly error-prone and predicting extremely low permeability is of limited practical value. This accounts for $5.9\%$ of our dataset bounded by clamping, $322$ at the floor and $15$ at the ceiling. The clamped value was then mapped to a zero-centered scale, where $i$ and $j$ index two peptide instances forming a matched pair, defined in the next subsection:
 \begin{align}
     y_i \; & =\; \tfrac{1}{2}\,\mathrm{clamp}\!\left(\log P_{\text{app},i}, -8, -4\right) + 3
       \;\in\; [-1, 1] \\
     \Delta y_{ij} \;&=\; y_i - y_j \;\in\; [-2, 2]
 \end{align}
-so one unit of $y$ or $\Delta y$ corresponds to two units of $\log P_{\text{app}}$.  
+so one unit of $y_i$ or $\Delta y_{ij}$ corresponds to two units of $\log P_{\text{app}}$.  
 
 
 \begin{table}[H]
@@ -129,7 +130,7 @@ We formalize these modifications into four different modification types (Figure~
 
 For two cyclic peptides $(i, j)$ of the same length $L$, the per-residue distance $d(r_i^k, r_j^k)$ counts how many of the four modification types differ at position $k$; the pair distance $d(i, j)$ sums that over the $L$ positions. Head-to-tail rings have no canonical first residue, so there $d(i, j)$ is the smallest such sum over the $L$ rotations of $j$ against $i$. Where an exocyclic tail (Kelly) or a side-chain closure (Faris) fixes the numbering, the two peptides are compared position by position and no rotation is tried.
 
-We define two peptides as a valid MMP by the following criteria: (1) they originate from the same source; (2) they have the same sequence length $L$; (3) their distance satisfies $d(i, j) \le 3$; and (4) for lariat-shape peptides, they share the same ring closure, since moving the closure alters macrocyclic ring topology rather than editing individual residues. Viewing each peptide as a node and each valid MMP as an edge gives a macrocyclic MMP graph that consists of 10 disjoint subgraphs across the seven sources, encompassing 5,674 peptide nodes and 344,139 matched-pair edges in total (Table~\ref{tab:dataset_summary}).
+We define two peptides as a valid MMP by the following criteria: (1) they originate from the same publication source; (2) they have the same sequence length $L$; (3) their distance satisfies $d(i, j) \le 3$; and (4) for lariat-shape peptides, they share the same ring closure, since moving the closure alters macrocyclic ring topology rather than editing individual residues. Viewing each peptide as a node and each valid MMP as an edge gives a macrocyclic MMP graph that consists of 10 disjoint subgraphs across the seven sources, encompassing 5,674 peptide nodes and 344,139 matched-pair edges in total (Table~\ref{tab:dataset_summary}).
 
 \begin{figure}[H]
 \centering
@@ -139,7 +140,7 @@ We define two peptides as a valid MMP by the following criteria: (1) they origin
 \end{figure}
 
 \subsection*{Dataset Splitting and Evaluation Regimes}
-To avoid split bias, we evaluate all models across 10 independent random splits with different random seeds. The 10 splits are shared by single and pair mode, so every comparison between them is paired. To balance property distributions, peptides are grouped by source and by permeability quartile within that source, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
+To avoid split bias, we evaluate all models across 10 independent random splits of our data with different random seeds. The 10 splits are shared by single and pair mode, so every comparison between them is paired. To balance property distributions, peptides are grouped by data source and by permeability quartile within that source, and each group is split in an 8:1:1 ratio and rounded separately, giving 4{,}539 / 567 / 568 peptides in $\mathcal{D}_{\text{train}}$ / $\mathcal{D}_{\text{val}}$ / $\mathcal{D}_{\text{test}}$ in every split. The matched pairs then divide into three regimes:
 \begin{itemize}
     \item \textbf{Regime $R_1$ (Train--Train):} Both peptides are in $\mathcal{D}_{\text{train}}$; these pairs form the pair-mode training set.
     \item \textbf{Regime $R_2$ (Train--Unseen):} One peptide is in $\mathcal{D}_{\text{train}}$ and the other is unseen, evaluated on validation ($R_2^{\text{val}}$, Train--Val) and test ($R_2^{\text{test}}$, Train--Test) splits.
@@ -247,7 +248,7 @@ The all-test-pairs average obscures a strong dependence on the number of peptide
 \label{fig:fig3_scaling}
 \end{figure}
 
-Unexpectedly, single mode wins on the two largest sources, with statistical significance for Kelly in $R_2^{\text{test}}$ and for Townsend in both regimes. These two sources contribute $81.1\%$ of all peptides and dominate training. Differences between publications may therefore have less impact on their predictions.
+Single mode wins on the two largest sources, with statistical significance for Kelly in $R_2^{\text{test}}$ and for Townsend in both regimes. These two sources contribute $81.1\%$ of all peptides and dominate training. Differences between publications may therefore have less impact on their predictions.
 
 \subsection*{Accuracy Across Modification Distance and Type}
 
