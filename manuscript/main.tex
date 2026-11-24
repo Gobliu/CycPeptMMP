@@ -256,14 +256,14 @@ Single mode wins on the two largest sources, with statistical significance for K
 
 \subsection*{Accuracy Across Modification Distance and Type}
 
-Focusing on the four small sources where pair mode leads, we examined in-range $R_2^{\text{test}}$ pairs across modification distances ($d \in \{1, 2, 3\}$). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ in all five backbones and lower at $d = 2$ and $d = 3$, by $0.004$ to $0.013 \log P_{\text{app}}$, indicating that pair mode is most effective when peptides are closely related. This supports the possibility that Wang's lack of close analogues limits the benefit of pair mode.
+Focusing on all sources with fewer than $1{,}000$ peptides, we examined in-range $R_2^{\text{test}}$ pairs across modification distances ($d \in \{1, 2, 3\}$). As shown in Figure~\ref{fig:fig4_distance_axis}a, pair-mode gain is highest at $d = 1$ in all five backbones and lower at $d = 2$ and $d = 3$, by $0.004$ to $0.012 \log P_{\text{app}}$, indicating that pair mode is most effective when peptides are closely related. This supports the possibility that Wang's lack of close analogues limits the benefit of pair mode.
 
-Breaking down $d = 1$ pairs by modification type, pair mode achieves positive gains in all four types and all five backbones (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few pairs in these four sources to evaluate conclusively (only 17 pairs across all 10 splits). For the remaining three types, the gains from pair mode are generally comparable, and no significant pattern is observed.
+Breaking down $d = 1$ pairs by modification type, pair mode achieves positive gains in all four types and all five backbones (Figure~\ref{fig:fig4_distance_axis}b). Mainchain swaps have too few pairs in these five sources to evaluate conclusively (only 17 pairs across all 10 splits). For the remaining three types, the gains from pair mode are generally comparable, and no significant pattern is observed.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=1\textwidth]{figures/fig4_distance_and_axis.pdf}
-\caption{\textbf{Pair-mode gain by modification distance and type.} The MAE difference between single and pair mode on in-range $R_2^{\text{test}}$ pairs across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), in $\log P_{\text{app}}$ units. A positive value means pair mode is better than single mode. Error bars are standard errors over pairs, not splits. (\textbf{a}) Gain by modification distance. (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top.}
+\caption{\textbf{Pair-mode gain by modification distance and type.} The MAE difference between single and pair mode on in-range $R_2^{\text{test}}$ pairs across all sources with fewer than $1{,}000$ peptides (Taechalert., Naylor, Wang, Faris, and Furukawa), in $\log P_{\text{app}}$ units. A positive value means pair mode is better than single mode. Error bars are standard errors over pairs, not splits. (\textbf{a}) Gain by modification distance. (\textbf{b}) Gain by modification type at $d = 1$, with pair counts at the top.}
 \label{fig:fig4_distance_axis}
 \end{figure}
 
@@ -273,7 +273,7 @@ As for the clamped data, previous MMP regression approaches usually directly rem
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/fig5_censored_accuracy.pdf}
-\caption{\textbf{Accuracy on clamped pairs against the size of the measurement difference.} Clamped $R_2^{\text{test}}$ pairs (at least one peptide has a clamped permeability value) across the four small sources where pair mode leads (Taechalert., Naylor, Faris, and Furukawa), binned by measurement difference from $0.42$ to $3.3$ (Methods). Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars show standard errors across splits within each bin.}
+\caption{\textbf{Accuracy on clamped pairs against the size of the measurement difference.} Clamped $R_2^{\text{test}}$ pairs (at least one peptide has a clamped permeability value) across all sources with fewer than $1{,}000$ peptides (Taechalert., Naylor, Wang, Faris, and Furukawa), binned by measurement difference from $0.42$ to $3.3$ (Methods). Dashed lines show direction-only accuracy; solid lines apply the strict rule ($|\Delta \log \hat{P}_{\text{app}}| > 0.42$). Error bars show standard errors across splits within each bin.}
 \label{fig:fig5_censored}
 \end{figure}
 

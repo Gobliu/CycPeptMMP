@@ -4,9 +4,10 @@ Both panels pool every pair across the ten splits for the mean and give the
 standard error of the ten per-split values, but they cover different
 populations, each the one its question needs.
 
-Both panels cover the sources below 1,000 peptides less Wang, the regime where
-pair mode leads, so both are read where the method is useful. Wang is left out
-because it contributes 3.2 test pairs per split at d = 1.
+Both panels cover every source with fewer than 1,000 peptides, Wang included,
+rather than the subset where pair mode leads. Wang contributes 3.2 test pairs
+per split at d = 1, 0.3% of the d = 1 pairs, so including it moves the markers
+in the fourth decimal place.
 
 Scoring the axes on all seven sources instead measures source size, not
 chemistry: N-methylation is 96% Kelly plus Townsend and mainchain swaps 96%
@@ -16,15 +17,15 @@ pairs over all ten splits, all Faris -- so that marker carries an error bar
 three to ten times the others and settles nothing on its own.
 
 Panel a: pair-mode gain against modification distance, as measured. The gain
-falls from d = 1 to d = 3 in all five backbones, by 0.004 to 0.013 log Papp.
+falls from d = 1 to d = 3 in all five backbones, by 0.004 to 0.012 log Papp.
 
 Panel b: pair-mode gain on each modification type at d = 1, where one edit
 separates the two peptides. Pair mode gains in all twenty axis-backbone
-combinations, 14 of them significant. Within the small sources the axes still
+combinations, 13 of them significant. Within these sources the axes still
 lean on one source each --
-sidechain swaps are 91% Furukawa, N-methylation is entirely Furukawa, mainchain
-swaps entirely Faris -- so the ordering across axes is weaker evidence than the
-sign of any one of them.
+sidechain swaps are 91% Furukawa, N-methylation 91% Furukawa and 9% Wang,
+mainchain swaps entirely Faris -- so the ordering across axes is weaker evidence
+than the sign of any one of them.
 
 Mainchain swaps are matched on two labels. ``classify_edge_change_type`` was
 renamed from ``peptoid`` to ``mainchain`` in late September 2026 and
@@ -57,8 +58,8 @@ _REGIME = "R2_test"
 _LOG = 2.0
 _DISTANCES = (1, 2, 3)
 _ALPHA = 0.05  # one star, one level
-# Below 1,000 peptides, less Wang -- see the module docstring.
-_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
+# Every source below 1,000 peptides -- see the module docstring.
+_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa", "wang"]
 _AXES = [
     (("sidechain",),           "Sidechain\nswap"),
     (("stereo",),              "D/L flip"),

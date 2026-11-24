@@ -1,7 +1,10 @@
 """Accuracy against the true difference, on censored pairs, under two rules.
 
-Covers the four sources below 1,000 peptides and the out-of-range
+Covers every source with fewer than 1,000 peptides and the out-of-range
 R2_test pairs only -- those with at least one endpoint at an assay bound.
+Only four of those five sources reach a bound at all: Furukawa supplies 93%
+of the pairs, Faris 6%, Taechalertpaisarn and Wang 0.2% each, and Naylor none,
+since no Naylor peptide sits at either bound.
 Every such pair already clears the decisiveness threshold: load_edge_pools
 drops clipped edges with |dy| <= 0.42 log Papp when it builds the pools, so
 the smallest true difference here is 0.424 and the median is 2.21.
@@ -65,7 +68,7 @@ from src.metrics.performance_metrics import y_to_delta_y  # noqa: E402
 _EXPERIMENTS = _REPO_ROOT / "experiments"
 _REGIME = "R2_test"
 _LOG = 2.0                                     # PAMPA_norm -> log Papp
-_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa"]
+_SMALL_SOURCES = ["taechalertpaisarn", "naylor", "faris", "furukawa", "wang"]
 _EDGES = np.array([0.42, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.3])  # log Papp
 _SINGLE_COLOUR = "#D55E00"
 _PAIR_COLOUR = "#0072B2"
