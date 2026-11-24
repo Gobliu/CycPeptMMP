@@ -94,6 +94,12 @@ UNIT_METRICS = {"mae", "rmse", "censored_mae"}
 # undefined on a cell of fewer than three pairs, which removes most of Wang's
 # $R_3$ splits, and a mean over one or two splits is not a measurement.
 MIN_SPLITS_TO_REPORT = 3
+# Table 2 names its bottom row in full, as the author set it in the Overleaf
+# revision; the SI tables keep the short label. Rebuilding used to revert this.
+# The label is stacked over two lines so the row's first column stays as narrow
+# as the source names above it, leaving the width for the data columns.
+# Needs \usepackage{makecell} in main.tex.
+TABLE2_ALL_LABEL = r"\makecell[l]{All pair\\average}"
 ALL_LABELS = {
     "r2":    r"\textbf{All}",
     "r3":    r"\textbf{All}",
@@ -105,7 +111,8 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
     """Build every table body and write it next to the manuscript."""
     maes = {level: load_level(level) for level in LEVELS}
 
-    write(out_dir / "table2_r2_by_source.tex", by_source_table(maes["r2"], ALL_LABELS["r2"]))
+    write(out_dir / "table2_r2_by_source.tex",
+          by_source_table(maes["r2"], TABLE2_ALL_LABEL))
     for level, name in (("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
         write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
 
@@ -122,8 +129,8 @@ def by_source_table(mae: pd.DataFrame, all_label: str,
     """Each source running smallest to largest, then all test data."""
     lines = table_header() + [r"\midrule"]
     for key, label in SMALL + LARGE:
-        lines += row(label, "", source_vectors(mae, key), higher_is_better)
-    lines += [r"\midrule"] + row(all_label, "", source_vectors(mae, "all"), higher_is_better)
+        lines += row(label, source_vectors(mae, key), higher_is_better)
+    lines += [r"\midrule"] + row(all_label, source_vectors(mae, "all"), higher_is_better)
     lines += [r"\bottomrule", r"\end{tabular*}"]
     return "\n".join(lines) + "\n"
 
@@ -146,28 +153,25 @@ def table_header() -> list:
     ]
 
 
-def row(label: str, note: str, vectors: dict, higher_is_better: bool = False) -> list:
-    """The means line, then the standard deviations line if any cell has one.
+def row(label: str, vectors: dict, higher_is_better: bool = False) -> list:
+    """One line per source, each cell carrying its mean and deviation together.
 
-    A row whose every cell is a dash carries no deviations, so it collapses to a
-    single line rather than leaving an empty one below it.
+    The deviation sits beside its mean rather than on a second line below it, so
+    a cell reads as one measurement and the eye does not have to pair a number
+    with the one under it. This is the form ``build_wang_dist7_table`` uses.
     """
-    means, stds = [], []
+    cells = []
     for name, _ in BACKBONES:
         single, pair = vectors[name]
         if len(single) < MIN_SPLITS_TO_REPORT:
-            means += ["--", "--"]
-            stds += ["", ""]
+            cells += ["--", "--"]
             continue
         better = significant_winner(single, pair, higher_is_better)
         for mode, values in (("single", single), ("pair", pair)):
-            text = f"{np.mean(values):.3f}"
-            means.append(rf"$\mathbf{{{text}}}$" if better == mode else f"${text}$")
-            stds.append(rf"$\pm{np.std(values, ddof=1):.3f}$")
-    if all(s == "" for s in stds):
-        return [f"{label} & " + " & ".join(means) + r"\\[2pt]"]
-    return [f"{label} & " + " & ".join(means) + r"\\",
-            f"{note}& " + " & ".join(stds) + r"\\[2pt]"]
+            mean = f"{np.mean(values):.3f}"
+            body = rf"\mathbf{{{mean}}}" if better == mode else mean
+            cells.append(rf"${body} \pm {np.std(values, ddof=1):.3f}$")
+    return [f"{label} & " + " & ".join(cells) + r"\\"]
 
 
 def significant_winner(single: np.ndarray, pair: np.ndarray,
