@@ -94,12 +94,12 @@ UNIT_METRICS = {"mae", "rmse", "censored_mae"}
 # undefined on a cell of fewer than three pairs, which removes most of Wang's
 # $R_3$ splits, and a mean over one or two splits is not a measurement.
 MIN_SPLITS_TO_REPORT = 3
-# A backbone's Single and Pair cells are one contest, so both carry the colour of
-# whichever mode won it: the block reads as a unit rather than one tinted cell
-# beside a black one. Colour gives direction even where the gap is not
-# significant, and bold still marks the cells that cleared the test. Defined in
-# the preambles of main.tex and SI.tex as Wong's vermillion and blue, the two
-# the figures already use for single and pair mode.
+# A backbone's Single and Pair cells are one contest. Where the test separates
+# the two modes, both cells carry the winner's colour so the block reads as a
+# unit, and the winning cell is bold. Where it does not, the contest stays black
+# and unbolded: an unseparated pair claims nothing. Defined in the preambles of
+# main.tex and SI.tex as Wong's vermillion and blue, the two the figures already
+# use for single and pair mode.
 MODE_COLOURS = {"single": "singlemode", "pair": "pairmode"}
 # Table 2 names its bottom row in full, as the author set it in the Overleaf
 # revision; the SI tables keep the short label. Rebuilding used to revert this.
@@ -176,13 +176,12 @@ def row(label: str, vectors: dict, higher_is_better: bool = False) -> list:
             cells += ["--", "--"]
             continue
         better = significant_winner(single, pair, higher_is_better)
-        ahead = leading_mode(single, pair, higher_is_better)
         for mode, values in (("single", single), ("pair", pair)):
             mean = f"{np.mean(values):.3f}"
             body = rf"\mathbf{{{mean}}}" if better == mode else mean
             cell = rf"\makecell{{${body}$\\$\pm{np.std(values, ddof=1):.3f}$}}"
-            if ahead is not None:
-                cell = rf"\textcolor{{{MODE_COLOURS[ahead]}}}{{{cell}}}"
+            if better is not None:
+                cell = rf"\textcolor{{{MODE_COLOURS[better]}}}{{{cell}}}"
             cells.append(cell)
     return [f"{label} & " + " & ".join(cells) + r"\\"]
 
