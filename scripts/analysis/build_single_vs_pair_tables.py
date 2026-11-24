@@ -154,11 +154,13 @@ def table_header() -> list:
 
 
 def row(label: str, vectors: dict, higher_is_better: bool = False) -> list:
-    """One line per source, each cell carrying its mean and deviation together.
+    """One table row per source, each cell stacking its mean over its deviation.
 
-    The deviation sits beside its mean rather than on a second line below it, so
-    a cell reads as one measurement and the eye does not have to pair a number
-    with the one under it. This is the form ``build_wang_dist7_table`` uses.
+    The two numbers are stacked inside a single cell rather than split across a
+    means row and a deviations row below it, so the eye never has to pair a
+    number with the one underneath and the cell stays one column wide. Eleven
+    columns do not fit across the text block with the deviation set beside the
+    mean, which is why this is \\makecell rather than a \\pm on one line.
     """
     cells = []
     for name, _ in BACKBONES:
@@ -170,7 +172,7 @@ def row(label: str, vectors: dict, higher_is_better: bool = False) -> list:
         for mode, values in (("single", single), ("pair", pair)):
             mean = f"{np.mean(values):.3f}"
             body = rf"\mathbf{{{mean}}}" if better == mode else mean
-            cells.append(rf"${body} \pm {np.std(values, ddof=1):.3f}$")
+            cells.append(rf"\makecell{{${body}$\\$\pm{np.std(values, ddof=1):.3f}$}}")
     return [f"{label} & " + " & ".join(cells) + r"\\"]
 
 
