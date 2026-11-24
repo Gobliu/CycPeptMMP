@@ -244,7 +244,7 @@ We first compared the two modes across all in-range $R_2^{\text{test}}$ pairs (T
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by MAE (in $\log P_{\text{app}}$ units).} In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Values are the mean across the 10 splits and $\pm$ their standard deviation. Each backbone's Single and Pair cells are one comparison, and both carry its colour: \textcolor{singlemode}{orange} indicates that single mode is significantly better, \textcolor{pairmode}{blue} that pair mode is ($p < 0.05$, two-sided paired Wilcoxon signed-rank test on the available per-split differences). Comparisons that the test does not separate are left in black. Sources are ordered by increasing peptide count. These conventions carry to every later table.}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by MAE (in $\log P_{\text{app}}$ units).} In $R_2^{\text{test}}$, each pair connects a known training peptide to an unseen test peptide. Values are the mean across the 10 splits and $\pm$ their standard deviation. Within each backbone, the Single and Pair cells take the same colour: \textcolor{singlemode}{orange} means single mode is significantly better, \textcolor{pairmode}{blue} means pair mode is ($p < 0.05$, two-sided paired Wilcoxon signed-rank test on the available per-split differences). Comparisons the test does not separate stay black. Sources are ordered by increasing peptide count. These conventions carry to every later table.}
 \label{tab:table2_r2_by_source}
 {\footnotesize\input{tables/table2_r2_by_source.tex}}
 \end{table}
