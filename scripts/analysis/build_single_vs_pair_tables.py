@@ -3,9 +3,7 @@
 Writes four LaTeX tabular bodies into ``manuscript/tables/``; the captions and
 labels stay in ``main.tex`` and ``SI.tex``, which ``\\input`` these files.
 
-  single_vs_pair_summary.tex   main text: three blocks (R2 test pairs, R3 test
-                               pairs, test peptides), each with Small sources,
-                               Kelly, Townsend and the MAE over all test data.
+  table2_r2_by_source.tex      main text: every source for R2 test pairs.
   si_r2_by_source.tex          SI: every source for R2 test pairs.
   si_r3_by_source.tex          SI: every source for R3 test pairs.
   si_ytest_by_source.tex       SI: every source for test peptides.
@@ -83,7 +81,6 @@ LARGE = [("kelly", "Kelly"), ("townsend", "Townsend")]
 
 # Two data columns (Single, Pair) per backbone, plus the leading Source column.
 N_DATA_COLS = 2 * len(BACKBONES)
-N_TOTAL_COLS = N_DATA_COLS + 1
 LEVELS = {
     "r2":    ("delta", "R2_test"),
     "r3":    ("delta", "R3_test"),
@@ -98,32 +95,18 @@ UNIT_METRICS = {"mae", "rmse", "censored_mae"}
 # undefined on a cell of fewer than three pairs, which removes most of Wang's
 # $R_3$ splits, and a mean over one or two splits is not a measurement.
 MIN_SPLITS_TO_REPORT = 3
-SMALL_LABEL = r"\textbf{Small sources}"
-SMALL_NOTE = r"{\scriptsize (macro-averaged)}"
-LARGE_LABEL = r"\textbf{Large sources}"
-LARGE_NOTE = r"{\scriptsize ($\ge$1{,}000 peptides)}"
-# The bottom row is the error over all test data, so sources with more of it
-# contribute more. It is not another average over sources like the Small / Large
-# rows beside it; the caption's "micro-averaged" note carries that distinction.
 ALL_LABELS = {
     "r2":    r"\textbf{All}",
     "r3":    r"\textbf{All}",
     "ytest": r"\textbf{All}",
 }
-ALL_NOTE = r"{\scriptsize (micro-averaged)}"
 
 
 def write_all_tables(out_dir: pathlib.Path) -> None:
     """Build every table body and write it next to the manuscript."""
     maes = {level: load_level(level) for level in LEVELS}
 
-    summary_blocks = [
-        (r"$R_2^{\text{test}}$ pairs: training anchor and unseen peptide", maes["r2"], ALL_LABELS["r2"]),
-        (r"$R_3^{\text{test}}$ pairs: both peptides unseen", maes["r3"], ALL_LABELS["r3"]),
-        (r"Test peptides: one value per peptide, anchor-averaged in pair mode", maes["ytest"], ALL_LABELS["ytest"]),
-    ]
     write(out_dir / "table2_r2_by_source.tex", by_source_table(maes["r2"], ALL_LABELS["r2"]))
-    write(out_dir / "single_vs_pair_summary.tex", summary_table(summary_blocks))
     for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
         write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
 
@@ -133,20 +116,6 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
         spearman = load_level(level, metric="spearman")
         write(out_dir / f"{name}.tex",
               by_source_table(spearman, ALL_LABELS[level], higher_is_better=True))
-
-
-def summary_table(blocks: list) -> str:
-    """Three blocks of four rows: small sources, Kelly, Townsend, all test data."""
-    lines = table_header()
-    for title, mae, all_label in blocks:
-        lines.append(r"\midrule")
-        lines.append(rf"\multicolumn{{{N_TOTAL_COLS}}}{{@{{}}l}}{{\textit{{{title}}}}}\\[2pt]")
-        lines += row(SMALL_LABEL, SMALL_NOTE, group_vectors(mae, [k for k, _ in SMALL]))
-        lines += row("Kelly", "", source_vectors(mae, "kelly"))
-        lines += row("Townsend", "", source_vectors(mae, "townsend"))
-        lines += row(all_label, ALL_NOTE, source_vectors(mae, "all"))
-    lines += [r"\bottomrule", r"\end{tabular*}"]
-    return "\n".join(lines) + "\n"
 
 
 def by_source_table(mae: pd.DataFrame, all_label: str,
@@ -224,29 +193,6 @@ def source_vectors(mae: pd.DataFrame, source: str) -> dict:
     return vectors
 
 
-def group_vectors(mae: pd.DataFrame, sources: list) -> dict:
-    """Source-averaged MAE per split: the mean over the group's sources, each counted once.
-
-    A source absent from any split leaves the group entirely, so every split averages the
-    same sources. Averaging five sources in one split and four in the next would let the
-    row's mean and spread track its own changing composition rather than the models: Wang
-    has in-range $R_3$ pairs in only 5 of the 10 splits, so it leaves the $R_3$ group.
-    """
-    full = [s for s in sources if mae[mae["source"] == s]["split"].nunique() == N_SPLITS]
-    dropped = [s for s in sources if s not in full]
-    if dropped:
-        print(f"  group {sources}: dropped {dropped}, absent from at least one split")
-    if not full:
-        raise ValueError(f"group {sources}: no source present in all {N_SPLITS} splits")
-
-    vectors = {}
-    for name, _ in BACKBONES:
-        cell = mae[(mae["backbone"] == name) & (mae["source"].isin(full))]
-        by_split = cell.groupby("split")[["single", "pair"]].mean().sort_index()
-        if len(by_split) != N_SPLITS:
-            raise ValueError(f"{name}: group {full} is empty in some split")
-        vectors[name] = (by_split["single"].to_numpy(), by_split["pair"].to_numpy())
-    return vectors
 
 
 def load_level(level: str, metric: str = "mae") -> pd.DataFrame:
