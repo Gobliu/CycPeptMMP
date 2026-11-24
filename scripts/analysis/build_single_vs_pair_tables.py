@@ -1,10 +1,9 @@
 """Single versus pair mode tables for the manuscript and the SI.
 
-Writes four LaTeX tabular bodies into ``manuscript/tables/``; the captions and
+Writes six LaTeX tabular bodies into ``manuscript/tables/``; the captions and
 labels stay in ``main.tex`` and ``SI.tex``, which ``\\input`` these files.
 
   table2_r2_by_source.tex      main text: every source for R2 test pairs.
-  si_r2_by_source.tex          SI: every source for R2 test pairs.
   si_r3_by_source.tex          SI: every source for R3 test pairs.
   si_ytest_by_source.tex       SI: every source for test peptides.
   si_spearman_r2_by_source.tex    SI: R2 test pairs, by Spearman rank
@@ -107,7 +106,7 @@ def write_all_tables(out_dir: pathlib.Path) -> None:
     maes = {level: load_level(level) for level in LEVELS}
 
     write(out_dir / "table2_r2_by_source.tex", by_source_table(maes["r2"], ALL_LABELS["r2"]))
-    for level, name in (("r2", "si_r2_by_source"), ("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
+    for level, name in (("r3", "si_r3_by_source"), ("ytest", "si_ytest_by_source")):
         write(out_dir / f"{name}.tex", by_source_table(maes[level], ALL_LABELS[level]))
 
     for level, name in (("r2", "si_spearman_r2_by_source"),
