@@ -20,9 +20,11 @@ they are scored over changes, which is why both of its rows come from one
 training run.
 
 Cells are in-range MAE in log P_app units (PAMPA_norm error times two), mean over
-the 10 splits plus or minus the standard deviation, as in Table 2. The better
-mode is bold where a two-sided paired Wilcoxon signed-rank test over the splits
-gives p < 0.05.
+the 10 splits plus or minus the standard deviation, as in Table 2. Where a
+two-sided paired Wilcoxon signed-rank test over the splits gives p < 0.05, both
+cells of that Single/Pair comparison carry the winning mode's colour, as in
+Table 2; comparisons the test does not separate stay black. No cell in this
+table is currently coloured.
 """
 
 import pathlib
@@ -36,6 +38,10 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 # PAMPA_norm spans [-1, 1] over log P_app -8 to -4, so an error in norm units is
 # half the error in log P_app units.
 _NORM_TO_LOGP = 2.0
+
+# Same convention and the same two colours as build_single_vs_pair_tables; the
+# names are defined in the preambles of main.tex and SI.tex.
+MODE_COLOURS = {"single": "singlemode", "pair": "pairmode"}
 
 # One row per backbone and cutoff: (backbone, cutoff, single-mode run, pair-mode
 # run). The backbone is printed once per block, so it is blank on a repeat. The
@@ -110,10 +116,12 @@ def row(backbone: str, label: str, single_run: str, pair_run: str) -> str:
         pv = wilcoxon(s, q).pvalue
         ahead = (q.mean() < s.mean()) if lower_is_better else (q.mean() > s.mean())
         better = None if pv >= 0.05 else ("pair" if ahead else "single")
-        for mode, values in (("single", s), ("pair", q)):
-            mean = f"{values.mean():.3f}"
-            body = rf"\mathbf{{{mean}}}" if better == mode else mean
-            cells.append(rf"${body} \pm {values.std(ddof=1):.3f}$")
+        for values in (s, q):
+            cell = rf"${values.mean():.3f} \pm {values.std(ddof=1):.3f}$"
+            if better is not None:
+                cells.append(rf"\textcolor{{{MODE_COLOURS[better]}}}{{{cell}}}")
+            else:
+                cells.append(cell)
         cells.append(rf"${pv:.3f}$")
     return f"{backbone} & {label} & " + " & ".join(cells) + r"\\"
 
