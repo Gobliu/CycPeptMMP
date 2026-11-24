@@ -94,6 +94,11 @@ UNIT_METRICS = {"mae", "rmse", "censored_mae"}
 # undefined on a cell of fewer than three pairs, which removes most of Wang's
 # $R_3$ splits, and a mean over one or two splits is not a measurement.
 MIN_SPLITS_TO_REPORT = 3
+# The mode with the better mean is tinted so direction is visible even where the
+# difference is not significant; the losing cell stays black. Defined in the
+# preambles of main.tex and SI.tex as Wong's vermillion and blue, the two the
+# figures already use for single and pair mode.
+MODE_COLOURS = {"single": "singlemode", "pair": "pairmode"}
 # Table 2 names its bottom row in full, as the author set it in the Overleaf
 # revision; the SI tables keep the short label. Rebuilding used to revert this.
 # The label is stacked over two lines so the row's first column stays as narrow
@@ -169,11 +174,31 @@ def row(label: str, vectors: dict, higher_is_better: bool = False) -> list:
             cells += ["--", "--"]
             continue
         better = significant_winner(single, pair, higher_is_better)
+        ahead = leading_mode(single, pair, higher_is_better)
         for mode, values in (("single", single), ("pair", pair)):
             mean = f"{np.mean(values):.3f}"
             body = rf"\mathbf{{{mean}}}" if better == mode else mean
-            cells.append(rf"\makecell{{${body}$\\$\pm{np.std(values, ddof=1):.3f}$}}")
+            cell = rf"\makecell{{${body}$\\$\pm{np.std(values, ddof=1):.3f}$}}"
+            if ahead == mode:
+                cell = rf"\textcolor{{{MODE_COLOURS[mode]}}}{{{cell}}}"
+            cells.append(cell)
     return [f"{label} & " + " & ".join(cells) + r"\\"]
+
+
+def leading_mode(single: np.ndarray, pair: np.ndarray,
+                 higher_is_better: bool = False):
+    """'single' or 'pair' by mean alone, or None on an exact tie.
+
+    This is direction without significance: it says which mode came out ahead,
+    not whether the gap survives a test. The table colours the leading cell and
+    bolds it only when ``significant_winner`` also names it.
+
+    ``higher_is_better`` is False for an error and True for a correlation.
+    """
+    gap = np.mean(pair) - np.mean(single)
+    if gap == 0:
+        return None
+    return "pair" if (gap > 0) == higher_is_better else "single"
 
 
 def significant_winner(single: np.ndarray, pair: np.ndarray,
@@ -184,9 +209,7 @@ def significant_winner(single: np.ndarray, pair: np.ndarray,
     """
     if wilcoxon(single, pair).pvalue >= 0.05:
         return None
-    pair_ahead = (np.mean(pair) > np.mean(single) if higher_is_better
-                  else np.mean(pair) < np.mean(single))
-    return "pair" if pair_ahead else "single"
+    return leading_mode(single, pair, higher_is_better)
 
 
 def source_vectors(mae: pd.DataFrame, source: str) -> dict:

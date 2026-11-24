@@ -9,6 +9,11 @@
 \usepackage{float}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{makecell}
+\usepackage{xcolor}
+% Same two colours as main.tex; see the note there.
+\definecolor{singlemode}{HTML}{D55E00}
+\definecolor{pairmode}{HTML}{0072B2}
 \usepackage{microtype}
 \usepackage{caption}
 \usepackage{hyperref}
@@ -60,7 +65,7 @@ PNA         & 4 & 0.2 & mean\\
 \begin{table}[H]
 \centering
 \small
-\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Higher is better. Same sources, backbones and predictions as Table~\ref{tab:table2_r2_by_source}. Bold indicates the better mode ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
+\caption{\textbf{Single versus pair mode on $R_2^{\text{test}}$ pairs by source, scored by rank correlation.} Higher is better. Same sources, backbones and predictions as Table~\ref{tab:table2_r2_by_source}. Within each backbone, the mode with the better mean is printed in colour, \textcolor{singlemode}{orange} for single mode and \textcolor{pairmode}{blue} for pair mode, and is set in bold where the difference is also significant ($p < 0.05$, two-sided paired Wilcoxon signed-rank test).}
 \label{tab:si_spearman_r2_by_source}
 {\footnotesize\input{tables/si_spearman_r2_by_source.tex}}
 \end{table}
