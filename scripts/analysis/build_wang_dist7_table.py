@@ -1,4 +1,4 @@
-"""Supplementary Table S4: Wang at two pair distance cutoffs, Chemprop and AttentiveFP.
+"""Supplementary Table S7: Wang at two pair distance cutoffs, five backbones.
 
 Writes ``manuscript/tables/si_wang_dist7.tex``; the caption and label stay in
 ``main.tex`` and ``SI.tex``, which ``\\input`` this file.
@@ -48,12 +48,30 @@ _ROWS = [
     ("", r"$d \le 7$",
      "single_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
      "pair_chemprop2d_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
+    ("GIN-VN", r"$d \le 3$",
+     "single_gin_vn_lr3e4_7sources_5674_h1024_cos1000",
+     "pair_gin_vn_lr3e4_7sources_5674_h1024_cos1000"),
+    ("", r"$d \le 7$",
+     "single_gin_vn_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
+     "pair_gin_vn_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
     ("AttentiveFP", r"$d \le 3$",
      "single_attentivefp_lr3e4_7sources_5674_h1024_cos1000",
      "pair_attentivefp_lr3e4_7sources_5674_h1024_cos1000"),
     ("", r"$d \le 7$",
      "single_attentivefp_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
      "pair_attentivefp_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
+    ("GraphGPS", r"$d \le 3$",
+     "single_graphgps_lr3e4_7sources_5674_h1024_cos1000",
+     "pair_graphgps_lr3e4_7sources_5674_h1024_cos1000"),
+    ("", r"$d \le 7$",
+     "single_graphgps_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
+     "pair_graphgps_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
+    ("PNA", r"$d \le 3$",
+     "single_pna_lr3e4_7sources_5674_h1024_cos1000",
+     "pair_pna_lr3e4_7sources_5674_h1024_cos1000"),
+    ("", r"$d \le 7$",
+     "single_pna_lr3e4_7sources_5674_h1024_cos1000_wang_dist7",
+     "pair_pna_lr3e4_7sources_5674_h1024_cos1000_wang_dist7"),
 ]
 
 
