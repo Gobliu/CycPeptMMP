@@ -174,7 +174,7 @@ where $\odot$ is the element-wise product. A shared MLP of layer widths $4d$ ($\
 \begin{equation}
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \widetilde{\Delta}_{ij} - \widetilde{\Delta}_{ji} \right)
 \end{equation}
-Antisymmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction. Both properties are required for the prediction to be read as a permeability difference: antisymmetry means the answer does not depend on which peptide is named first, so a pair cannot be reported as an improvement in one ordering and a loss in the other, and identity means a peptide compared with itself cannot be credited with a change. Enforcing them in the architecture also removes the need to teach them from data by presenting each pair in both orderings.
+Antisymmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction. Antisymmetry makes the prediction independent of which peptide is named first, and identity stops an unchanged peptide from being credited with a change.
 
 \begin{figure}[H]
 \centering
