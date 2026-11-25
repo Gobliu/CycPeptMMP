@@ -174,7 +174,7 @@ where $\odot$ is the element-wise product. A shared MLP of layer widths $4d$ ($\
 \begin{equation}
     \Delta \hat{y}_{ij} = \frac{1}{2}\left( \widetilde{\Delta}_{ij} - \widetilde{\Delta}_{ji} \right)
 \end{equation}
-Antisymmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction. Antisymmetry makes the prediction independent of which peptide is named first, and identity stops an unchanged peptide from being credited with a change.
+Antisymmetry ($\Delta \hat{y}_{ij} = -\Delta \hat{y}_{ji}$) and identity ($\Delta \hat{y}_{ii} = 0$) therefore hold by construction. Antisymmetry provides a consistent prediction regardless of the peptide order, and identity stops an unchanged peptide from being credited with a change.
 
 \begin{figure}[H]
 \centering
