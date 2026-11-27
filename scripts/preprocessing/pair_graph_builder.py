@@ -3,8 +3,8 @@
 ``scripts/preprocessing/build_pair_graphs.py`` defines one ``PairGraphSpec``
 per source (monomer table, expected lengths, ring closures, distance
 threshold) and calls ``load_source_peptides`` then ``write_pair_graph``.
-Everything else lives here, so the distance rule in
-docs/design/peptide-pair-distance.md is implemented exactly once.
+Everything else lives here, so the distance rule described in the manuscript
+Methods is implemented exactly once.
 
 For every unordered pair of one source's peptides, the engine:
 
@@ -286,7 +286,7 @@ def load_source_peptides(
 
 
 # ---------------------------------------------------------------------------
-# Distance rule (docs/design/peptide-pair-distance.md)
+# Distance rule (Macrocyclic MMP Graph Across Four Modification Types)
 # ---------------------------------------------------------------------------
 def per_pos_dis(rA: Residue, rB: Residue) -> tuple[int, list[str]]:
     """Distance between the two monomers at one position, and which axes changed.
@@ -548,7 +548,7 @@ def _summary_log(
     lines = [
         title,
         "=" * len(title),
-        "Distance rule: docs/design/peptide-pair-distance.md",
+        "Distance rule: Macrocyclic MMP Graph (4 modification axes)",
         *provenance_lines,
         f"Threshold:     dis <= {spec.threshold}",
         "",

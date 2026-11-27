@@ -58,11 +58,30 @@ discarded, which keeps 5.9% of the data in the regression.
 
 ## Environment
 
-There is no environment file in the repository yet. The results were produced with:
+The environment runs with Python 3.11, PyTorch (CUDA 12.8 runtime), Chemprop, and PyTorch Geometric.
 
+Create the conda environment via:
+
+```bash
+# 1. Env with Python 3.11
+conda create -n mmp-unified python=3.11 -y
+conda activate mmp-unified
+
+# 2. PyTorch with CUDA 12.8 runtime
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+
+# 3. Graph libraries and chemistry
+pip install torch_geometric ogb chemprop rdkit
+
+# 4. Scientific stack and tests
+pip install pandas scikit-learn scipy pyyaml tqdm matplotlib pytest
 ```
-python 3.11      torch 2.10.0+cu128   torch_geometric 2.7.0   chemprop 2.2.3
-rdkit 2026.03.1  pandas 3.0.3         numpy 2.4.4             scipy 1.17.1
+
+Or install from `environment.yaml`:
+
+```bash
+conda env create -f environment.yaml
+conda activate mmp-unified
 ```
 
 A CUDA GPU is assumed for training; analysis and plotting run on CPU.

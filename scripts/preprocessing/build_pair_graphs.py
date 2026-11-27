@@ -149,9 +149,8 @@ TOWNSEND_SPEC = PairGraphSpec(
 # Side-chain ids are canonical chemistry keys (e.g. Bn_Gly's N-benzyl shares
 # "benzyl" with L-Phe's Calpha-benzyl) so isomeric matches across main chains score
 # correctly. Mono1 / Mono34..45 are CycPeptMPDB-internal opaque peptoid
-# identifiers mapped to SI codes A01..A20; docs/data-analysis/
-# furukawa-monomer-smiles.md resolves their chemistry and shows each is
-# distinct from the named peptoids, so each keeps its own side_chain_id.
+# identifiers mapped to SI codes A01..A20 (their chemistry resolves each as
+# distinct from the named peptoids, so each keeps its own side_chain_id).
 # ===========================================================================
 FURUKAWA_MONOMER_TABLE: dict[str, Residue] = {
     # alpha-amino acids

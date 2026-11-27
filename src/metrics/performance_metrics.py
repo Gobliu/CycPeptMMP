@@ -23,7 +23,8 @@ PR-AUC re-orients its score:
 Both bundle functions call ``compute_pr_auc`` under the hood, which
 takes an explicit ``reorient`` flag.
 
-See ``docs/design/evaluation-metrics.md`` for the protocol rationale.
+See manuscript Methods ("Decision Metrics and Uncertainty Quantification")
+for the protocol rationale.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from src.loss.censored import censored_residual, delta_bound_direction
 # 90% coverage of the pair-difference noise floor: SE_diff = 0.13 (scaled),
 # tau = 1.645 * 0.13 ≈ 0.21. NB: the 0.43 previously used here is the RAW-PAMPA
 # threshold (0.43 raw = 0.21 scaled); applying 0.43 to scaled Δ was ~2x too
-# strict. See docs/design/noise-floor-derivation.md.
+# strict (see manuscript Methods: Training Loss Functions / pair noise floor).
 _TAU = 0.21
 
 

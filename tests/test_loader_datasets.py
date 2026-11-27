@@ -9,7 +9,7 @@ nothing else checks:
      as stored, and ``delta_y == pampa_i - pampa_j``. Re-orienting an edge onto
      its anchor would invert the label on roughly half the edges, which the
      antisymmetric head absorbs by learning a flipped sign rather than by
-     failing (see docs/refactor-review.md).
+     failing.
   3. Seeding -- ``seed_everything`` is the single knob: the loaders read it back
      through ``torch.initial_seed()``, so a run replays from the seed alone and
      the ``seed + epoch`` collision that would correlate independent seeds is

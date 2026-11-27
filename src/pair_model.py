@@ -55,7 +55,7 @@ the product. The two Hadamard heads are the ones that carry the product.
   PairModel : composes Backbone (via ``build_backbone``) + a pair head
               (via ``build_pair_head``, dispatching on ``head.kind``).
 
-See docs/design/pair-architecture-and-sampling-design.md §4 for the
+See manuscript Methods ("Model Architecture: Single and Pair Modes") for the
 architecture rationale.
 """
 
@@ -108,7 +108,7 @@ class DiffMeanCosPairHead(nn.Module):
     ``cos`` is computed without an epsilon floor: a zero-norm feature yields
     NaN, which propagates to the loss and stops training loudly, rather than
     being silently rescued the way ``F.cosine_similarity``'s default ``eps``
-    would. Fast-fail, per docs/code/error-handling-exceptions.md.
+    would (fast-fail on invalid feature norms).
     """
 
     def __init__(self, head_cfg: dict, feature_dim: int):
