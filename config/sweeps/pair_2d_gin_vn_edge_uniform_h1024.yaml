@@ -14,25 +14,25 @@ paths:
 data:
   sources:
     kelly:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      graph_pkl: data/kelly_pair_graph.pkl
       pair_dist_cutoff: 3
     townsend:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      graph_pkl: data/townsend_pair_graph.pkl
       pair_dist_cutoff: 3
     furukawa:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      graph_pkl: data/furukawa_pair_graph.pkl
       pair_dist_cutoff: 3
     naylor:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      graph_pkl: data/naylor_pair_graph.pkl
       pair_dist_cutoff: 3
     wang:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      graph_pkl: data/wang_pair_graph.pkl
       pair_dist_cutoff: 3
     faris:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      graph_pkl: data/faris_pair_graph.pkl
       pair_dist_cutoff: 3
     taechalertpaisarn:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      graph_pkl: data/taechalertpaisarn_pair_graph.pkl
       pair_dist_cutoff: 3
   pair_sampling: edge_uniform
   clamp_min_absdiff: 0.21   # keep edges with a clipped endpoint only if |pampa_diff| > 0.21 (noise threshold)

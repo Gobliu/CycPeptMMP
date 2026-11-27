@@ -10,19 +10,19 @@ paths:
 data:
   sources:
     kelly:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/kelly_pair_graph.pkl
+      graph_pkl: data/kelly_pair_graph.pkl
       pair_dist_cutoff: 3
     townsend:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/townsend_pair_graph.pkl
+      graph_pkl: data/townsend_pair_graph.pkl
       pair_dist_cutoff: 3
     furukawa:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      graph_pkl: data/furukawa_pair_graph.pkl
       pair_dist_cutoff: 3
     naylor:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      graph_pkl: data/naylor_pair_graph.pkl
       pair_dist_cutoff: 3
     wang:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      graph_pkl: data/wang_pair_graph.pkl
       pair_dist_cutoff: 3
 
 backbone:

@@ -12,6 +12,9 @@ jobsub.sh
 
 # Ignore preprocessed data and trained model
 *.pkl
+# The per-source MMP graphs are part of the published dataset, so they stay.
+# Rebuild them with scripts/preprocessing/build_pair_graphs.py --out-dir data
+!data/*_pair_graph*.pkl
 *.pth
 *.p
 *.pt

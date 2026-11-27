@@ -18,19 +18,19 @@ data:
       graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D_core80/townsend_pair_graph_core80_split{split_k}.pkl
       pair_dist_cutoff: 3
     furukawa:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/furukawa_pair_graph.pkl
+      graph_pkl: data/furukawa_pair_graph.pkl
       pair_dist_cutoff: 3
     naylor:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/naylor_pair_graph.pkl
+      graph_pkl: data/naylor_pair_graph.pkl
       pair_dist_cutoff: 3
     wang:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/wang_pair_graph.pkl
+      graph_pkl: data/wang_pair_graph.pkl
       pair_dist_cutoff: 3
     faris:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/faris_pair_graph.pkl
+      graph_pkl: data/faris_pair_graph.pkl
       pair_dist_cutoff: 3
     taechalertpaisarn:
-      graph_pkl: /home/liuw/GitHub/Data/CycPeptMPDB_4D/taechalertpaisarn_pair_graph.pkl
+      graph_pkl: data/taechalertpaisarn_pair_graph.pkl
       pair_dist_cutoff: 3
 
 backbone:
