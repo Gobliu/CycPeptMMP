@@ -36,3 +36,6 @@ data/.~lock.*
 # Cited papers — kept locally only; publisher PDFs never go in the repo
 references/
 *.tfevents.*
+
+# Internal working files, never published
+docs/CVPD_*
