@@ -79,7 +79,7 @@ python scripts/main_train_single.py --config config/train.yaml
 python scripts/main_train_pair.py --config config/train.yaml
 
 # Run declarative multi-split sweep
-python scripts/run_sweep.py --config config/sweeps/pair_2d_chemprop.yaml --splits 0 1 2
+python scripts/run_sweep.py --config config/sweeps/pair_2d_chemprop_lr3e4_5674_h1024_cos1000.yaml --splits 0 1 2
 
 # Run post-training inference and performance evaluation
 python scripts/main_infer_pair.py --baseline-dir experiments/pair_chemprop2d_7sources

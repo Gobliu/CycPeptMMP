@@ -3,8 +3,8 @@
 Runs training, optional inference, and metric calculation for a specified sweep configuration.
 
 Usage:
-    python scripts/run_sweep.py --config config/sweeps/single_2d_chemprop.yaml
-    python scripts/run_sweep.py --config config/sweeps/pair_2d_chemprop.yaml --splits 0 1 2
+    python scripts/run_sweep.py --config config/sweeps/single_2d_chemprop_lr3e4_5674_h1024_cos1000.yaml
+    python scripts/run_sweep.py --config config/sweeps/pair_2d_chemprop_lr3e4_5674_h1024_cos1000.yaml --splits 0 1 2
 """
 
 from __future__ import annotations
