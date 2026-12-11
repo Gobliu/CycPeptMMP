@@ -16,26 +16,52 @@ Stratification:
 - Grouped by Structurally_Unique_ID (SUI) to guarantee zero structural leakage.
 - Cross-source duplicate SUIs (Naylor <-> Wang: 10, 25) are pinned to 'train' across all splits.
 - Stratified 80/10/10 (train/val/test) by (Source, PAMPA_norm Quartile) across 10 random seeds (strat_split_0..9).
+- The ratio is rounded inside each stratum, and SPLIT_RULE below decides which partition
+  absorbs the rounding error. Set it and rerun; each rule writes its own output file.
 
 Pristine PAMPA:
 - All raw PAMPA values taken directly from master CycPeptMPDB_Peptide_All.csv without manual edits.
 - PAMPA_norm = clip(0.5 * PAMPA + 3.0, -1.0, 1.0).
 
-Output: data/CycPeptMPDB-4D_7sources.csv (repo copy read by every consumer)
+Output: the file _OUTPUT_BY_RULE names for the active SPLIT_RULE (repo copy read
+by every consumer)
 """
 
+import math
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MASTER_CSV = _REPO_ROOT / "data" / "CycPeptMPDB_Peptide_All.csv"
-OUTPUT_CSV = _REPO_ROOT / "data" / "CycPeptMPDB-4D_7sources.csv"
 
 N_SPLITS = 10
 TRAIN_FRAC = 0.8
 VAL_FRAC = 0.1
-# TEST_FRAC = 0.1
+TEST_FRAC = 0.1
+
+# Which partition absorbs the rounding error inside each (Source, quartile) stratum.
+#   "train_val_rounded": train and val each round to nearest and test takes the
+#       remainder, so test pays for both round-ups. On a 16-peptide stratum,
+#       round(12.8) = 13 and round(1.6) = 2 leave test 1, i.e. 6.2% not 10%.
+#   "val_test_ceiled": val and test each round up and train takes the remainder,
+#       so no source's test set falls below 10% and train absorbs the shortfall.
+#   "val_test_balanced": train keeps the count "train_val_rounded" gives it, so
+#       the training set is identical peptide for peptide, and each source then
+#       divides its holdout as evenly as the strata allow. Only a source whose
+#       rounded val and test differ by two or more is touched: Taechalertpaisarn
+#       4/6 -> 5/5 and Wang 7/5 -> 6/6, two peptides in the whole table.
+SPLIT_RULE = "val_test_balanced"
+
+# The active rule writes the canonical CSV that src.data_paths.SPLIT_CSV names and
+# every consumer reads; the retired rules keep their own filenames so switching
+# SPLIT_RULE to one of them cannot overwrite the published split.
+_OUTPUT_BY_RULE = {
+    "train_val_rounded": "CycPeptMPDB-4D_7sources_train_val_rounded.csv",
+    "val_test_ceiled": "CycPeptMPDB-4D_7sources_val_test_ceiled.csv",
+    "val_test_balanced": "CycPeptMPDB-4D_7sources.csv",
+}
+OUTPUT_CSV = _REPO_ROOT / "data" / _OUTPUT_BY_RULE[SPLIT_RULE]
 
 
 def to_norm(p: float) -> float:
@@ -127,21 +153,90 @@ def assign_quartiles(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def stratum_sizes(n: int, stratum_key: tuple) -> tuple[int, int]:
+    """Train and val counts for a stratum of n members; test takes what is left."""
+    if SPLIT_RULE == "train_val_rounded":
+        return int(round(TRAIN_FRAC * n)), int(round(VAL_FRAC * n))
+    if SPLIT_RULE == "val_test_ceiled":
+        n_val = math.ceil(VAL_FRAC * n)
+        n_test = math.ceil(TEST_FRAC * n)
+        n_train = n - n_val - n_test
+        if n_train < 1:
+            raise ValueError(
+                f"stratum {stratum_key} has only {n} peptides; ceiling val ({n_val}) "
+                f"and test ({n_test}) leaves {n_train} for train"
+            )
+        return n_train, n_val
+    if SPLIT_RULE == "val_test_balanced":
+        raise AssertionError(
+            "val_test_balanced sizes come from balanced_stratum_sizes(); one stratum "
+            "cannot see the rest of its source"
+        )
+    raise ValueError(f"unknown SPLIT_RULE {SPLIT_RULE!r}; expected one of {sorted(_OUTPUT_BY_RULE)}")
+
+
+def balanced_stratum_sizes(by_strata: dict[tuple, list[int]]) -> dict[tuple, tuple[int, int]]:
+    """Per-stratum (train, val) counts that even out val and test within each source.
+
+    Train keeps the count "train_val_rounded" gives it, so the training set stays
+    identical to data/CycPeptMPDB-4D_7sources.csv. Each source then divides its
+    holdout as evenly as the strata allow: a source whose rounded val and test
+    already differ by at most one peptide is left exactly as "train_val_rounded"
+    leaves it, and only a source off by two or more has peptides moved, one at a
+    time, from its larger side to its smaller one. A stratum donates only when
+    its own larger side exceeds its smaller one, so no stratum is skewed to
+    balance the source.
+    """
+    strata_by_source: dict[str, list[tuple]] = {}
+    for key in by_strata:
+        strata_by_source.setdefault(key[0], []).append(key)
+
+    sizes: dict[tuple, tuple[int, int]] = {}
+    for source, keys in strata_by_source.items():
+        keys = sorted(keys)  # quartile order, so the donor choice is deterministic
+        n_train = {k: int(round(TRAIN_FRAC * len(by_strata[k]))) for k in keys}
+        holdout = {k: len(by_strata[k]) - n_train[k] for k in keys}
+        n_val = {k: int(round(VAL_FRAC * len(by_strata[k]))) for k in keys}
+
+        while True:
+            total_val = sum(n_val.values())
+            total_test = sum(holdout[k] - n_val[k] for k in keys)
+            if abs(total_val - total_test) <= 1:
+                break
+            short_side_is_val = total_val < total_test
+            donors = []
+            for k in keys:
+                val, test = n_val[k], holdout[k] - n_val[k]
+                if (test > val) if short_side_is_val else (val > test):
+                    donors.append(k)
+            if not donors:
+                raise ValueError(
+                    f"{source}: val {total_val} and test {total_test} differ by more than "
+                    f"one peptide and no stratum can donate without skewing itself"
+                )
+            n_val[donors[0]] += 1 if short_side_is_val else -1
+
+        for k in keys:
+            sizes[k] = (n_train[k], n_val[k])
+    return sizes
+
+
 def stratified_assign(suis: list[int], key_fn, seed: int) -> dict[int, str]:
-    """Stratified 80/10/10 assignment over list of SUIs."""
+    """Stratified 80/10/10 assignment over list of SUIs, rounded per SPLIT_RULE."""
     rng = np.random.default_rng(seed)
     by_strata: dict[tuple, list[int]] = {}
     for sui in suis:
         k = key_fn(sui)
         by_strata.setdefault(k, []).append(sui)
 
+    balanced = balanced_stratum_sizes(by_strata) if SPLIT_RULE == "val_test_balanced" else None
+
     out = {}
     for k, members in by_strata.items():
         members = members.copy()
         rng.shuffle(members)
         n = len(members)
-        n_train = int(round(TRAIN_FRAC * n))
-        n_val = int(round(VAL_FRAC * n))
+        n_train, n_val = balanced[k] if balanced else stratum_sizes(n, k)
         for sui in members[:n_train]:
             out[sui] = "train"
         for sui in members[n_train:n_train + n_val]:
