@@ -48,9 +48,11 @@ TEST_FRAC = 0.1
 #       so no source's test set falls below 10% and train absorbs the shortfall.
 #   "val_test_balanced": train keeps the count "train_val_rounded" gives it, so
 #       the training set is identical peptide for peptide, and each source then
-#       divides its holdout as evenly as the strata allow. Only a source whose
-#       rounded val and test differ by two or more is touched: Taechalertpaisarn
-#       4/6 -> 5/5 and Wang 7/5 -> 6/6, two peptides in the whole table.
+#       divides its holdout as evenly as the strata allow. A source is touched
+#       when its rounded val and test differ by two or more, or when val exceeds
+#       test at all, so val never ends up larger than test: Taechalertpaisarn
+#       4/6 -> 5/5, Wang 7/5 -> 6/6 and Townsend 309/308 -> 308/309, three
+#       peptides in the whole table.
 SPLIT_RULE = "val_test_balanced"
 
 # The active rule writes the canonical CSV that src.data_paths.SPLIT_CSV names and
@@ -181,9 +183,10 @@ def balanced_stratum_sizes(by_strata: dict[tuple, list[int]]) -> dict[tuple, tup
     Train keeps the count "train_val_rounded" gives it, so the training set stays
     identical to data/CycPeptMPDB-4D_7sources.csv. Each source then divides its
     holdout as evenly as the strata allow: a source whose rounded val and test
-    already differ by at most one peptide is left exactly as "train_val_rounded"
-    leaves it, and only a source off by two or more has peptides moved, one at a
-    time, from its larger side to its smaller one. A stratum donates only when
+    already differ by at most one peptide, with val the smaller side, is left
+    exactly as "train_val_rounded" leaves it. A source off by two or more, or
+    one whose val exceeds test at all, has peptides moved one at a time from its
+    larger side to its smaller one. A stratum donates only when
     its own larger side exceeds its smaller one, so no stratum is skewed to
     balance the source.
     """
@@ -201,7 +204,7 @@ def balanced_stratum_sizes(by_strata: dict[tuple, list[int]]) -> dict[tuple, tup
         while True:
             total_val = sum(n_val.values())
             total_test = sum(holdout[k] - n_val[k] for k in keys)
-            if abs(total_val - total_test) <= 1:
+            if 0 <= total_test - total_val <= 1:
                 break
             short_side_is_val = total_val < total_test
             donors = []
